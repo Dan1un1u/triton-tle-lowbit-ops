@@ -33,6 +33,7 @@ def parse(argv=None):
     p.add_argument("--op-proof",type=Path)
     p.add_argument("--rounds",type=int,default=8)
     p.add_argument("--limit",type=int,default=0)
+    p.add_argument("--panel",type=Path,help="New, pre-registered MoE holdout only")
     p.add_argument("--timeline",action="store_true")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
@@ -44,6 +45,11 @@ def parse(argv=None):
     if a.task in ("capture","bf16","native") and a.arms!=["s296"]: p.error("unexpected overlay")
     if len(set(a.arms))!=len(a.arms) or a.rounds<1: p.error("duplicate arms or zero rounds")
     if a.task=="lab" and not a.inputs: p.error("provide S296 capture with --inputs")
+    if a.panel:
+        if a.limit or a.task not in ("bf16","native","natural"): p.error("full holdout only")
+        import unseen
+        if unseen.digest(a.panel/"panel.json") not in (unseen.SEAL3,unseen.SEAL4):
+            p.error("do not reuse a S241/S296 qualification panel")
     if a.task in ("natural","fixed") and any(x!="s296" for x in a.arms) and not a.op_proof:
         p.error("bind a same-device verified operator result with --op-proof")
     if a.timeline and (a.task!="fixed" or len(a.arms)!=1):
@@ -53,10 +59,11 @@ def parse(argv=None):
 
 def command(a):
     head=["--gpu",a.gpu,"--out",str(a.out.resolve())]
+    if a.panel: head+=["--panel",str(a.panel.resolve())]
     if a.task=="lab":
         return head+["--inputs",str(a.inputs.resolve()),"moe",*a.extra]
     if a.task in ("bf16","native"):
-        return head+["--inputs",str(a.cases.resolve()),a.task,"--natural","--limit",str(a.limit)]
+        return head+["--inputs",str(a.cases.resolve()),a.task,"--natural"]+(["--limit",str(a.limit)] if a.limit else [])
     step="bridge-natural" if a.task=="natural" else "bridge-fixed"
     args=next_run.parser().parse_args([
         "--gpu",a.gpu,"--root",str(a.root),"--cases",str(a.cases),"--arm","panel",
@@ -68,7 +75,7 @@ def command(a):
     if step=="bridge-fixed":
         if not a.timeline: cmd.remove("--timeline")
         cmd[cmd.index("--rounds")+1]=str(1 if a.task=="capture" else a.rounds)
-    else:
+    elif a.limit:
         cmd+=["--limit",str(a.limit)]
     return cmd
 
@@ -90,6 +97,8 @@ class Study:
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
         self.plan["overlay"]={x.name:digest(x) for x in self.files}
+        if a.panel:
+            self.plan.update(panel=digest(a.panel/"panel.json"),reader=digest(PV/"unseen.py"))
         if a.op_proof:
             d=a.op_proof.resolve(strict=True)
             assert (d/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
@@ -113,6 +122,8 @@ class Study:
         else:
             assert ns.action in ("bf16","native")
         cmd="cp "+shlex.join([str(x) for x in self.files])+' "$out"/\n'
+        if ns.panel:
+            cmd+="cp "+shlex.quote(str(PV/"unseen.py"))+' "$out"/\n'
         return cmd+"printf '%s\\n' "+shlex.quote(json.dumps(self.plan))+' > "$out/ffn-plan.json"\n'
 
 

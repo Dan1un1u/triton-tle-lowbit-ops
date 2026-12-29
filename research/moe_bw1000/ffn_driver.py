@@ -48,6 +48,12 @@ def trial(engine,report,args,plan):
     if natural:
         cases,grade=common.read_inputs(args.shards,args.limit)
         report["case_set"]=common.CASE_HASH
+        if plan.get("panel"):
+            import unseen
+            assert unseen.digest(Path("/unseen/panel.json"))==plan["panel"]
+            assert unseen.digest(Path("unseen.py"))==plan["reader"]
+            report.update(source_set=common.CASE_HASH,case_set=plan["panel"],
+                          independent=unseen.PROTOCOLS[plan["panel"]])
         report["sampling"]=dict(temperature=params.temperature,min_tokens=params.min_tokens,
                                 max_tokens=params.max_tokens,ignore_eos=params.ignore_eos)
     else:

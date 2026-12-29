@@ -27,6 +27,11 @@ SEAL = "cdf4662754c99efdafd625a482d14d761639f321faee75f209e289cda1482417"
 
 SEAL2 = "9d610d04404ba7a449f2ff57717f5b8e46b0f5222c5079bab4da1b5ba04940ff"
 PROTOCOLS={SEAL:PROTOCOL, SEAL2:"bw-followup-distinct-v2"}
+# MoE-only, pre-registered before candidate selection. The original panels
+# and inputs remain byte-identical. See ../moe_bw1000/panels.py.
+SEAL3="70483650e0bba6229961a5996693fa9a39cf48c07741d21845e1dc67c9e0753d"
+SEAL4="000d117f8ebce65b0d6d65807af851fb2d30556f33a4d66a690252a639579361"
+PROTOCOLS.update({SEAL3:"bw-moe-reserve-v3",SEAL4:"bw-moe-reserve-v4"})
 
 
 def digest(path):
@@ -208,7 +213,10 @@ def verify(where):
     meta=json.loads(raw)
     assert meta["parent"]==PRIMARY and meta["protocol"]==PROTOCOLS[seal]
     assert len(meta["inputs"])==len(meta["identities"])==384
-    assert meta["lookup_seeds"]==([2048,2144] if seal==SEAL else [2144,2240])
+    seeds={SEAL:[2048,2144],SEAL2:[2144,2240],SEAL3:[13000,13096],SEAL4:[13096,13192]}
+    assert meta["lookup_seeds"]==seeds[seal]
+    if seal in (SEAL3,SEAL4):
+        assert meta["earlier"]==[SEAL,SEAL2] and meta["squad_secondary"]==96
     assert set(meta["files"]) == {f"shard{i}.json" for i in range(6)}
     for name, want in meta["files"].items():
         assert not (where / name).is_symlink() and digest(where / name) == want
