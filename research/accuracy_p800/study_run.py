@@ -44,6 +44,9 @@ def evaluate(engine, args, rpc, report, warmup, ask):
     result = dict(config=cfg, device_uuid=report["device_uuid"], graph=report["effective_graph_mode"],
                   vllm=report["vllm"], signatures={}, completed=False, samples=[],
                   binaries={k: builds[k] for k in ("binary", "early", "sampler")} if portable else {})
+    result["native"] = report.get("native_dispatch")
+    if cfg["arms"] in ("X", "Y"):
+        result["vendor_factor"] = json.loads(Path("/probe/results/vendor_factor.json").read_bytes())
     engine._p800_natural_sampling = True
     assert rpc(engine, "set_p800_natural_sampling", True) == [0]
     for i in range(-4, 0):
@@ -77,6 +80,8 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 key = 29 if arm == "F" else 24
                 pv.POLICY = key
                 assert rpc(engine, "switch_policy", key) == [sig[key]]
+            if arm in ("C", "P", "D"):
+                assert rpc(engine, "start_overwrite") == [0]
             assert rpc(engine, "pages_start", cfg["pages"]) == [0]
             row = ask(item[1], i)
             pages, = rpc(engine, "pages_end")
@@ -97,6 +102,8 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                            for d in row["pv_dispatch"].values())
                 sample.update(region=observation, repaired=row["repair_merges"],
                               targeted=row["repair_targeted"], qk=192, long=[96,96], early=[48,48])
+            if arm in ("C", "P", "D"):
+                sample["shadow"], = rpc(engine, "read_overwrite", arm)
             rows.append(sample)
             if len(rows) == 1 or len(rows) % 16 == 0:
                 publish(args.output, result)

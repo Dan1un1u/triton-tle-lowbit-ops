@@ -71,6 +71,19 @@ class Switch:
         full._budgets = observed
         return {k: stamp(pv.budget_matrix(k)) for k in (24, 29)}
 
+    def start_overwrite(self):
+        self._replace_counts.clear()
+        self._stable_enabled = True
+        return 0
+
+    def read_overwrite(self, arm):
+        counts = dict(self._replace_counts)
+        assert counts == {t: 48 for t in (8192, 16384, 24576, 32768)}, counts
+        assert len(self._capture_layers) == (48 if arm == "C" else 0)
+        if arm == "D":
+            assert len(self._stable_checks) == 4
+        return dict(layers=counts, decode_layers=len(self._capture_layers), stable=self._stable_checks)
+
     def switch_policy(self, key):
         import compact_full as full
         import pv_features as pv
