@@ -1,0 +1,99 @@
+{
+ "compile": {
+  "source": "d1ac3245cda10777dc3148e9bde7e8ea8854b4cf18f835de010302e747337263",
+  "binary": "be8dafe485eb7b84a6a030f88c989a8c0f3568754753f0bb39f8f3e8ba038c7e",
+  "seconds_with_isa": 11.174799107015133,
+  "isa": "0e2289ae9ed27a2b787370fe2e4e21b068302dee4f02cba38c5807b98b27c919",
+  "size": 141880
+ },
+ "symbols": [
+  {
+   "NumSgprs": 30,
+   "NumVgprs": 125,
+   "ScratchSize": 0,
+   "LDSByteSize": 24576,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi2ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 6
+  },
+  {
+   "NumSgprs": 31,
+   "NumVgprs": 124,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi1ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 6
+  },
+  {
+   "NumSgprs": 36,
+   "NumVgprs": 128,
+   "ScratchSize": 8,
+   "LDSByteSize": 8192,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi0ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 6
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 126,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi1ELb1ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 44,
+   "NumVgprs": 128,
+   "ScratchSize": 20,
+   "LDSByteSize": 16384,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi0ELb1ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 126,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi1ELb1ELb1EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 44,
+   "NumVgprs": 128,
+   "ScratchSize": 20,
+   "LDSByteSize": 16384,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi0ELb1ELb1EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 30,
+   "NumVgprs": 126,
+   "ScratchSize": 0,
+   "LDSByteSize": 49152,
+   "Occupancy": 2,
+   "symbol": "_ZN6mirror4gateILi2ELb1ELb1EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 3
+  }
+ ]
+}
