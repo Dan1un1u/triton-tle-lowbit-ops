@@ -28,6 +28,29 @@ class TestStudy(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     v.variant(path,out,kind)
 
+    def test_attribution(self):
+        from decompose import factor, paths
+        t=["lookup","hotpot","squad","hotpot"]
+        def arm(d):
+            return {i:dict(input_sha256=str(i),task=t[i],correct=item,page="slot"+str(i))
+                    for i,item in enumerate(d)}
+        fake={"A":arm("0010"),"X":arm("0010"),"Y":arm("0010"),"B":arm("0000")}
+        fit=factor(fake)
+        self.assertAlmostEqual(fit["interaction"]["change"],-1/3)
+        self.assertAlmostEqual(fit["experts_two_orders"]["change"],-1/6)
+        self.assertAlmostEqual(fit["projection_two_orders"]["change"],-1/6)
+        self.assertEqual(paths(fake,"ABX")["transient"],1)
+        fake["X"][0]["page"]="another"
+        with self.assertRaises(AssertionError):
+            factor(fake)
+
+    def test_all_pages(self):
+        for g in range(4):
+            seq = list(order(g,"EF",True,True,True))
+            for j in range(4):
+                positions = [[i%4 for i,(_,k,x) in enumerate(seq) if k==j and x==a] for a in "EF"]
+                self.assertEqual(positions, [[j,j,(j-1)%4,(j-2)%4,(j-3)%4]]*2)
+
     def test_release(self):
         p = previous()
         self.assertEqual(json.loads(OLD.read_bytes())["binaries"], BINARIES)

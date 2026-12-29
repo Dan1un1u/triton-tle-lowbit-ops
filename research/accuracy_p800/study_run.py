@@ -9,16 +9,19 @@ from holdout_runner import DATA, validate
 from scoring import grade
 
 
-def order(group, arms, repeat, rotate):
+def order(group, arms, repeat, rotate, all_pages=False):
     """Four 257-page requests bring the allocator back to the same position."""
     assert len(arms) in (1, 2)
     first = [(j, int((group + j) % 4 in (1, 2)) % len(arms)) for j in range(4)]
-    for phase, turns in (("main", range(len(arms))),
-                         ("repeat", reversed(range(len(arms))) if repeat else ()),
-                         ("rotate", range(len(arms)) if rotate else ())):
+    assert not all_pages or rotate
+    for phase, shift, turns in (("main", 0, range(len(arms))),
+                                ("repeat", 0, reversed(range(len(arms))) if repeat else ()),
+                                ("rotate", 1, range(len(arms)) if rotate else ()),
+                                ("rot2", 2, reversed(range(len(arms))) if all_pages else ()),
+                                ("rot3", 3, range(len(arms)) if all_pages else ())):
         for turn in turns:
             for slot, choice in first:
-                j = (slot + int(phase == "rotate")) % 4
+                j = (slot + shift) % 4
                 yield phase, j, arms[(choice + turn) % len(arms)]
 
 
@@ -100,7 +103,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
     rows = result["samples"]
     for g in range(len(all_ids) // 4):
         batch = all_ids[4*g:4*g+4]
-        for phase, j, arm in order(g, cfg["arms"], g < cfg["repeat"], g < cfg["rotate"]):
+        for phase, j, arm in order(g, cfg["arms"], g < cfg["repeat"], g < cfg["rotate"], cfg.get("all_pages") and g < cfg["rotate"]):
             i = batch[j]
             item, request = entries[i]
             if portable:

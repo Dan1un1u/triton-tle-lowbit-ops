@@ -25,7 +25,7 @@ def replace(path, *changes):
     path.write_bytes(body.encode("utf-8"))
 
 
-def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat=None):
+def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat=None, all_pages=False):
     engine = {"A": "bf16", "B": "w8a8", "X": "w8a8", "Y": "w8a8"}.get(arms, "portable")
     if not __debug__:
         raise ValueError("Python -O disables required checks")
@@ -33,6 +33,7 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     assert not out.exists() and src.is_dir()
     assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0
     assert 0 <= repeat <= len(indices)//4 and 0 <= rotate <= len(indices)//4
+    assert not all_pages or (pages and rotate > 0 and dataset=="diagnostic")
     if dataset == "diagnostic":
         subprocess.run([sys.executable, "-B", str(BENCH / "evaluation/holdout_prepare.py"),
                         "--check", str(panel)], check=True)
@@ -76,6 +77,7 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     cfg = dict(arms=arms, indices=indices, repeat=repeat, rotate=rotate, pages=pages,
                panel=dataset, dataset=sha(panel / "manifest.json"), engine=engine,
                timeline=[before, sha(main)], drivers={k: sha(HERE / k) for k in sorted(files)})
+    cfg["all_pages"] = all_pages
     if preheat is not None:
         subprocess.run([sys.executable, "-B", str(BENCH / "evaluation/holdout_prepare.py"),
                         "--check", str(preheat)], check=True)
@@ -100,6 +102,7 @@ def main():
     p.add_argument("--repeat", type=int, default=0, help="repeat the first N quartets")
     p.add_argument("--rotate", type=int, default=0, help="rotate questions within the first N quartets")
     p.add_argument("--no-pages", action="store_true")
+    p.add_argument("--all-pages",action="store_true",help="also evaluate offsets 2 and 3 for rotated cases")
     p.add_argument("--preheat", type=Path, help="Diagnostic panel for unscored natural preheating")
     p.add_argument("--teacher", nargs=2, metavar=("RUN", "ARM"))
     p.add_argument("--detail", type=int, nargs="+", default=[])
@@ -110,7 +113,7 @@ def main():
     end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
     make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
-         a.repeat, a.rotate, not a.no_pages, a.dataset, a.preheat)
+         a.repeat, a.rotate, not a.no_pages, a.dataset, a.preheat, a.all_pages)
     if a.teacher:
         import teacher
         for script in ("trace_hooks.py","teacher.py"):

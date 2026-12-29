@@ -1,0 +1,135 @@
+"""Paired, task-balanced effects, in fractions of EM. No independent-trial approximation."""
+import argparse
+from collections import defaultdict
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+
+from stats import DOMAINS, compare, interval
+
+VENDOR = {
+    "A_to_B": {"B":1,"A":-1},
+    "projection_when_experts_BF16": {"X":1,"A":-1},
+    "projection_when_experts_W8A8": {"B":1,"Y":-1},
+    "experts_when_projection_BF16": {"Y":1,"A":-1},
+    "experts_when_projection_W8A8": {"B":1,"X":-1},
+    "interaction": {"B":1,"X":-1,"Y":-1,"A":1},
+    "projection_two_orders": {"X":.5,"A":-.5,"B":.5,"Y":-.5},
+    "experts_two_orders": {"Y":.5,"A":-.5,"B":.5,"X":-.5},
+}
+ORDER = ["AB","AX","XB","AY","YB","BC","CP","PV","VQ","QD","DE","EF","EQ",
+         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER"]
+
+
+def weighted(tasks,v,draws=20000,seed=3337):
+    rng = np.random.default_rng(seed)
+    destinations={}
+    estimate = np.zeros(draws)
+    for k in DOMAINS:
+        arr = v[tasks==k]
+        assert len(arr)
+        values,frequencies=np.unique(arr,return_counts=True)
+        paired=rng.multinomial(len(arr),frequencies/len(arr),size=draws)@values/len(arr)
+        destinations[k]=dict(n=len(arr),delta=float(arr.mean()),ci=interval(paired))
+        estimate+=paired/3
+    return dict(change=sum(v["delta"] for v in destinations.values())/3,ci=interval(estimate),
+                by_domain=destinations)
+
+
+def load(folder):
+    data=defaultdict(dict)
+    with (folder/"requests.csv").open(encoding="utf-8",newline="") as f:
+        for x in csv.DictReader(f):
+            if x["phase"]=="main":
+                i, arm=int(x["case"]),x["arm"]
+                assert i not in data[arm]
+                data[arm][i]=x
+    return data
+
+
+def aligned(data,arms):
+    idx=sorted(set.intersection(*(set(data[x]) for x in arms)))
+    for i in idx:
+        assert len({(data[a][i]["input_sha256"],data[a][i]["task"],data[a][i]["page"]) for a in arms})==1
+        assert data[arms[0]][i]["page"]
+    tasks=np.array([data[arms[0]][i]["task"] for i in idx])
+    scores={a:np.array([int(data[a][i]["correct"]) for i in idx]) for a in arms}
+    return idx,tasks,scores
+
+
+def paths(data,arms):
+    ids,t,y=aligned(data,arms)
+    names=list(zip(arms,arms[1:]))
+    series=np.array([y[a] for a in arms])
+    turns=(np.diff(series,axis=0)!=0).sum(axis=0)
+    start,end=arms[0],arms[-1]
+    flips={}
+    for j,(a,b) in enumerate(names):
+        d=y[b]-y[a]
+        transitions={}
+        for k in (-1,1):
+            tag="lost" if k<0 else "gained"
+            hit=(d==k)
+            transitions[tag]=dict(n=int(hit.sum()),sole_change=int((hit&(turns==1)).sum()),
+                                  last_change=int((hit&(np.all(series[j+1:]==y[b],axis=0))).sum()))
+        flips[a+b]=dict(**weighted(t,d),**transitions)
+    total=weighted(t,y[end]-y[start])
+    assert abs(total["change"]-sum(x["change"] for x in flips.values()))<1.e-10
+    return dict(steps=flips,net=total,matched=len(ids),
+                unchanged=int((turns==0).sum()),multiple_changes=int((turns>=2).sum()),
+                transient=int(((turns>=2)&(y[start]==y[end])).sum()))
+
+
+def factor(data):
+    idx,t,y=aligned(data,"AXYB")
+    report={k:weighted(t,sum(v*y[a] for a,v in weights.items())) for k,weights in VENDOR.items()}
+    assert abs(report["projection_two_orders"]["change"]+report["experts_two_orders"]["change"]
+               -report["A_to_B"]["change"])<1e-10
+    report["matched"]=len(idx)
+    report["patterns"]={k:{} for k in DOMAINS}
+    for j,d in enumerate(t):
+        pattern="".join(str(y[a][j]) for a in "AXYB")
+        row=report["patterns"][d]
+        row[pattern]=row.get(pattern,0)+1
+    return report
+
+
+def run(data):
+    report={"counts":{k:len(v) for k,v in data.items()},"steps":{}}
+    for a,b in ORDER:
+        if a not in data or b not in data:
+            continue
+        ids,t,y=aligned(data,a+b)
+        if len(set(t))<3:
+            continue
+        comp=compare(t,y[a],y[b])
+        comp["n"]=len(ids)
+        comp["lost"]=sum(x["lost"] for x in comp["by_domain"].values())
+        comp["gained"]=sum(x["gained"] for x in comp["by_domain"].values())
+        aux={k:np.array([float(data[k][i]["aux"]) for i in ids]) for k in (a,b)}
+        comp["aux_delta"] = {
+            d: float((aux[b]-aux[a])[t==d].mean()) for d in DOMAINS}
+        report["steps"][a+b]=comp
+    if set("AXYB") <= set(data):
+        report["native_factor"]=factor(data)
+    for path in ("BCPVQDEF","BCPVQEF","BCPEF","BEF"):
+        if set(path)<=set(data):
+            report[path]=paths(data,path)
+    return report
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("folder",type=Path)
+    args=p.parse_args()
+    result=run(load(args.folder))
+    (args.folder/"attribution.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+    for name,rec in result["steps"].items():
+        print(name,rec["n"],"lost",rec["lost"],"gained",rec["gained"],
+              "delta pp %.3f [%.3f, %.3f]"%tuple(100*n for n in [rec["change"],*rec["ci"]]))
+
+
+if __name__=="__main__":
+    main()

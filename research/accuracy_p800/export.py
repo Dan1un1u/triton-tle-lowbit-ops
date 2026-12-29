@@ -130,8 +130,9 @@ def export(out, paths, anchor, strict=True):
             assert row_key not in by_case.setdefault(i, {})
             by_case[i][row_key] = row
             table.append(public(row, cfg, src.name, seq))
+        extra = cfg["indices"][:cfg["rotate"]*4] if cfg.get("all_pages") else []
         for p, items in (("main",cfg["indices"]),("repeat",cfg["indices"][:cfg["repeat"]*4]),
-                         ("rotate",cfg["indices"][:cfg["rotate"]*4])):
+                         ("rotate",cfg["indices"][:cfg["rotate"]*4]),("rot2",extra),("rot3",extra)):
             assert {(i,a) for i,a,t in step if t == p} == {(i,a) for a in cfg["arms"] for i in items}
     assert len({v[0] for v in seen.values()}) == len(seen)
     assert len({v["config"]["dataset"] for v in metadata.values()}) == 1
@@ -145,7 +146,8 @@ def export(out, paths, anchor, strict=True):
                     continue
                 same = a["page"] == b["page"] if a["page"] and b["page"] else None
                 if strict and same is not None:
-                    assert same == ((a["phase"] == "rotate") == (b["phase"] == "rotate")), (case,x,y)
+                    offsets = {"main":0,"repeat":0,"rotate":1,"rot2":2,"rot3":3}
+                    assert same == (offsets[a["phase"]] == offsets[b["phase"]]), (case,x,y)
                 index = first(a["ids"], b["ids"])
                 changes.append(dict(case=case, left=x, right=y, page_equal=same, first=index,
                                     by_eos=int(0 <= index <= min(a["score"]["response_tokens"],
