@@ -6,7 +6,7 @@
 
 历史独立验收均值 BF16 6.122981 s、S296 3.051179 s，对应预算 2.915705 s，需省 135.47 ms。目标会随同场 BF16 变化。原题组和 S241、S296 用过的第一、第二套留出题均不作本轮独立证据。新预留的第三套用于一次锁定后验收，第四套留给后续研究。
 
-先看[实验台账](EXPERIMENTS.md)、[研究问题](CHALLENGES.md)和[复跑步骤](RUNBOOK.md)。
+先看[主要结果](RESULTS.md)和[分段定位](PROFILE.md)。后续查阅[实验台账](EXPERIMENTS.md)、[研究问题](CHALLENGES.md)和[复跑步骤](RUNBOOK.md)。
 
 最新开发数据见文末 M140。复跑先看 [QUICKSTART](QUICKSTART.md)，数值和布局见[数据流](DATAFLOW.md)。当前真实双臂对照的 Prefill 净省约 123.50 ms，Decode 慢约 0.82 ms。固定轨迹不能替代自然题验收。选择与泛化检查按[预先登记的方案](PROTOCOL.md)进行。下文按时间保留各轮阶段结果。
 

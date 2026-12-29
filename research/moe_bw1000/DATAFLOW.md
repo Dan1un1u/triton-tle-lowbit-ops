@@ -25,5 +25,5 @@ Gate/Up 与 Down 的权重均在加载时准备。逻辑矩阵 [E,N,K] 以 [E,N/
 ## 证据入口
 
 - 从 [ffn_candidate.py](ffn_candidate.py) 的 Live.run 到 [Gate](ffn_width.py)、[Down](ffn_scaled.py)、[八路归并](../bw1000_pv/mix_norm.py)。行距和地址转换见 [ffn_pitch.py](ffn_pitch.py) 与 [ffn_dw_live.py](ffn_dw_live.py)。
-- Decode 见 [面板布局](ffn_shared_dw.py) 和 [tail16](ffn_tail.hip)。硬件计数见 [Prefill](evidence/m118-pmc.json)、[Decode](evidence/m118-dpmc.json)。
-- [独立 FP16 边界](evidence/m118op-op.json) 额外包含输入量化和输出恢复。完整 W8A8 模型内部直接消费编码。独立 SwiGLU 的恢复时延不加到整模中。
+- Decode 见 [面板布局](ffn_shared_dw.py) 和 [tail16](ffn_tail.hip)。M140 硬件计数见 [Prefill](evidence/m140-pmc.json)、[Decode](evidence/m140-dpmc.json)。
+- [M140 独立 FP16 边界](evidence/m140op-op.json) 额外包含输入量化和输出恢复。完整 W8A8 模型内部直接消费编码。独立 SwiGLU 的恢复时延不加到整模中。
