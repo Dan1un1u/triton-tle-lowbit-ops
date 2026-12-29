@@ -74,39 +74,39 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
         z=_bf(_restore(A,S,W,M,N,1),True)
         if G==-404 or G==-804 or G==-1204:
             _lane4(Y,H,z,row,first,valid,M,G)
-            return
-        if G==0:
-            byte=(z.to(tl.uint16,bitcast=True)>>8).to(tl.uint8)
         else:
-            B:tl.constexpr=-G if G<0 else G
-            tl.static_assert(B==4 or B==16 or B==64)
-            piece=tl.reshape(z.to(tl.float32),(M*(N//B),B))
-            mx=tl.max(tl.abs(piece),axis=1)
-            if G<0:
-                # BF16 mantissa code 255 is the only one that cannot
-                # use exponent - 6. Bump one BF16 ULP to get that carry.
-                bits=mx.to(tl.int32,bitcast=True)
-                exp=((bits+0x10000)>>23)-6
-                bounded=tl.maximum(1,tl.minimum(253,exp))
-                scale=tl.where(mx>0.,bounded,127)
-                inverse=((254-scale)<<23).to(tl.float32,bitcast=True)
-                ratio=piece*inverse[:,None]
-                mark=scale.to(tl.uint8)
-            elif FAST:
-                # M164, guarded and checked by the caller. Only the positive
-                # peak ratio contract permits this multiplier.
-                mark=mx.to(tl.bfloat16)
-                byte=tl.reshape(_round_product(piece,_multiplier(mx)[:,None]),(M,N))
+            if G==0:
+                byte=(z.to(tl.uint16,bitcast=True)>>8).to(tl.uint8)
             else:
-                safe=tl.where(mx>0.,mx,1.)
-                ratio=tl.div_rn(piece*127.,safe[:,None]+tl.full((1,B),0.,tl.float32))
-                mark=mx.to(tl.bfloat16)
-            if not FAST:
-                tmp=(ratio+12582912.).to(tl.int32,bitcast=True)-0x4b400000
-                byte=tl.reshape(tmp.to(tl.int8),(M,N))
-            target=row[:,None]*(2048//B)+first//B+tl.arange(0,N//B)[None,:]
-            tl.store(H+target,tl.reshape(mark,(M,N//B)),valid[:,None])
-        tl.store(Y+row[:,None]*2048+col[None,:],byte,valid[:,None])
+                B:tl.constexpr=-G if G<0 else G
+                tl.static_assert(B==4 or B==16 or B==64)
+                piece=tl.reshape(z.to(tl.float32),(M*(N//B),B))
+                mx=tl.max(tl.abs(piece),axis=1)
+                if G<0:
+                    # BF16 mantissa code 255 is the only one that cannot
+                    # use exponent - 6. Bump one BF16 ULP to get that carry.
+                    bits=mx.to(tl.int32,bitcast=True)
+                    exp=((bits+0x10000)>>23)-6
+                    bounded=tl.maximum(1,tl.minimum(253,exp))
+                    scale=tl.where(mx>0.,bounded,127)
+                    inverse=((254-scale)<<23).to(tl.float32,bitcast=True)
+                    ratio=piece*inverse[:,None]
+                    mark=scale.to(tl.uint8)
+                elif FAST:
+                    # M164, guarded and checked by the caller. Only the positive
+                    # peak ratio contract permits this multiplier.
+                    mark=mx.to(tl.bfloat16)
+                    byte=tl.reshape(_round_product(piece,_multiplier(mx)[:,None]),(M,N))
+                else:
+                    safe=tl.where(mx>0.,mx,1.)
+                    ratio=tl.div_rn(piece*127.,safe[:,None]+tl.full((1,B),0.,tl.float32))
+                    mark=mx.to(tl.bfloat16)
+                if not FAST:
+                    tmp=(ratio+12582912.).to(tl.int32,bitcast=True)-0x4b400000
+                    byte=tl.reshape(tmp.to(tl.int8),(M,N))
+                target=row[:,None]*(2048//B)+first//B+tl.arange(0,N//B)[None,:]
+                tl.store(H+target,tl.reshape(mark,(M,N//B)),valid[:,None])
+            tl.store(Y+row[:,None]*2048+col[None,:],byte,valid[:,None])
     else:
         x,y=tl.split(tl.trans(tl.reshape(A,(M,2,N//2)),(0,2,1)))
         left,right=tl.split(tl.trans(tl.reshape(W,(2,N//2)),(1,0)))
