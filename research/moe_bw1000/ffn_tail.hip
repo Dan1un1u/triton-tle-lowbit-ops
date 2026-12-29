@@ -35,19 +35,19 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     constexpr bool Compact=kind>=60;
     constexpr bool Eight=Sector==3 || Sector==4 || Sector==6;
     constexpr bool Single=Sector==7;
-    constexpr bool Stripe=Sector==1 || Sector==2 || Sector>=4;
+    constexpr bool Stripe=Sector==1 || Sector==2 || (Sector>=4 && Sector<=9);
     constexpr int Groups=Single?16:(Eight?8:4);
     static_assert(N==4 || (kind==18 && N>0 && N<=16) || (Eight && N==2) || (Single && N==1));
     static_assert(!Sector || (((kind>=19 && kind<=21) || Compact) && N*Groups==16));
     constexpr int Width=Groups*N;
     int expert=t.ids[route],base=blockIdx.x*Width,first=base;
     if constexpr(2048%Width) first=min(base,2048-Width);
-    constexpr bool Quad=kind==16 || kind==17;
+    constexpr bool Quad=kind==16 || kind==17 || Sector>=8;
     constexpr bool Early=kind==17 || kind>=18;
     int sub=Quad?lane/4:lane%16, group=Quad?lane%4:lane/16;
     if constexpr(Sector==2) { sub=(lane&7)+8*(lane>>5); group=lane/8%4; }
     if constexpr(Eight) { sub=lane%8; group=lane/8; }
-    if constexpr(Sector>=5) { sub=(lane&3)+4*(lane/(4*Groups)); group=(lane/4)%Groups; }
+    if constexpr(Sector>=5 && !Quad) { sub=(lane&3)+4*(lane/(4*Groups)); group=(lane/4)%Groups; }
     constexpr int Step=Stripe?Groups:1;
     int col=first+(Stripe?group:N*group);
     constexpr int Fetch=Single?12:(Eight?6:3);
@@ -123,7 +123,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         #pragma unroll
         for(int p=0;p<4;p++) {
             unsigned a;
-            if constexpr(Quad) {
+            if constexpr(Quad && Sector!=9 && Sector!=11) {
                 if(p==0) a=quad<0>(z[k]);
                 else if(p==1) a=quad<1>(z[k]);
                 else if(p==2) a=quad<2>(z[k]);
@@ -146,7 +146,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
             #pragma unroll
             for(int j=8;j;j>>=1) a+=__shfl_xor(a,j,16);
         } else {
-            if constexpr(Sector>=5) {
+            if constexpr(Sector>=5 && !Quad) {
                 if constexpr(Sector==5 || Sector==6) a+=__shfl_xor(a,32,64);
                 if constexpr(Sector==5) a+=__builtin_amdgcn_ds_swizzle(a,(16<<10)|31);
             } else {
@@ -303,6 +303,10 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         // The physical tile is selected independently of the lane stripe.
         #define FOUR(I,N,G) S(I,60,N,G);S(I+1,61,N,G);S(I+2,62,N,G);S(I+3,63,N,G)
         FOUR(60,4,0);FOUR(64,4,5);FOUR(68,2,6);FOUR(72,1,7);FOUR(76,4,1);
+        // M117. Keep the same 16 columns in a CTA. A quad now sees
+        // one packed activation word per lane. Vary only DPP vs bpermute
+        // and whether the four column owners are adjacent.
+        FOUR(80,4,8); FOUR(84,4,9); FOUR(88,4,10); FOUR(92,4,11);
         #undef FOUR
         #undef S
         #define COHORT(I,N,P,F) case I: cohort<N,P,F><<<1024/N,64*N,0,stream>>>(t);break

@@ -615,6 +615,32 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(sorted(k*32+4*s+p for s in range(8) for k in range(6) for p in range(4)),
                          list(range(192)))
 
+    def test_quad_tail_ownership(self):
+        for width in (16,32,128,2048):
+            for step in (1,4):
+                for base in range(0,2048,16):
+                    writes=[]
+                    reads=set()
+                    for lane in range(64):
+                        sub,group=divmod(lane,4)
+                        for xor in (32,16,8,4):
+                            self.assertEqual((lane^xor)%4,group)
+                        col=base+group*(4 if step==1 else 1)
+                        if sub<4:
+                            writes.append(col+sub*step)
+                        for i in range(4):
+                            c=col+i*step
+                            for fetch in range(3):
+                                word=fetch*16+sub
+                                off=(c//width*width*48+word//4*width*4+c%width*4+word%4)
+                                reads.add(off)
+                                # invert the K64 panel and the DOT4 broadcast
+                                self.assertEqual((off//(width*48))*width+off//4%width,c)
+                                self.assertEqual((off//(width*4))%12*4+off%4,word)
+                                self.assertEqual((lane&~3)+i,4*sub+i)
+                    self.assertEqual(sorted(writes),list(range(base,base+16)))
+                    self.assertEqual(len(reads),16*48)
+
     def test_tail_ownership(self):
         # Decode reads each (output channel, 16-byte word) exactly once per
         # expert. Reordering words must keep the reduction within an owner.
