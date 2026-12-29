@@ -24,7 +24,7 @@ def _encode_range(H,C,S,base,n,R:tl.constexpr):
         col=tl.arange(0,1024)
         mask=(r[:,None]<n)&(col[None,:]<768)
         offset=(base+r)[:,None]*768+col[None,:]
-        h=tl.load(H+offset,mask,0.).to(tl.float32)
+        h=tl.load(H+offset,mask,0.,cache_modifier=".cg").to(tl.float32)
         step=tl.max(tl.abs(h),1)*(1./127.)
         safe=tl.where(step>0.,step,1.)
         inv=1./safe
@@ -46,8 +46,14 @@ def _retire(X,W,S,U,O,Packet,H,C,Scale,Done,R:tl.constexpr):
         else:
             _block(X,W,S,U,O,H,t,j,True,64)
         if R>=0:
+            # On gfx936 the device atomic is issued by only one lane of wave
+            # zero. A workgroup barrier by itself waits for LDS, not all four
+            # waves' outstanding vector stores. Drain them before publication.
+            inc=tl.inline_asm_elementwise("s_waitcnt vmcnt(0)\n\tv_mov_b32 $0, 1",
+                    constraints="=v,v,~{memory}",args=[tile],dtype=tl.int32,
+                    is_pure=False,pack=1)
             tl.debug_barrier()
-            landed=tl.atomic_add(Done+tile,1,sem="acq_rel",scope="gpu")
+            landed=tl.atomic_add(Done+tile,inc,sem="acq_rel",scope="gpu")
             if R>0:
                 if landed==11:
                     _encode_range(H,C,Scale,t&65535,n,R)
