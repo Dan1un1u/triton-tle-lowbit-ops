@@ -19,7 +19,10 @@ BASE="p_u1"
 CASES={BASE:None,"hi8":0,"peak16":16,"peak64":64,"binary16":-16,"binary64":-64}
 
 
-def formats_for(direct,row):
+def formats_for(direct,row,lane=False):
+    if lane:
+        assert not direct and not row
+        return {BASE:None,"binary16":-16,"linear4":-4,"lane4":-404,"lane4_packed":-804}
     formats=dict(CASES)
     if direct:
         formats={k:v for k,v in formats.items() if v is None or v>0}
@@ -42,6 +45,13 @@ def reference(source,g):
         bits=source.view(torch.int16)
         q=(bits>>8).to(torch.uint8)
         return (q,),(q.to(torch.int16)<<8).view(torch.bfloat16)
+    if g in (-404,-804):
+        q,s=math.encode(source,4,"lane","binary")
+        h=(s.view(torch.int32)>>23).to(torch.uint8)
+        assert torch.equal((h.int()<<23).view(torch.float32),s)
+        restored=math.unpack(q,s,"lane")
+        if g==-804:q=math.groups(q,4,"lane").reshape(-1,2048).contiguous()
+        return (q,h),restored
     if g>0:
         q,s=math.encode(source,g,"linear","127over")
         h=math.groups(source,g,"linear").float().abs().amax(2).bfloat16()
@@ -99,7 +109,7 @@ def one(d,report,args):
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
         if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
-        return kernels.receive(buf,d,norm,choices[k],stamp,row=k.endswith("_row"))
+        return kernels.receive(buf,d,norm,choices[k],stamp,row=k.endswith("_row") or args.lane_transport)
 
     for k in choices:
         if "_direct" in k:
@@ -107,6 +117,15 @@ def one(d,report,args):
             sample.setdefault("peak_domain",{})[k]=peak_domain(known[pair][1])
         known[k]=send(k,True)
         expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample,choices[k])
+        if args.lane_transport and k!=BASE:
+            code=handles[k]["send"].asm["amdgcn"]
+            sample.setdefault("send_ops",{})[k]={op:code.count(op) for op in
+                ("v_mmac","s_barrier","ds_bpermute","ds_read","ds_write","v_max","v_fma_f32")}
+            if k=="lane4_packed":
+                q,h=known["lane4"]
+                assert not mismatch(math.groups(q,4,"lane").reshape_as(q),known[k][0])
+                assert not mismatch(h,known[k][1])
+                assert all(not mismatch(a,b) for a,b in zip(expected[k],expected["lane4"],strict=True))
         if "_direct" in k:
             # Reuse the exact same downstream program. Encoding changes
             # neither the scales nor any decoded contribution.
@@ -151,7 +170,7 @@ def one(d,report,args):
 
 
 def study(paths,report,args,load):
-    formats=formats_for(args.direct_peak,args.row_receive)
+    formats=formats_for(args.direct_peak,args.row_receive,args.lane_transport)
     report.update(diagnostic=True,formats=formats,limits={},control=BASE,scope="transport research only")
     for path in paths:
         report["tests"].append(one(load(path),report,args))

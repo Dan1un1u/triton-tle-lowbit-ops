@@ -14,15 +14,57 @@ from mix_norm import _parity_sum
 
 
 @triton.jit
+def _low_byte(x,inv):
+    # 12582912 has a zero low byte. Signed values are kept modulo 256.
+    return tl.fma(x,inv,12582912.).to(tl.uint32,bitcast=True)&255
+
+
+@triton.jit
+def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr):
+    # gfx936 v3 non-transposed MMAC, 2x4 waves. Four columns 4 apart
+    # already belong to the same lane. No reduction across source rows.
+    v=tl.trans(tl.reshape(z,(M,4,4,4)),(0,1,3,2))
+    s02,s13=tl.split(tl.reshape(v,(M,16,2,2)))
+    a,c=tl.split(s02)
+    b,d=tl.split(s13)
+    x=a.to(tl.float32)
+    y=b.to(tl.float32)
+    u=c.to(tl.float32)
+    w=d.to(tl.float32)
+    peak=tl.maximum(tl.maximum(tl.abs(x),tl.abs(y)),tl.maximum(tl.abs(u),tl.abs(w)))
+    exp=((peak.to(tl.int32,bitcast=True)+0x10000)>>23)-6
+    code=tl.where(peak>0.,tl.maximum(1,tl.minimum(253,exp)),127)
+    inv=((254-code)<<23).to(tl.float32,bitcast=True)
+    q0=_low_byte(x,inv)
+    q1=_low_byte(y,inv)
+    q2=_low_byte(u,inv)
+    q3=_low_byte(w,inv)
+    delta=row[:,None]*512+first//4+tl.arange(0,16)[None,:]
+    tl.store(H+delta,code.to(tl.uint8),valid[:,None])
+    if G==-804:
+        packed=q0|(q1<<8)|(q2<<16)|(q3<<24)
+        tl.store(Y.to(tl.pointer_type(tl.uint32))+delta,packed,valid[:,None])
+    else:
+        tl.static_assert(G==-404)
+        natural=tl.join(tl.join(q0.to(tl.uint8),q2.to(tl.uint8)),tl.join(q1.to(tl.uint8),q3.to(tl.uint8)))
+        moved=tl.trans(tl.reshape(natural,(M,4,4,4)),(0,1,3,2))
+        target=row[:,None]*2048+first+tl.arange(0,64)[None,:]
+        tl.store(Y+target,tl.reshape(moved,(M,64)).to(tl.int8,bitcast=True),valid[:,None])
+
+
+@triton.jit
 def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr):
     if N==64:
         col=first+tl.arange(0,N)
         z=_bf(_restore(A,S,W,M,N,1),True)
+        if G==-404 or G==-804:
+            _lane4(Y,H,z,row,first,valid,M,G)
+            return
         if G==0:
             byte=(z.to(tl.uint16,bitcast=True)>>8).to(tl.uint8)
         else:
             B:tl.constexpr=-G if G<0 else G
-            tl.static_assert(B==16 or B==64)
+            tl.static_assert(B==4 or B==16 or B==64)
             piece=tl.reshape(z.to(tl.float32),(M*(N//B),B))
             mx=tl.max(tl.abs(piece),axis=1)
             if G<0:
@@ -83,6 +125,13 @@ def _decode_one(A,H,row,col,G:tl.constexpr):
     q=tl.load(A+row*2048+col)
     if G==0:
         v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
+    elif G==-404 or G==-804:
+        if G==-404:
+            slot=col//16*4+col%4
+        else:
+            slot=col//4
+        step=tl.load(H+row*512+slot).to(tl.int32)
+        v=q.to(tl.float32)*(step<<23).to(tl.float32,bitcast=True)
     elif G<0:
         step=tl.load(H+row*(2048//(-G))+col//(-G)).to(tl.int32)
         v=q.to(tl.float32)*(step<<23).to(tl.float32,bitcast=True)
@@ -125,6 +174,9 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
             mix=_parity_sum(v*prob[:,None],2048)
         else:
             mix=tl.sum(v*prob[:,None],axis=0)
+    if G==-804:
+        L:tl.constexpr=2048 if NORM else 256
+        mix=tl.reshape(tl.trans(tl.reshape(mix,(L//16,4,4)),(0,2,1)),(L,))
     off=token*2048+col
     if NORM:
         y=(mix*Factor).to(tl.bfloat16).to(tl.float32)
@@ -149,10 +201,11 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
 
 
 def send(c,w,s,u,packet,g,info=None,fast=False):
-    assert w._ffn_panel_mode==60 and abs(g) in (0,16,64)
+    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804))
     assert not fast or g>0
     q=c.new_empty((65536,2048),dtype=torch.int8 if g else torch.uint8)
-    h=c.new_empty((65536,2048//abs(g)),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
+    width=4 if g in (-404,-804) else abs(g)
+    h=c.new_empty((65536,2048//width),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
     kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,fast,num_warps=8,num_stages=2,
                          sched_latency="mmac5-ds10",enable_fp_fusion=False)
     if info is not None: info["send"]=kernel

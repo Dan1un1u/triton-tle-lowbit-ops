@@ -436,6 +436,27 @@ class AuditTest(unittest.TestCase):
             self.assertEqual(archive_compare(orig,save("c",b"meta",b"w"))["different"],1)
             self.assertEqual(archive_compare(orig,save("d",b"m",b"v"))["different"],1)
 
+    def test_lane4_uses_owned_registers_and_inverts_permutation(self):
+        # Linear layout derived from the production 128 x 256 dot.
+        # Short tiles need separate ISA and on-card checks.
+        physical={}
+        for warp in range(8):
+            for lane in range(64):
+                for i in range(4):
+                    r=i*32+warp//4*16+lane%16
+                    for piece in range(4):
+                        cols=[piece*64+16*(warp%4)+lane//16+4*k for k in range(4)]
+                        physical[r,cols[0]//16*4+cols[0]%4]=cols
+        self.assertEqual(len(physical),128*64)
+        for r in range(128):
+            row=sum([physical[r,h] for h in range(64)],[])
+            self.assertEqual(sorted(row),list(range(256)))
+            for c in range(256):
+                flip=(c//16)*16+(c%4)*4+(c//4)%4
+                self.assertEqual(row[flip],c)
+                self.assertEqual(row[c],flip)
+                self.assertEqual(flip//4,(c//16)*4+c%4)
+
     def test_rebuild_gate_exception_at_each_phase(self):
         from rebuild_check import operator_stats
         record=dict(ok=True,exact=True,product_l2=0.,down_l2=0.,output_l2=1e-4,gate_bits=65536*768)

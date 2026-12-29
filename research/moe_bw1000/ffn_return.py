@@ -13,6 +13,12 @@ import torch
 
 def groups(x,width,layout):
     """Partition [R,2048] inside 256-column tiles, invert by ungroup."""
+    if layout=="lane":
+        assert width==4 and x.size(-1)==2048
+        return x.reshape(-1,128,4,4).transpose(2,3).reshape(-1,512,4)
+    if width==4 and layout=="linear":
+        assert x.size(-1)==2048
+        return x.reshape(-1,512,4)
     assert x.size(-1)==2048 and 256%width==0 and width%16==0
     if layout=="linear": return x.reshape(-1,2048//width,width)
     if layout=="wave":
@@ -22,6 +28,9 @@ def groups(x,width,layout):
 
 
 def ungroup(x,layout):
+    if layout=="lane":
+        assert x.shape[1:]==(512,4)
+        return x.reshape(-1,128,4,4).transpose(2,3).reshape(-1,2048)
     if layout=="linear": return x.reshape(-1,2048)
     if layout=="wave":
         w=x.size(-1)
