@@ -1,0 +1,220 @@
+{
+ "source": "75de9cec262a8476fe15d702b85491769bc4c047",
+ "device": 213,
+ "report": "ba540deb074bb314e4a2cd955d2e89d2393120e5fdc7fd3be2196009b95b7108",
+ "kernels": {
+  "xor_column_next": {
+   "read": {
+    "sizePerThread": [
+     1,
+     8
+    ],
+    "threadsPerWarp": [
+     1,
+     64
+    ],
+    "warpsPerCTA": [
+     1,
+     4
+    ],
+    "order": [
+     1,
+     0
+    ]
+   },
+   "first_sum": {
+    "sizePerThread": [
+     1,
+     1,
+     8
+    ],
+    "threadsPerWarp": [
+     1,
+     1,
+     64
+    ],
+    "warpsPerCTA": [
+     1,
+     1,
+     4
+    ],
+    "order": [
+     2,
+     1,
+     0
+    ]
+   },
+   "hsaco": "a9734baeb198e168ba9209508d7612f8cb9f059ccde1a6a118f4402444eabb76",
+   "ttgir": "66517e7988afb8a8689928bdb72bcd5cf239889156efb648f5f1b0ffe21efdf2",
+   "lds": 16,
+   "vgprs": 76,
+   "spills": 0,
+   "opcodes": {
+    "buffer_load_dwordx4": 14,
+    "v_pk_add_f32": 36,
+    "v_add_f32_e32": 11,
+    "v_add_f32_dpp": 5,
+    "ds_write_b32": 4,
+    "ds_read_b32": 4
+   }
+  },
+  "raw_xor_next": {
+   "read": {
+    "sizePerThread": [
+     1,
+     1
+    ],
+    "threadsPerWarp": [
+     8,
+     8
+    ],
+    "warpsPerCTA": [
+     1,
+     4
+    ],
+    "order": [
+     0,
+     1
+    ]
+   },
+   "first_sum": {
+    "sizePerThread": [
+     1,
+     1,
+     1
+    ],
+    "threadsPerWarp": [
+     4,
+     2,
+     8
+    ],
+    "warpsPerCTA": [
+     1,
+     1,
+     4
+    ],
+    "order": [
+     1,
+     0,
+     2
+    ]
+   },
+   "hsaco": "2e00bba0b55ea05c3362653107439faa3f473f05d6278b801f50b9eec7970bfd",
+   "ttgir": "0b812d60d595991bd0fb46b7494b2b58c18ac70d12c538ce5875303e1487cea3",
+   "lds": 4096,
+   "vgprs": 103,
+   "spills": 0,
+   "opcodes": {
+    "buffer_load_dword": 2,
+    "buffer_load_ushort": 64,
+    "v_pk_add_f32": 104,
+    "ds_write2_b32": 16,
+    "buffer_load_dwordx4": 2,
+    "ds_read_u16": 8,
+    "v_add_f32_e32": 11,
+    "v_add_f32_dpp": 5,
+    "ds_write_b32": 4,
+    "ds_read_b32": 4
+   }
+  },
+  "xor_column_mix": {
+   "read": {
+    "sizePerThread": [
+     1,
+     8
+    ],
+    "threadsPerWarp": [
+     2,
+     32
+    ],
+    "warpsPerCTA": [
+     1,
+     1
+    ],
+    "order": [
+     1,
+     0
+    ]
+   },
+   "first_sum": {
+    "sizePerThread": [
+     1,
+     8
+    ],
+    "threadsPerWarp": [
+     2,
+     32
+    ],
+    "warpsPerCTA": [
+     1,
+     1
+    ],
+    "order": [
+     1,
+     0
+    ]
+   },
+   "hsaco": "ecca99ac50d8cbd8d18819c7630d4392e6f32a5a3630b2deb5f39cb93da2bb23",
+   "ttgir": "ebc4fd13e8942c59d18eae5b7250cd9c3337c07fbe19fb7eb1268cd50f89bfd2",
+   "lds": 0,
+   "vgprs": 47,
+   "spills": 0,
+   "opcodes": {
+    "buffer_load_dword": 8,
+    "buffer_load_dwordx4": 4,
+    "v_pk_add_f32": 16,
+    "ds_bpermute_b32": 12
+   }
+  },
+  "raw_xor_mix": {
+   "read": {
+    "sizePerThread": [
+     1,
+     1
+    ],
+    "threadsPerWarp": [
+     8,
+     8
+    ],
+    "warpsPerCTA": [
+     1,
+     1
+    ],
+    "order": [
+     0,
+     1
+    ]
+   },
+   "first_sum": {
+    "sizePerThread": [
+     1,
+     1
+    ],
+    "threadsPerWarp": [
+     8,
+     8
+    ],
+    "warpsPerCTA": [
+     1,
+     1
+    ],
+    "order": [
+     0,
+     1
+    ]
+   },
+   "hsaco": "e75ab77eb3b06efa391f8f580983c2c75eb4552f2f2bf76e6ea03a10189cfe9c",
+   "ttgir": "aa01e64735545f3106cb03f88f44558e6496408de2283d103104323951a24531",
+   "lds": 512,
+   "vgprs": 36,
+   "spills": 0,
+   "opcodes": {
+    "buffer_load_dword": 2,
+    "buffer_load_ushort": 32,
+    "v_add_f32_e32": 96,
+    "ds_write_b16": 32,
+    "ds_read_u16": 4
+   }
+  }
+ }
+}
