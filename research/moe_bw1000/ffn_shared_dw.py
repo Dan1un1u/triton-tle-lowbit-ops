@@ -10,7 +10,8 @@ from bench_five import paired
 
 
 LAYOUTS={18:(1,768),19:(16,128),20:(128,128),21:(2048,128),
-         22:(128,256),23:(2048,256),24:(128,64),25:(2048,64)}
+         22:(128,256),23:(2048,256),24:(128,64),25:(2048,64),
+         60:(16,64),61:(32,64),62:(128,64),63:(2048,64)}
 
 
 def panel(w,mode):
@@ -86,7 +87,7 @@ def prefill(paths,r,args,load,oracle,check):
     def prepare(path):
         layouts.clear()
         d=load(path)
-        for mode in LAYOUTS:
+        for mode in range(18,26):
             torch.cuda.synchronize()
             start=time.perf_counter()
             v=layouts[mode]=panel(d["dw"],mode)
@@ -95,7 +96,7 @@ def prefill(paths,r,args,load,oracle,check):
             assert torch.equal(recover(v,mode),d["dw"])
         return d
     changes={str(m):lambda d,meta,c,s,ptr,mode=m:down(c,layouts[mode],s,d["dws"],meta[2],mode,ptr)
-             for m in LAYOUTS}
+             for m in LAYOUTS if m<60}
     r["layouts"]=LAYOUTS
     probes(paths,r,args,prepare,oracle,check,changes,False,"shared-dw")
 
@@ -124,10 +125,13 @@ def decode(cases,paths,plan,r,args):
     assert max(max(x[1:]) for x in errs)<.01
     toks=[(l,step) for step in (0,43,86,126) for l in (0,12,24,47)]
     sector=getattr(args,"sectors",False)
-    modes=[31,18,19,20,21,*range(40,52)] if sector else [31,*LAYOUTS]
+    modes=[31,18,19,20,21,*range(40,52)] if sector else [31,*range(18,26)]
     cohort=getattr(args,"cohort",False)
     if cohort: modes=[31,18,*range(52,58)]
+    compact=getattr(args,"compact_tail",False)
+    if compact: modes=[31,18,*range(60,80)]
     r["sector_map"]={m:(18 if m>=52 else 19+(m-40)%3 if m>=40 else m) for m in modes}
+    if compact: r["sector_map"]={m:(60+(m-60)%4 if m>=60 else m) for m in modes}
     weights={}
     table={}
     for mode in modes:
@@ -166,4 +170,4 @@ def decode(cases,paths,plan,r,args):
         print("M85",name,t["us_per_layer"],flush=True)
     r["verified"]=True
     path="ffn-cohort.json" if cohort else "ffn-sectors.json" if sector else "ffn-shared-decode.json"
-    Path(path).write_text(json.dumps(r,allow_nan=False)+"\n")
+    Path("ffn-compact.json" if compact else path).write_text(json.dumps(r,allow_nan=False)+"\n")

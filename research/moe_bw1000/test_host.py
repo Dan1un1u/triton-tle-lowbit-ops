@@ -249,8 +249,11 @@ class AuditTest(unittest.TestCase):
         tree=ast.parse(Path(__file__).with_name("ffn_shared_dw.py").read_text(encoding="utf-8"))
         modes=ast.literal_eval(next(z.value for z in tree.body if isinstance(z,ast.Assign)))
         for kind,(p,k) in modes.items():
-            self.assertEqual(p,16 if kind==19 else 128 if kind in (20,22,24)
-                             else 2048 if kind>18 else 1)
+            if kind>=60:
+                self.assertEqual(p,(16,32,128,2048)[kind-60])
+            else:
+                self.assertEqual(p,16 if kind==19 else 128 if kind in (20,22,24)
+                                 else 2048 if kind>18 else 1)
             self.assertEqual(k,768 if kind==18 else 128 if kind<=21 else 256 if kind<=23 else 64)
             for n in (0,12,124,128,2044):
                 for i in range(4):
@@ -459,6 +462,33 @@ class AuditTest(unittest.TestCase):
             s["summary"][some]={"mean":{t:(3000-v)/1000 for t in screening.TIMES}}
             s["comparisons"][some]={t:{"pairs_ms":[v]*4} for t in screening.TIMES}
         self.assertEqual(screening.ablation(s)["wall"]["ci95_block_ms"],[3.,3.])
+
+    def test_compact_k64_stripes(self):
+        for n in (1,2,4):
+            groups=16//n
+            def own(lane):
+                return (lane//4)%groups, lane%4+4*(lane//(groups*4))
+            reads=[]
+            writes=[]
+            for lane in range(64):
+                g,s=own(lane)
+                for gap in (1,2)+((32,) if n>=2 else ())+((16,) if n==4 else ()):
+                    self.assertEqual(own(lane^gap)[0],g)
+                if s<n: writes.append(g+s*groups)
+                for k in range(12//n):
+                    word=k*4*n+s
+                    self.assertEqual(divmod(word,16),
+                                     (k//(4//n),s+4*n*(k%(4//n))))
+                    for i in range(n):
+                        reads.append((g+i*groups,word))
+            self.assertEqual(sorted(reads),[(c,h) for c in range(16) for h in range(48)])
+            self.assertEqual(sorted(writes),list(range(16)))
+            for p in (16,32,128,2048):
+                def address(col,h):
+                    return col//p*(p*48)+h//4*(p*4)+col%p*4+h%4
+                for first in (0,128,2032):
+                    self.assertEqual(len(set(address(first+c,h) for c,h in reads)),16*48)
+                    self.assertLess(max(address(first+c,h) for c,h in reads),2048*48)
 
     def test_expert_wave_exchange(self):
         # In each wave the low bit selects the column, bits [3,5]

@@ -206,6 +206,8 @@ def main():
     parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
     parser.add_argument("--quarter-dw",action="store_true")
+    parser.add_argument("--packet64",action="store_true")
+    parser.add_argument("--compact-tail",action="store_true")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
     parser.add_argument("--sectors",action="store_true",help="Match tail lanes to a Prefill 128-byte panel")
     parser.add_argument("--cohort",action="store_true",help="Change owners between peak reduction and GEMV")
@@ -242,6 +244,7 @@ def main():
     args=parser.parse_args()
     if args.sectors: assert args.decode and args.shared_dw
     if args.cohort: assert args.decode and args.shared_dw and not args.sectors
+    if args.compact_tail: assert args.decode and args.shared_dw and not (args.sectors or args.cohort)
     if args.materialized: assert args.vendor_solution
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
@@ -273,7 +276,7 @@ def main():
         from ffn_after_moe import study
         study(cases,report,args)
         return
-    if args.quarter_dw:
+    if args.quarter_dw or args.packet64:
         from ffn_quarter_dw import study
         study(paths,report,args,load,oracle,check)
         return

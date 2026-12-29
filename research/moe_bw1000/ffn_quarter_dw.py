@@ -29,7 +29,9 @@ def _quarter(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,L:tl.constexpr):
         if L==64:
             v=p*P
         else:
-            v=(p//L)*(L*P)+p%L
+            # Valid for L=128 and a 64-element K increment, including
+            # the second half of a physical panel. See M95 and M106.
+            v=tl.multiple_of((p//L)*(L*P)+p%L,64)
         a=tl.dot(tl.load(x+p),tl.load(w+v),a,out_dtype=tl.int32)
     s=tl.load(S+read)
     _stage_out(Y,a,s,U+e*2048,row,j*256,valid,M,256,4)
@@ -58,7 +60,7 @@ def run(c,w,s,u,packet,mode,ptr=None):
 
 
 def study(paths,r,args,load,oracle,check):
-    modes=(18,20,21,24,25)
+    modes=(18,19,20,21,60,61,62,63) if args.packet64 else (18,20,21,24,25)
     views={}
     def prepare(path):
         views.clear()
@@ -75,4 +77,5 @@ def study(paths,r,args,load,oracle,check):
     cases={str(m):lambda d,meta,c,s,ptr,i=m:run(c,views[i],s,d["dws"],meta[2],i,ptr) for m in modes}
     cases["quarters"]=lambda d,meta,c,s,ptr:stage(c,s,d["dw"],d["dws"],meta,"quarters",ptr)
     r["layouts"]={m:LAYOUTS[m] for m in modes}
-    probes(paths,r,args,prepare,oracle,check,cases,False,"quarters")
+    r.update(pack_s={},alignment=64)
+    probes(paths,r,args,prepare,oracle,check,cases,False,"packet64" if args.packet64 else "quarters")
