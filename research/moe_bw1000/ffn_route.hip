@@ -55,7 +55,7 @@ __global__ __launch_bounds__(128) void scan(int* __restrict__ hist,int* __restri
     if (i==127) counts[blockIdx.x]=sum;
 }
 
-template<bool Maps>
+template<bool Maps,bool Packet=false>
 __global__ __launch_bounds__(128) void starts(
         const int* __restrict__ counts,int* __restrict__ ends,
         int* __restrict__ tile_ends,int* __restrict__ owners) {
@@ -65,7 +65,7 @@ __global__ __launch_bounds__(128) void starts(
     int nt=Maps?prefix64(n):0;
     if (i==63) {first=sum; ft=nt;}
     if (Maps) {
-        for (int t=i;t<639;t+=128) owners[t]=128;
+        for (int t=i;t<639;t+=128) owners[t]=Packet?0:128;
         __threadfence_block();
     }
     __syncthreads();
@@ -73,7 +73,11 @@ __global__ __launch_bounds__(128) void starts(
     ends[i]=sum;
     if (Maps) {
         tile_ends[i]=nt;
-        for (int t=nt-n;t<nt;++t) owners[t]=i;
+        for (int t=nt-n;t<nt;++t) {
+            int first_row=sum-v+128*(t-nt+n);
+            int live=min(sum-first_row,128);
+            owners[t]=Packet ? first_row+(i<<16)+(live<<23) : i;
+        }
     }
 }
 
@@ -96,7 +100,8 @@ extern "C" int ffn_bucket(hipStream_t stream,const int* ids,int* arena,int* coun
     int* local=arena+16384;
     histogram<<<128,512,0,stream>>>(ids,hist,local);
     scan<<<128,128,0,stream>>>(hist,counts);
-    if (maps) starts<true><<<1,128,0,stream>>>(counts,ends,tiles,owners);
+    if (maps==2) starts<true,true><<<1,128,0,stream>>>(counts,ends,tiles,owners);
+    else if (maps) starts<true><<<1,128,0,stream>>>(counts,ends,tiles,owners);
     else starts<false><<<1,128,0,stream>>>(counts,ends,tiles,owners);
     scatter<<<256,256,0,stream>>>(ids,hist,local,ends,order,inverse);
     return static_cast<int>(hipGetLastError());

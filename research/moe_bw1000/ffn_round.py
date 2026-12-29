@@ -104,16 +104,26 @@ def exhaustive(report):
 
 
 @triton.jit
-def _panel(X,W,XS,WS,Ends,Tiles,Owner,Order,Z,T,FAST:tl.constexpr,INV:tl.constexpr):
+def _panel(X,W,XS,WS,Ends,Tiles,Owner,Order,T,Z,FAST:tl.constexpr,INV:tl.constexpr,
+           PACKET:tl.constexpr=False):
     pos=tl.program_id(0)
     tile=pos//12
     col=pos%12
-    e=tl.load(Owner+tile)
+    word=tl.load(Owner+tile)
+    if PACKET:
+        e=tl.where(word>0,(word>>16)&127,128)
+    else:
+        e=word
     if e<128:
-        start=tl.load(Ends+e-1,e>0,0)
-        stop=tl.load(Ends+e)
-        first=tl.load(Tiles+e-1,e>0,0)
-        row=start+(tile-first)*128+tl.arange(0,128)
+        if PACKET:
+            base=word&65535
+            stop=base+(word>>23)
+        else:
+            start=tl.load(Ends+e-1,e>0,0)
+            stop=tl.load(Ends+e)
+            first=tl.load(Tiles+e-1,e>0,0)
+            base=start+(tile-first)*128
+        row=base+tl.arange(0,128)
         src=tl.load(Order+row,row<stop,0).to(tl.int32)//8
         j=tl.arange(0,128)
         c=col//2*256+col%2*64+j//64*128+j%64
@@ -140,11 +150,11 @@ def _panel(X,W,XS,WS,Ends,Tiles,Owner,Order,Z,T,FAST:tl.constexpr,INV:tl.constex
         tl.store(Z+row[:,None]*768+col*64+tl.arange(0,64)[None,:],z,row[:,None]<stop)
 
 
-def gate(d,meta,table,mode,record=None):
+def gate(d,meta,table,mode,record=None,packet=False):
     if mode<0: return ops.gate(d,meta,record)
-    y=torch.empty_like(d["mid"],dtype=torch.bfloat16)
-    k=_panel[(ops.TILES*12,)](d["x"],d["w"],d["xs"],d["ws"],*meta,d["order"],y,
-                table,mode!=0,max(mode-1,0),num_warps=4,num_stages=2,enable_fp_fusion=False)
+    y=torch.empty((65536,768),device=d["x"].device,dtype=torch.bfloat16)
+    k=_panel[(ops.TILES*12,)](d["x"],d["w"],d["xs"],d["ws"],*meta,d["order"],table,y,
+                mode!=0,max(mode-1,0),packet,num_warps=4,num_stages=2,enable_fp_fusion=False)
     if record is not None: record["gate"]=k
     return y
 

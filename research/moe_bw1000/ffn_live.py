@@ -118,8 +118,8 @@ def control(worker,what,arm="s296"):
     if what=="capture":
         _ACTIVE=S296Capture(worker)
     else:
-        assert what=="select"
+        assert what in ("select","verify")
         from ffn_candidate import Live
-        _ACTIVE=Live(worker,arm)
+        _ACTIVE=Live(worker,arm,verify=what=="verify")
     _ACTIVE.install()
     return True

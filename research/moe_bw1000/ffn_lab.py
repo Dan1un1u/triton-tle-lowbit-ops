@@ -15,6 +15,7 @@ import moe_replay
 import moe_next
 from bench_five import paired
 import ffn_ops as ops
+from ffn_recipe import EXACT,routing,validate_grid
 from ffn_isa import inspect
 
 
@@ -78,7 +79,7 @@ def one(d,report,args):
         kernels={}
         torch.cuda.synchronize()
         t=time.perf_counter()
-        if arm in ("bucket","bucket_maps"):
+        if routing(arm) in ("bucket","bucket_maps"):
             from ffn_candidate import routed
             from ffn_native import bucket_call
             out=routed(d,arm,d["ids"],kernels,validate=True)
@@ -115,6 +116,17 @@ def one(d,report,args):
         if arm in ("bucket","bucket_maps"):
             from ffn_native import bucket
             part[arm]=lambda a=arm:bucket(d["ids"],a=="bucket_maps")
+        if arm in EXACT:
+            from ffn_candidate import project,restore,mapped
+            # Count every intermediate BF16 element, not only rounded codes.
+            lm=mapped(meta,arm)
+            trial_gate=project(d,lm,arm)
+            assert torch.equal(trial_gate.view(torch.int16),h.view(torch.int16))
+            assert torch.isfinite(trial_gate).all()
+            stats["checks"][arm]["gate_bits"]=trial_gate.numel()
+            del trial_gate
+            part["gate_"+arm]=lambda a=arm,j=lm:project(d,j,a)
+            part["down_"+arm]=lambda a=arm,j=lm:restore(d["mid"],d["scale"],d["dw"],d["dws"],j,a)
     if args.parts:
         mem={}
         for k,fn in part.items():
@@ -201,6 +213,10 @@ def main():
     report["model_load"]=utilization(counts)
     paths=sorted(cases.glob("block*-layer*.pt"))
     assert len(paths)==4 and plan["rounds"]>=3 and args.burst>=1
+    if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
+        import ffn_round
+        ffn_round.exhaustive(report)
+        for name in report["arms"]: validate_grid(name,report)
     if args.sink:
         import ffn_sink
         ffn_sink.study(paths,report,args,load)

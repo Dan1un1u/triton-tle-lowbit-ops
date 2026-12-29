@@ -10,6 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"bw1000_pv"))
 import next_stage as stage
 from promotion import recipe, REVS
+from ffn_recipe import arm_proof,routing,packet
 
 T=stage.TIMES
 
@@ -55,6 +56,15 @@ def split(src):
     if "ffn_driver.py" in plan["overlay"]:
         assert read(parent/"ffn-receipt.json")==dict(sha256=sha(src),complete=True)
     arms=raw["arms"]
+    assert ("projection_audit" in raw)==plan.get("verify_projection",False)
+    if plan.get("verify_projection"):
+        x=raw["projection_audit"]
+        assert x["arm"]==arms[1] and x["calls"]==192
+        assert x["binaries"]==plan["proof"]["binaries"][x["arm"]]
+        ref=plan["proof"]["binaries"]["s296"]
+        assert x["verified"]==dict(launches=192,untimed=True,
+            route_elements=192*65536,gate_elements=192*65536*768,down_elements=192*65536*2048,
+            bit_differences=0,reference={k:ref[k] for k in ("gate","down")})
     cross=any(k.endswith("+cross") for k in arms)
     if cross:
         norm=plan["proof"]["norm"]["rowparity"]
@@ -90,6 +100,10 @@ def split(src):
                         calls=188 if active else 0,final=4 if active else 0,code=norm,verified=True)
                 assert a["mixer"]["calls"]==(4 if active else 192)
             recipe(verify,"s296")
+            if "ffn_driver.py" in plan["overlay"] and "proof" in plan:
+                from system_study import hit_proof
+                bound=arm_proof(row["arm"],raw["expert_proof"],plan)
+                hit_proof(a,raw["dataflow"],bound)
             assert row["pair"]==i and a["graph_replays"]==127
             assert [v for v in a["scheduled_items"] if v]==[8192]*4+[1]*127
             assert a["pv"]["calls"]==192 and a["pv"]["effective"]==raw["refinement"]["counts"]
@@ -100,12 +114,18 @@ def split(src):
             h=row["ffn"]
             assert h["calls"]==192 and h["arm"]==row["arm"]
             assert h["binaries"]==plan["proof"]["binaries"][row["arm"]]
+            assert ("descriptor" in h)==packet(row["arm"].removesuffix("+cross"))
+            if "descriptor" in h: assert h["descriptor"]=="16/7/8"
+            if routing(row["arm"].removesuffix("+cross")) in ("bucket","bucket_maps"):
+                assert h["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
             if "route_sha256" in h: assert h["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
     result={}
     for name in arms:
         # The arm field below refers to the PV algorithm in next_stage. Its FFN
         # choice is always stored separately, along with the original source SHA.
         r=dict(raw,arm="pv",moe=name,median=raw["median"][name])
+        if "ffn_driver.py" in plan["overlay"] and "proof" in plan:
+            r["expert_proof"]=arm_proof(name,raw["expert_proof"],plan)
         if name.endswith("+cross"):
             r["mix_reference"]=raw["ffn_norm_proof"]
         for k in ("samples","warmup"):
@@ -127,6 +147,7 @@ def screen(src):
              bus=base["dispatch"]["pci_bus_id"],n=len(base["samples"]),graph_replays=127,
              natural=base["natural"],summary={},comparisons={})
     h="output_hash" if base["natural"] else "output_token_sha256"
+    if "projection_audit" in base: out["projection_audit"]=base["projection_audit"]
     for arm,r in runs.items():
         vals=r["samples"]
         a=out["summary"][arm]=dict(median=r["median"],mean={k:st.fmean(v[k] for v in vals) for k in T})

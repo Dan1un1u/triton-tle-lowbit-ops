@@ -5,6 +5,7 @@ import triton.language as tl
 
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
+from ffn_recipe import EXACT,routing,packet
 
 
 @triton.jit
@@ -58,7 +59,36 @@ def strips(d,c,s,inv,n,store=None):
     return torch.cat(evidence,dim=1) if evidence else buf,z
 
 
+def mapped(meta,arm):
+    if not packet(arm): return meta
+    from ffn_packets import describe
+    return meta[0],meta[1],describe(meta)[:639]
+
+
+def project(d,meta,arm,store=None):
+    mode=EXACT.get(arm,(-1,None))[0]
+    if mode==-1: return ops.gate(d,meta,store)
+    import ffn_round
+    assert mode in (1,9,10)
+    # These programs do not read a table. Pass an already live FP32 pointer.
+    return ffn_round.gate(d,meta,d["xs"],mode,store,packet(arm))
+
+
+def restore(c,s,w,ws,meta,arm,store=None):
+    key=EXACT.get(arm,(None,"s296"))[1]
+    if key=="s296": return ops.down(c,s,w,ws,meta,store)
+    import ffn_output
+    return ffn_output.down(c,s,w,ws,meta,key,store,packet(arm))
+
+
 def forward(d,arm,store=None):
+    if arm in EXACT:
+        # Keep both map constructions for the post-sort projection ablation.
+        inv=ops.invert(d["order"])
+        h=project(d,mapped(ops.maps(d["counts"]),arm),arm,store)
+        c,s=ops.encode(h,store)
+        y=restore(c,s,d["dw"],d["dws"],mapped(ops.maps(d["counts"]),arm),arm,store)
+        return c,s,y,ops.merge(y,d["weights"],inv,d["factor"],store)
     if arm in ("bucket","bucket_maps"):
         # The post-sort interval intentionally excludes routing on both sides.
         return ops.control(d,store)
@@ -73,29 +103,55 @@ def forward(d,arm,store=None):
 
 def routed(d,arm,ids,store=None,validate=False):
     from ffn_native import bucket
-    shared=arm=="bucket_maps"
-    order,counts,inv,*maps=bucket(ids,shared)
+    shared=routing(arm)=="bucket_maps"
+    order,counts,inv,*maps=bucket(ids,2 if packet(arm) else shared)
     if validate:
         assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])
         assert torch.equal(inv,d["inverse"])
         if shared:
-            assert all(torch.equal(a,b) for a,b in zip(maps,ops.maps(counts)))
-    h=ops.gate(dict(d,order=order),maps if shared else ops.maps(counts),store)
+            assert all(torch.equal(a,b) for a,b in zip(maps,mapped(ops.maps(counts),arm)))
+    h=project(dict(d,order=order),maps if shared else ops.maps(counts),arm,store)
     c,s=ops.encode(h,store)
-    y=ops.down(c,s,d["dw"],d["dws"],maps if shared else ops.maps(counts),store)
+    y=restore(c,s,d["dw"],d["dws"],maps if shared else ops.maps(counts),arm,store)
     return c,s,y,ops.merge(y,d["weights"],inv,d["factor"],store)
+
+
+def counters(record,d,meta,h,c,s,y,z,arms):
+    """Launch the exact projection code and validate its destination on every replay."""
+    for arm in arms:
+        assert arm in EXACT
+        args=mapped(meta,arm)
+        st={}
+        gate=project(d,args,arm,st)
+        down=restore(c,s,d["dw"],d["dws"],args,arm,st)
+        assert torch.equal(gate.view(torch.int16),h.view(torch.int16))
+        assert torch.equal(down.view(torch.int16),y.view(torch.int16))
+        if EXACT[arm][0]>=0:
+            record("gate_"+arm,ops.TILES*12,st["gate"],
+                   [d["x"],d["w"],d["xs"],d["ws"],*args,d["order"],d["xs"]],gate)
+        if EXACT[arm][1]!="s296":
+            record("down_"+arm,ops.TILES*16,st["down"],
+                   [c,d["dw"],s,d["dws"],*args],down)
 
 
 class Live:
     """Only replace the 8192-token sorted dispatch. Decode is an existing graph."""
-    def __init__(self,worker,arm):
+    def __init__(self,worker,arm,verify=False):
         from vllm_hcu.model_executor.layers.quantization.compressed_tensors.compressed_tensors_moe_marlin import (
             CompressedTensorsW8A8Int8MarlinMoEMethod as Method)
         from ffn_native import bucket_call
         self.method=Method
         self.old=Method.apply
         self.arm=arm
-        self.route=arm.removesuffix("+cross")
+        self.variant=arm.removesuffix("+cross")
+        self.route=routing(self.variant)
+        self.gate_mode,self.down_mode=EXACT.get(self.variant,(-1,"s296"))
+        self.verify=verify
+        self.verified=[]
+        if verify:
+            assert self.variant in EXACT and self.down_mode!="s296"
+            self.reference_handles={}
+            self.reference_meta=None
         assert self.route in ("s296","bucket","bucket_maps")
         self.shared=self.route=="bucket_maps"
         self.calls=0
@@ -109,7 +165,16 @@ class Live:
     def install(self):
         from ffn_live import Stamp
         self.encode=Stamp(ops.gate_panel,"_encode_product")
-        self.down=Stamp(ops.expert,"_down_projection")
+        if self.down_mode=="s296":
+            self.down=Stamp(ops.expert,"_down_projection")
+        else:
+            import ffn_output
+            self.down=Stamp(ffn_output,"_output")
+        if self.gate_mode!=-1:
+            # Keep old handle + digest intact. Each replacement must register
+            # its own JIT object on all 192 launches before the control is restored.
+            self.old_handles=self.panel.handles,self.panel.digests
+            self.panel.handles,self.panel.digests={},{}
         if self.route=="s296": return
         def apply0(method,*args,**kw):
             return self.run(method,*args,**kw)
@@ -120,7 +185,13 @@ class Live:
     def apply_panel(self,x,w,xs,ws,counts,order,name,**kw):
         assert self.maps is not None and name=="pack4_kn" and not kw
         k={}
-        h=ops.gate(dict(x=x,w=w,xs=xs,ws=ws,order=order),self.maps,k)
+        h=project(dict(x=x,w=w,xs=xs,ws=ws,order=order),self.maps,self.variant,k)
+        if self.verify:
+            control=ops.gate(dict(x=x,w=w,xs=xs,ws=ws,order=order),self.reference_meta,
+                             self.reference_handles)
+            assert torch.isfinite(control).all() and torch.isfinite(h).all()
+            assert torch.equal(control.view(torch.int16),h.view(torch.int16)),self.calls
+            del control
         c,s=ops.encode(h)
         return c,s,k["gate"],None
 
@@ -136,13 +207,27 @@ class Live:
         assert topk_weights.is_contiguous() and topk_ids.shape==(8192,8)
         assert all(r.pipeline._prefill_feature(k) for k in ("expert_read_token","expert_fusion","routing"))
         codes,scales=r.shared._take_codes(x)
-        order,counts,inv,*meta=bucket(topk_ids,self.shared)
+        order,counts,inv,*meta=bucket(topk_ids,2 if packet(self.variant) else self.shared)
+        if self.verify:
+            old,hist=ops.sorting(topk_ids)
+            assert torch.equal(order,old) and torch.equal(hist,counts)
+            assert torch.equal(inv,ops.invert(old))
+            self.reference_meta=ops.maps(hist)
+            assert all(torch.equal(u,v) for u,v in zip(meta,mapped(self.reference_meta,self.variant)))
         if self.shared: self.maps=meta
         r.pipeline._record_feature("expert_read_token")
         c,s=r.fused_gate_swiglu(codes,layer.w13_weight,scales,layer.w13_weight_scale,counts,
                                tile_m=64,tile_n=128,tile_k=64,warps=4,stages=1,route_order=order)
         if self.shared:
-            y=ops.down(c,s,layer.w2_weight,layer.w2_weight_scale,self.maps)
+            y=restore(c,s,layer.w2_weight,layer.w2_weight_scale,self.maps,self.variant)
+            if self.verify:
+                control=ops.down(c,s,layer.w2_weight,layer.w2_weight_scale,
+                                 self.reference_meta,self.reference_handles)
+                assert torch.isfinite(control).all() and torch.isfinite(y).all()
+                assert torch.equal(control.view(torch.int16),y.view(torch.int16)),self.calls
+                self.verified.append((self.calls,self.calls//48,self.calls%48))
+                self.reference_meta=None
+                del control
             self.maps=None
         else:
             y=r.indexed_down(c,layer.w2_weight,s,layer.w2_weight_scale,counts,
@@ -165,6 +250,16 @@ class Live:
         assert self.calls==192 and self.maps is None
         binaries=dict(gate=self.panel.digests["pack4_kn"],mix=self.mixer.binary,
                       encode=self.encode.finish(),down=self.down.finish())
+        if self.gate_mode!=-1:
+            self.panel.handles,self.panel.digests=self.old_handles
         result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
+        if packet(self.variant): result.update(descriptor="16/7/8")
+        if self.verify:
+            from moe_next import binary_id
+            assert self.verified==[(k,k//48,k%48) for k in range(192)]
+            result["verified"]=dict(launches=len(self.verified),untimed=True,
+                route_elements=192*65536,gate_elements=192*65536*768,
+                down_elements=192*65536*2048,bit_differences=0,
+                reference={k:binary_id(v) for k,v in self.reference_handles.items()})
         if self.lib: result["route_sha256"]=self.lib
         return result

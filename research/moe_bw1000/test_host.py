@@ -10,6 +10,7 @@ import tally
 import opportunity
 import summary
 import screening
+import ffn_recipe
 
 
 def load():
@@ -17,6 +18,29 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_proof_binding(self):
+        original={"kernels":{"pack4_kn":"known"},"sha256":"stage"}
+        a=dict(gate="known",encode="r",down="d",mix="m")
+        b=dict(a,gate="compiled",down="scheduled")
+        bind=ffn_recipe.own_proof
+        self.assertIs(bind("s296",original,a,a),original)
+        for name in ("seed26+cross","px27","rn23"):
+            proof=bind(name,original,a,b,"op")
+            self.assertEqual(proof["kernels"]["pack4_kn"],"compiled")
+            self.assertEqual(proof["archived_proof"],"stage")
+            self.assertEqual(proof["sha256"],"op")
+            self.assertEqual(original["kernels"]["pack4_kn"],"known")
+            for suspect in [a,dict(b,gate="known"),dict(b,down="d"),
+                            dict(b,encode="r2"),dict(b,mix="m2")]:
+                with self.assertRaises(AssertionError):
+                    bind(name,original,a,suspect)
+        with self.assertRaises(AssertionError): bind("s296",original,a,b)
+        grid=dict(rounding=dict(compared=326400,mismatch=0),
+                  inverse={"8":dict(tested=65280,mismatch=1)})
+        with self.assertRaises(AssertionError): ffn_recipe.validate_grid("seed26",grid)
+        grid["inverse"]["8"]["mismatch"]=0
+        ffn_recipe.validate_grid("p27",grid)
+
     def test_order_blocks(self):
         z=screening.by_order([4,-2]*8,repeats=80)
         self.assertEqual(z["by_order_ms"],[4,-2])

@@ -13,16 +13,27 @@ from bench_five import paired
 
 @triton.jit
 def _output(X,W,SX,SW,Ends,TileEnds,Owner,Y,SWAP:tl.constexpr,FAST:tl.constexpr,
-            PREDICATE:tl.constexpr,BK:tl.constexpr=128,TEST:tl.constexpr=0):
+            PREDICATE:tl.constexpr,BK:tl.constexpr=128,TEST:tl.constexpr=0,
+            PACKET:tl.constexpr=False):
     pos=tl.program_id(0)
     tile=pos//16
     j=pos%16
-    e=tl.load(Owner+tile)
+    word=tl.load(Owner+tile)
+    if PACKET:
+        e=tl.where(word>0,(word>>16)&127,128)
+    else:
+        e=word
     if e<128:
-        base=tl.load(Ends+e-1,e>0,0)
-        stop=tl.load(Ends+e)
-        idx=tl.load(TileEnds+e-1,e>0,0)
-        row=base+(tile-idx)*128+tl.arange(0,128)
+        if PACKET:
+            first=word&65535
+            stop=first+(word>>23)
+            base=first
+        else:
+            base=tl.load(Ends+e-1,e>0,0)
+            stop=tl.load(Ends+e)
+            idx=tl.load(TileEnds+e-1,e>0,0)
+            first=base+(tile-idx)*128
+        row=first+tl.arange(0,128)
         col=j*128+tl.arange(0,128)
         if PREDICATE:
             src=row
@@ -74,12 +85,12 @@ OPTIONS={
 }
 
 
-def down(c,s,w,ws,meta,key,handles=None):
+def down(c,s,w,ws,meta,key,handles=None,packet=False):
     opts=dict(sched_latency="mmac5-ds6") if key in ("cost","schedule","trans_cost") else {}
     flags=OPTIONS[key]
     if flags is None: return ops.down(c,s,w,ws,meta,handles,opts)
     y=torch.empty((65536,2048),device=c.device,dtype=torch.bfloat16)
-    h=_output[(ops.TILES*16,)](c,w,s,ws,*meta,y,*flags,num_warps=8,num_stages=2,
+    h=_output[(ops.TILES*16,)](c,w,s,ws,*meta,y,*flags,128,0,packet,num_warps=8,num_stages=2,
                               enable_fp_fusion=False,**opts)
     if handles is not None: handles["down"]=h
     return y

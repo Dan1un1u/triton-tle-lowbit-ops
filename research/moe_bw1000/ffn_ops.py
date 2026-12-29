@@ -5,6 +5,7 @@ import triton.language as tl
 from backends.hygon_bw1000 import prefill_moe as expert, graph_routing as routing
 import gate_panel
 import moe_next
+from ffn_recipe import EXACT,routing as dispatch
 
 TILES=639
 
@@ -81,7 +82,7 @@ def forward(d,arm,store=None):
 
 
 def full(d,arm,ids):
-    if arm in ("bucket","bucket_maps"):
+    if dispatch(arm) in ("bucket","bucket_maps"):
         from ffn_candidate import routed
         return routed(d,arm,ids)[-1]
     order,counts=sorting(ids)

@@ -19,6 +19,7 @@ sys.path.insert(0,str(PV))
 import next_run
 import runner
 import checkout_receipt
+from ffn_recipe import EXACT,validate_grid,own_proof
 
 
 def parse(argv=None):
@@ -36,6 +37,7 @@ def parse(argv=None):
     p.add_argument("--panel",type=Path,help="New, pre-registered MoE holdout only")
     p.add_argument("--timeline",action="store_true")
     p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
+    p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
@@ -59,6 +61,9 @@ def parse(argv=None):
         p.error("this trace is for S296 only")
     if a.profile_pair and (a.timeline or a.task!="fixed" or len(a.arms)!=2):
         p.error("pair traces require a two-arm fixed replay")
+    if a.verify_projection and (a.task!="fixed" or len(a.arms)!=2 or
+            EXACT.get(a.arms[1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
+        p.error("full projection replay requires the paired optimized Down path")
     return a
 
 
@@ -100,6 +105,7 @@ class Study:
         self.plan=dict(version=1,ref=verify,study=current,task=a.task,arms=a.arms,rounds=a.rounds,
                        launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)),
                        trace_decode=a.trace_decode,profile_pair=a.profile_pair)
+        self.plan["verify_projection"]=a.verify_projection
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
         self.plan["overlay"]={x.name:digest(x) for x in self.files}
@@ -115,6 +121,16 @@ class Study:
                     assert digest(x)==r["contracts"][x.name]
             base={k:k.removesuffix("+cross") for k in a.arms}
             assert set(base.values())<=set(r["arms"])
+            assert set(r["contracts"])==set(self.plan["overlay"])
+            assert r["reference"]==r["binaries"]["s296"]
+            for name in base.values():
+                if name in EXACT:
+                    validate_grid(name,r)
+                    assert all(x["checks"][name]["gate_bits"]==65536*768 for x in r["tests"])
+                    assert all(x["timed_output_exact"] and x["checks"][name]["ok"]
+                               and x["checks"][name]["exact"] for x in r["tests"])
+                    current=r["binaries"]["s296"]
+                    own_proof(name,{"kernels":{"pack4_kn":current["gate"]}},current,r["binaries"][name])
             self.plan["proof"]=dict(sha256=digest(d/"ffn-lab.json"),
                                     binaries={k:r["binaries"][v] for k,v in base.items()},
                                     libraries=r.get("libraries",{}))

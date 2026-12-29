@@ -142,3 +142,17 @@ python3 -B "$m/screening.py" "$root/m19ab.json"
 ~~~
 
 `screening.py` 汇总同一引擎内、偶数轮交替配对的均值，按连续的 AB、BA 重采样。固定轨迹只能验证执行和性能。384 题改用按任务分层的成对抽样。
+
+## M27 原合同的端到端接入
+
+先在独立的四个路由层块上运行 `lab m26 19 --repair --burst 3`。只有在目标编译器上覆盖所有 65,280 个有限 BF16 值、没有任何倒数位差的模式，才可进入实机候选。 `rn23` 和 `pr27` 保留完整除法，`seed26` / `p27` 在牛顿修正前还原种子，`max26` / `px27` 用 maxNum 处理溢出至无穷大的分母。后一个名称同时在路由中生成压缩描述符。 `dn23` 仅改 Down。以下以保留原除法为例。
+
+~~~bash
+cli direct --inputs "$cap" --arms s296 bucket_maps dn23 rn23 pr27 --rounds 17 lab --parts --boundary --burst 3
+cli directpmc --inputs "$cap" --arms s296 rn23 pr27 --rounds 9 lab --pmc
+cli directab --arms s296 pr27+cross --op-proof "$root/jobs/direct" --rounds 16 --profile-pair --verify-projection fixed
+python3 -B "$m/tally.py" "$root/jobs/directab" "$root/directab.json"
+python3 -B "$m/paired_trace.py" "$root/jobs/directab" "$root/directab-timing.json"
+~~~
+
+`--verify-projection` 仅在计时前插入一次独立的真实请求。在 48 层的 4 个分块上，对比路由与逆序、映射、全部 BF16 乘积和全部 BF16 Down 输出的原始比特。每次切换候选时原始 S296 的 Gate 句柄与摘要单独保留，计时后立即恢复。模型报告同时保留 `expert_proof` 和 `ffn_proof`。后者指向同一块卡实际编译的四组单算子证明。固定检查不能代替逐层真实请求验证或下游题组。
