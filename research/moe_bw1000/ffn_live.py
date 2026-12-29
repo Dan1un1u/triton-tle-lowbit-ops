@@ -51,6 +51,7 @@ class S296Capture(Capture):
         self.row=None
         self.records=[]
         self.router={}
+        self.residual={}
         self.counts=[]
         self.hooks=[]
         layers=[l for l in worker.model_runner.model.modules() if hasattr(l,"post_attention_layernorm")
@@ -58,8 +59,18 @@ class S296Capture(Capture):
         assert len(layers)==48
         for j in sorted(i%48 for i in self.selected):
             self.hooks.append(layers[j].mlp.gate.register_forward_hook(self.watch(j)))
+            if j<47:
+                self.hooks.append(layers[j].post_attention_layernorm.register_forward_hook(
+                    self.save_skip(j,layers[j+1].input_layernorm.weight)))
         self.stamps={"encode":Stamp(gate_panel,"_encode_product"),
                      "down":Stamp(expert,"_down_projection")}
+
+    def save_skip(self,j,weight):
+        def invoke(mod,args,out):
+            if self.calls in self.selected and j==self.calls%48:
+                assert not self.residual and out[1].shape==(8192,2048)
+                self.residual=dict(skip=out[1].detach().clone(),next_gamma=weight.detach())
+        return invoke
 
     def watch(self,j):
         def invoke(mod,args,out):
@@ -77,6 +88,8 @@ class S296Capture(Capture):
         if self.row is not None:
             assert "logits" in self.router
             self.row.update(self.router)
+            self.row.update(self.residual)
+            self.residual={}
             self.router={}
         return result
 
