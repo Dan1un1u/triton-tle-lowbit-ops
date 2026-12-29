@@ -1,0 +1,397 @@
+{
+ "055f8f013217f3a8c25859548cce76fd440dbacbdd200e037f29ea749bb36b7e": {
+  "source": "1e5f02a808f4be4f57530abd465f0f58f5b430d5de2e31d2b2847f9a55e247d1",
+  "instructions": 578,
+  "mmac": 64,
+  "waits": 38,
+  "barriers": 5,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 74,
+    "counts": {
+     ".": 9,
+     "V": 4,
+     "l0": 9,
+     "B": 2,
+     "R": 12,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "......VVl0BRRVV..l0",
+    "op_sequence": "......VVl0BRRVV..l0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ },
+ "12bc5fcc68bc151fa11f0c2ebdca47ce6f6b00a50b6b9692246dac750d957e80": {
+  "source": "24959437ab186350a9ed870b775e2bdf61d0fefa800e1937737864fdce452036",
+  "instructions": 948,
+  "mmac": 96,
+  "waits": 67,
+  "barriers": 10,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 51,
+    "counts": {
+     ".": 10,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l4": 1,
+     "M": 16,
+     "l2": 1,
+     "l1": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": ".....Vl0BVVRRRRRR.l4",
+    "op_sequence": ".....Vl0BVVRRRRRR.l4MMMMRRl2MMMM.l1MMMM.l0MMMM.l0Bv2WWv0WW."
+   },
+   {
+    "count": 74,
+    "counts": {
+     ".": 9,
+     "V": 4,
+     "l0": 9,
+     "B": 2,
+     "R": 12,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "......VVl0BRRVV..l0",
+    "op_sequence": "......VVl0BRRVV..l0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ },
+ "4167e9e0e894bdb6d84375a038b8a41591c0aec37b8daa4ddd123247a59413bb": {
+  "source": "3579f201e92760dd42f00c915baf68656e2d1bf79a20109be1953c54f88322f2",
+  "instructions": 1860,
+  "mmac": 80,
+  "waits": 73,
+  "barriers": 12,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 34,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 4,
+     "l1": 1,
+     "M": 8,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRR...l1",
+    "op_sequence": "...Vl0BVVRRRR...l1MMMM.l0MMMMl0Bv2Wv0WW."
+   },
+   {
+    "count": 75,
+    "counts": {
+     ".": 15,
+     "V": 4,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l5": 1,
+     "M": 32,
+     "l4": 2,
+     "l2": 1,
+     "l1": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "....VVl0BVV....RRRRRRRl5",
+    "op_sequence": "....VVl0BVV....RRRRRRRl5MMl4MMMMMMR..l4MMMMMMMM....l2MMl1MMMMMMl0MMMMMMMMl0Bv2WWv0WW."
+   }
+  ]
+ },
+ "437bb54172eb05e0b2c8d5f1a4eaa19892299acf3103ee3edb5dc578c74912e2": {
+  "source": "2d5719a67d818a5875c34fe1828dd115418fbcf7a76663eebc9c13bfeb8a3c8a",
+  "instructions": 2141,
+  "mmac": 96,
+  "waits": 86,
+  "barriers": 12,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 45,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 6,
+     "l1": 1,
+     "M": 16,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR...l1",
+    "op_sequence": "...Vl0BVVRRRRRR...l1MMMMMMMM.l0MMMMMMMMl0Bv2WWv0WW."
+   },
+   {
+    "count": 75,
+    "counts": {
+     ".": 15,
+     "V": 4,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l2": 2,
+     "M": 32,
+     "l1": 3,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "....VVl0BRRRR..l2",
+    "op_sequence": "....VVl0BRRRR..l2MMl1MMMMMMRl1MMMMRMMMMRR..l2MMl1MMMMMMVl0MMMMV......MMMMl0Bv2WWv0WW."
+   }
+  ]
+ },
+ "a02fc482516222c9af3b32ffd2929d8015dbb2fa6629a90f71d3c2a63b770300": {
+  "source": "0ec3a76c87a6ca06fff7a60de25b1491ad91b592cb7fcf67b2ec87fa415b1662",
+  "instructions": 1359,
+  "mmac": 64,
+  "waits": 50,
+  "barriers": 7,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 70,
+    "counts": {
+     ".": 11,
+     "V": 4,
+     "l0": 5,
+     "B": 2,
+     "R": 8,
+     "l1": 2,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "....VVl0BVVRRR...l1",
+    "op_sequence": "....VVl0BVVRRR...l1MMl0MMMMMMR...l0MMMMRMMMMRRl1MMl0MMMMMMRl0Bv2WWv0WWMMMMMMMM."
+   }
+  ]
+ },
+ "a615d788b28912845e85a1d466a3d3f6b7a4bd402367e6fd1d69ec35d393770b": {
+  "source": "2ca751f88fcbecc89b61d1b5928274ddf209fad10caab31d2300005798e0f359",
+  "instructions": 1372,
+  "mmac": 64,
+  "waits": 49,
+  "barriers": 7,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 70,
+    "counts": {
+     ".": 11,
+     "V": 4,
+     "l0": 5,
+     "B": 2,
+     "R": 8,
+     "l1": 2,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "....VVl0BVVRRR...l1",
+    "op_sequence": "....VVl0BVVRRR...l1MMl0MMMMMMR...l0MMMMRMMMMRRl1MMl0MMMMMMRl0Bv2WWv0WWMMMMMMMM."
+   }
+  ]
+ },
+ "a9cbb6a01947d9ad91702c3fcab6ce9b83095ffa1925214ded1c325064414e6c": {
+  "source": "349dac0b2a20dcac02c37cbb4c64cfb1e3c038fd8214b926a986c88ccca64c97",
+  "instructions": 592,
+  "mmac": 64,
+  "waits": 38,
+  "barriers": 5,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 74,
+    "counts": {
+     ".": 9,
+     "V": 4,
+     "l0": 9,
+     "B": 2,
+     "R": 12,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "......VVl0BRRVV..l0",
+    "op_sequence": "......VVl0BRRVV..l0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ },
+ "b3e25d79dbb48e2e0caafec78f42412b0aaa02999387da19afe133fcf8d7feac": {
+  "source": "a4743163aba5debd4dfd36af22100a04d36008a15ab6b002ca1fe4d069055158",
+  "instructions": 1372,
+  "mmac": 64,
+  "waits": 50,
+  "barriers": 7,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 70,
+    "counts": {
+     ".": 11,
+     "V": 4,
+     "l0": 5,
+     "B": 2,
+     "R": 8,
+     "l1": 2,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "....VVl0BVVRRR...l1",
+    "op_sequence": "....VVl0BVVRRR...l1MMl0MMMMMMR...l0MMMMRMMMMRRl1MMl0MMMMMMRl0Bv2WWv0WWMMMMMMMM."
+   }
+  ]
+ },
+ "b74fd5d606608405edad6edfa5f8359db1694cea34685d537b4d5553c460143b": {
+  "source": "b7e69d1dbeb4bb6c094caf4785d18779427a3370a1f443fe2bdf4bb23371de2b",
+  "instructions": 901,
+  "mmac": 88,
+  "waits": 65,
+  "barriers": 12,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 38,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l2": 2,
+     "M": 8,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": ".....Vl0BVVRRRR..l2",
+    "op_sequence": ".....Vl0BVVRRRR..l2MMRRl2MMRRl0BMMv2Wv0WWMM."
+   },
+   {
+    "count": 74,
+    "counts": {
+     ".": 9,
+     "V": 4,
+     "l0": 9,
+     "B": 2,
+     "R": 12,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "......VVl0BRRVV..l0",
+    "op_sequence": "......VVl0BRRVV..l0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ },
+ "db6cea5ac2ed0a93c998d571d4ab02d9c29815a3ecfa1727a2ba1e21ab7f5793": {
+  "source": "f1de8f51f089f4b38943fa2519ad2de547ff6df8e09453f99dc3875791388376",
+  "instructions": 400,
+  "mmac": 32,
+  "waits": 30,
+  "barriers": 5,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 51,
+    "counts": {
+     ".": 10,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l5": 1,
+     "M": 16,
+     "l2": 1,
+     "l1": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": ".....Vl0BVVRRRRRRRl5",
+    "op_sequence": ".....Vl0BVVRRRRRRRl5MMMMRl2MMMM.l1MMMM.l0MMMM..l0Bv2WWv0WW."
+   }
+  ]
+ },
+ "e64e235e7ecf451157c2de9cfaaf8531d18c5d39406cdd28041df0d77909740a": {
+  "source": "2f3a0fd5e31e7f56eb5dc08b8db118dbca7672ecb7372f9d7c6b2371ee759257",
+  "instructions": 817,
+  "mmac": 32,
+  "waits": 38,
+  "barriers": 5,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 45,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 6,
+     "l1": 2,
+     "M": 16,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRR...l1",
+    "op_sequence": "...Vl0BVVRRR...l1MMMMRl1MMMMRR.l0Bv2WWv0WWMMMMMMMM."
+   }
+  ]
+ },
+ "f0bf05690af2f5d79a0e3977a27d4068700e3e83de2610853ccbc3ad6427cc8a": {
+  "source": "c99b81cf6120d18ae70e2843cae76aef5ef1d26ddea199a796eaeb5d8e8fb934",
+  "instructions": 592,
+  "mmac": 64,
+  "waits": 38,
+  "barriers": 5,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 74,
+    "counts": {
+     ".": 9,
+     "V": 4,
+     "l0": 9,
+     "B": 2,
+     "R": 12,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "......VVl0BRRVV..l0",
+    "op_sequence": "......VVl0BRRVV..l0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ }
+}

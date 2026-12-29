@@ -27,26 +27,6 @@ python3 -B "$p/checkout_receipt.py" "$src" bb1be271
 python3 -B "$p/checkout_receipt.py" "$study" "$(git rev-parse HEAD)"
 ~~~
 
-## 尾块与等待的实验入口
-
-以下仍用上文的独立 `cli` 启动函数和本卡 `cap`。使用短且全新的运行名，避免覆盖旧证据。各组依次运行。四组快照只用于开发。
-
-```bash
-cli rows --inputs "$cap" --arms s296 px27 --rounds 21 lab --partial --burst 3
-cli delay --inputs "$cap" --arms s296 px27 --rounds 17 lab --compiler latency untuned latency_ds pack once --burst 3
-cli ablate --inputs "$cap" --arms s296 px27 --rounds 27 lab --force-full --burst 3
-cli pipeline --inputs "$cap" --arms s296 px27 --rounds 17 lab --pipeline all --burst 3
-cli scales --inputs "$cap" --arms s296 px27 d41 gd41 seed45 seed45p x45 w45 all45 --rounds 15 lab --parts --boundary --burst 3
-cli stages --inputs "$cap" --arms s296 d41 --rounds 17 lab --slices --burst 3
-```
-
-单个 kernel 的寄存器、共享内存申请、spill 和机器码摘要在各输出的 `isa` 表。用以下命令匹配已运行的 HSACO，提取汇编静态循环顺序。保留原始二进制在服务器。
-
-```bash
-python3 -B "$study/$m/loops.py" "$root/jobs/rows" rows-loops.json
-```
-
-`M` 为 INT8 MMAC，`R/W` 为 LDS 读写，`V` 为全局载入，`B` 为屏障，`lN/vN` 表示相应等待计数器阈值。完整展开的对象可以没有回边，循环条目为空时不代表零计算。只凭静态计数不能断言时延。
 ## 检查同场时钟与显存占用
 
 在任务名（如 `fixed`）之前加上 `--telemetry`。宿主机每 500 ms 仅读选中 render 设备的 hwmon 和显存使用量，原始采样在结果目录同级。用 `python3 -B "$study/$m/device_stats.py" "$root/jobs/名字" "$root/名字-device.json"` 汇总。配对推理在实际生成调用前后额外记录宿主机时间戳，切换配置和评分不在区间内。频率/功耗为离散采样，显存最大采样值是峰值下界，不能等同于分配器峰值或用频率调整最终成绩。官方配置沿用原计时器，只记录整轮和忙时分布。
@@ -180,6 +160,7 @@ python3 -B "$m/paired_trace.py" "$root/jobs/directab" "$root/directab-timing.jso
 ~~~
 
 `--verify-projection` 仅在计时前插入一次独立的真实请求。在 48 层的 4 个分块上，对比路由与逆序、映射、全部 BF16 乘积和全部 BF16 Down 输出的原始比特。每次切换候选时原始 S296 的 Gate 句柄与摘要单独保留，计时后立即恢复。模型报告同时保留 `expert_proof` 和 `ffn_proof`。后者指向同一块卡实际编译的四组单算子证明。固定检查不能代替逐层真实请求验证或下游题组。
+
 ## 复现 M27 与独立消融
 
 M27 精确版本为 `734962bcd3f4`。先按上文设置独立目录、冻结源码、候选源码和同一物理卡。以下各行都在专用工作目录执行，`$cap` 为重新采集的 S296 真实输入。复跑要给每个实验分配一个未用过的名称。旧日志不可覆盖。
@@ -200,3 +181,24 @@ python3 -B "$study/$m/flow.py" "$root/jobs/m27/ffn-lab.json" "$root/m27-pmc.json
 cli m29 --inputs "$cap" --arms s296 px27 --rounds 17 lab --compiler latency untuned latency_ds pack once --burst 3
 cli m30 --inputs "$cap" --arms s296 px27 p27 --rounds 13 lab --side p27 side_1 side_2 side_3 side_4 side_5 side_6 side_7 side_8 --burst 3
 ~~~
+
+## 尾块与等待的实验入口
+
+以下仍用上文的独立 `cli` 启动函数和本卡 `cap`。使用短且全新的运行名，避免覆盖旧证据。各组依次运行。四组快照只用于开发。
+
+```bash
+cli rows --inputs "$cap" --arms s296 px27 --rounds 21 lab --partial --burst 3
+cli delay --inputs "$cap" --arms s296 px27 --rounds 17 lab --compiler latency untuned latency_ds pack once --burst 3
+cli ablate --inputs "$cap" --arms s296 px27 --rounds 27 lab --force-full --burst 3
+cli pipeline --inputs "$cap" --arms s296 px27 --rounds 17 lab --pipeline all --burst 3
+cli scales --inputs "$cap" --arms s296 px27 d41 gd41 seed45 seed45p x45 w45 all45 --rounds 15 lab --parts --boundary --burst 3
+cli stages --inputs "$cap" --arms s296 d41 --rounds 17 lab --slices --burst 3
+```
+
+单个 kernel 的寄存器、共享内存申请、spill 和机器码摘要在各输出的 `isa` 表。用以下命令匹配已运行的 HSACO，提取汇编静态循环顺序。保留原始二进制在服务器。
+
+```bash
+python3 -B "$study/$m/loops.py" "$root/jobs/rows" "$root/rows-loops.json"
+```
+
+`M` 为 INT8 MMAC，`R/W` 为 LDS 读写，`V` 为全局载入，`B` 为屏障，`lN/vN` 表示相应等待计数器阈值。完整展开的对象可以没有回边，循环条目为空时不代表零计算。只凭静态计数不能断言时延。
