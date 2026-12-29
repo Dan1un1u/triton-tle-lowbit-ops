@@ -204,6 +204,8 @@ def main():
     parser.add_argument("--width",action="store_true",help="Coalesce full rows without increasing padding")
     parser.add_argument("--xpanel",action="store_true",help="Token and K blocking on activation reads including re-layout")
     parser.add_argument("--dwpanel",action="store_true",help="Down lane and persistent weight layouts, measured with merge")
+    parser.add_argument("--prefill-router",action="store_true",help="Exact BF16 Router on post-norm states including TopK")
+    parser.add_argument("--post",action="store_true",help="Post-Attention through selection using the extra --trace-post capture")
     parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
@@ -242,6 +244,15 @@ def main():
     if args.stripe:
         from ffn_stripe import study
         study(report)
+        return
+    if args.post:
+        from ffn_post import study
+        assert info["post"]
+        study(paths,report,args,load)
+        return
+    if args.prefill_router:
+        from ffn_prefill_router import study
+        study(paths,report,args,load)
         return
     if args.dwpanel:
         from ffn_dwpanel import study

@@ -105,6 +105,21 @@ class AuditTest(unittest.TestCase):
                             used.add(loaded)
             self.assertEqual(used,{v+off for off in (0,128) for v in range(n*32)})
 
+    def test_post_lds_stride_and_mm_rows(self):
+        def addr(row,col):
+            return col//4*64+4*row+(col%4^(row//2%4))
+        writes={addr(r,c) for r in range(16) for c in range(256)}
+        self.assertEqual(writes,set(range(4096)))
+        reads=set()
+        for lane in range(64):
+            r,g=lane%16,lane//16
+            for k in range(128):
+                p=k%2*2+g//2
+                i=addr(r,g//2)*2+g%2+k//2*128+(addr(r,p)-addr(r,g//2))*2
+                self.assertEqual(i,addr(r,(k*4+g)//2)*2+g%2)
+                reads.add(i)
+        self.assertEqual(reads,set(range(8192)))
+
     def test_isa_loop(self):
         r=loops.parse("""  .LBB0_3: ; main
     buffer_load_dwordx4 v[3:6], v9

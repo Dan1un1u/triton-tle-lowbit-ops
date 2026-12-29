@@ -52,6 +52,8 @@ class S296Capture(Capture):
         self.records=[]
         self.router={}
         self.residual={}
+        self.post={}
+        self.trace_post=json.loads(Path("ffn-plan.json").read_bytes()).get("trace_post",False)
         self.counts=[]
         self.hooks=[]
         layers=[l for l in worker.model_runner.model.modules() if hasattr(l,"post_attention_layernorm")
@@ -59,11 +61,26 @@ class S296Capture(Capture):
         assert len(layers)==48
         for j in sorted(i%48 for i in self.selected):
             self.hooks.append(layers[j].mlp.gate.register_forward_hook(self.watch(j)))
+            if self.trace_post:
+                self.hooks.append(layers[j].post_attention_layernorm.register_forward_pre_hook(
+                    self.save_post(j),with_kwargs=True))
             if j<47:
                 self.hooks.append(layers[j].post_attention_layernorm.register_forward_hook(
                     self.save_skip(j,layers[j+1].input_layernorm.weight)))
         self.stamps={"encode":Stamp(gate_panel,"_encode_product"),
                      "down":Stamp(expert,"_down_projection")}
+
+    def save_post(self,j):
+        def invoke(mod,args,kwargs):
+            if self.calls in self.selected and j==self.calls%48:
+                x=args[0]
+                residual=args[1] if len(args)>1 else kwargs["residual"]
+                assert not self.post and mod.variance_epsilon==1.e-6
+                assert x.shape==residual.shape==(8192,2048)
+                assert x.dtype==residual.dtype==mod.weight.dtype==torch.bfloat16
+                self.post=dict(post_x=x.detach().clone(),post_res=residual.detach().clone(),
+                               post_gamma=mod.weight.detach().clone())
+        return invoke
 
     def save_skip(self,j,weight):
         def invoke(mod,args,out):
@@ -89,6 +106,10 @@ class S296Capture(Capture):
             assert "logits" in self.router
             self.row.update(self.router)
             self.row.update(self.residual)
+            if self.trace_post:
+                assert len(self.post)==3
+                self.row.update(self.post)
+                self.post={}
             self.residual={}
             self.router={}
         return result
@@ -96,11 +117,11 @@ class S296Capture(Capture):
     def finish(self):
         for h in self.hooks: h.remove()
         records=super().finish()
-        assert len(self.counts)==192 and not self.router
+        assert len(self.counts)==192 and not self.router and not self.post
         counts=torch.stack(self.counts).cpu()
         assert counts.shape==(192,128) and (counts.sum(1)==65536).all()
         torch.save(counts,self.out/"counts.pt")
-        return dict(records=records,shape=list(counts.shape),panel=[16,64],
+        return dict(records=records,shape=list(counts.shape),panel=[16,64],post=self.trace_post,
                     decode=self.ring.save(self.out) if self.ring else None,
                     stamps={key:k.finish() for key,k in self.stamps.items()})
 
