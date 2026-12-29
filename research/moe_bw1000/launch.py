@@ -52,6 +52,8 @@ def parse(argv=None):
     p.add_argument("--packed-decode",type=int,choices=range(60,80),
                    help="M109. Read the same Down weight panels as Prefill")
     p.add_argument("--compact-proof",type=Path,help="Paired tail, intermediate and full chain proof")
+    p.add_argument("--lab-compact-control",type=Path,
+                   help="Use the two previously verified Decode ELFs as an additional probe control")
     p.add_argument("--release-row-control",action="store_true",
                    help="After verification in a new candidate-only worker, release the S296 Down copy")
     p.add_argument("--pack-per-layer",action="store_true",
@@ -68,6 +70,9 @@ def parse(argv=None):
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
+    if a.lab_compact_control and not (a.task=="lab" and "--decode" in a.extra and
+            "--compact-tail" in a.extra and ("--forward-product" in a.extra or "--schedule-tail" in a.extra)):
+        p.error("prior Decode control is only accepted by a packed product or scheduling probe")
     if a.dev_crossover and not (
             a.task=="natural" and not a.panel and a.limit==16 and a.audit_dev and a.telemetry and
             a.arms==["s296","p_u1+cross"] and a.packed_decode==64 and a.decode_pair=="rgt"
@@ -318,6 +323,25 @@ class Study:
         if a.task=="lab":
             assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
             self.plan["index"]=digest(a.inputs/"index.json")
+            if a.lab_compact_control:
+                d=a.lab_compact_control.resolve(strict=True)
+                assert (d/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
+                record=d/"ffn-compact.json"
+                check=json.loads(record.read_bytes())
+                earlier=json.loads((d/"ffn-plan.json").read_bytes())
+                assert earlier["study"]["verified"] and earlier["ref"]["verified"]
+                assert check["verified"] and check["sites"]==508
+                assert check["index"]==self.plan["index"]==earlier["index"]
+                assert check["ref"]==S296==earlier["ref"]["source"]
+                assert check["contracts"]==earlier["overlay"] and check["study"]==earlier["study"]["source"]
+                assert check["checks"]["64"]==[0]*4 and check["chain_mismatch"]["64"]==0
+                assert check["sector_map"]["64"]==60
+                assert set(check["libraries"])=={"ffn_rank","ffn_tail"}
+                for name,h in check["libraries"].items():
+                    assert digest(d/(name+".so"))==h
+                    assert digest(d/(name+".hip"))==check["contracts"][name+".hip"]
+                self.plan["prior_compact"]=dict(commit=check["study"],bus=check["bus"],report=digest(record),
+                                                libraries=check["libraries"],gate=10,tail=64)
 
     def stage(self,ns,commands):
         if ns.action in ("model","stage"):
@@ -339,6 +363,11 @@ class Study:
                 assert digest(path)==a[which]["library"]
                 libs[name]=digest(path)
                 cmd+="cp "+shlex.quote(str(path.resolve()))+' "$out"/\n'
+            if self.args.lab_compact_control:
+                for name,h in self.plan["prior_compact"]["libraries"].items():
+                    path=self.args.lab_compact_control.resolve()/(name+".so")
+                    assert digest(path)==h
+                    cmd+="cp "+shlex.quote(str(path))+' "$out"/prior_'+name+'.so\n'
         if self.args.op_proof:
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()

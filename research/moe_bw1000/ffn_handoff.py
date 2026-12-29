@@ -12,7 +12,7 @@ import torch
 from bench_five import paired
 from ffn_decode import gate
 from ffn_epilogue import dispatch
-from ffn_native import library
+from ffn_native import library,sha
 from ffn_router import bitdiff,launch
 from ffn_shared_dw import panel,recover
 
@@ -27,11 +27,23 @@ def grid(fn,g):
 
 
 @torch.no_grad()
-def probe(rows,old,normal,tail,ref,r,args):
-    lib,h=library("ffn_product")
-    writer=lib.ffn_product
-    writer.argtypes,writer.restype=normal.argtypes,normal.restype
-    r["libraries"]["ffn_product"]=h
+def probe(rows,old,normal,tail,ref,r,args,prior=None):
+    if not args.schedule_tail:
+        lib,h=library("ffn_product")
+        writer=lib.ffn_product
+        writer.argtypes,writer.restype=normal.argtypes,normal.restype
+        r["libraries"]["ffn_product"]=h
+    def from_receipt(key,signature):
+        path=Path("prior_"+key+".so")
+        assert sha(path)==prior["libraries"][key]
+        fn=getattr(ct.CDLL(str(path.resolve())),key)
+        fn.restype,fn.argtypes=signature.restype,signature.argtypes
+        return fn
+    if prior:
+        assert prior["bus"]==r["bus"] and prior["gate"]==10 and prior["tail"]==64
+        registered_gate=from_receipt("ffn_rank",normal)
+        registered_tail=from_receipt("ffn_tail",tail)
+        r["prior_compact"]=prior
     oracle=library("ffn_tail")[0].tail_grid
     oracle.argtypes=[ct.c_void_p]*3+[ct.c_int]*2+[ct.c_void_p]
     oracle.restype=ct.c_int
@@ -42,25 +54,30 @@ def probe(rows,old,normal,tail,ref,r,args):
         assert torch.equal(recover(p16[layer],60),w)
     data={i:dict(d,dw=p16[i[0]]) for i,d in rows.items()}
     def projected(d,mode,n=None):
+        if mode==-1: return gate(d,10,registered_gate,n)
         return gate(d,mode,normal if mode==10 else writer,n)
+    def post(p): return registered_tail if p==-1 else tail
     def front(d):
         return launch(d["norm_x"],d["residual"],d["gamma"],d["router_w"],"early_finite")[2:]
     def step(d,p,t):
-        return dispatch(old,tail,d,t,triple=projected(d,p,front(d)))
+        return dispatch(old,post(p),d,t,triple=projected(d,p,front(d)))
     modes={"control":(10,64),"remap":(12,64),"forward":(13,160),
            "read_p":(10,140),"forward_p":(13,164),
            "read_w":(10,148),"forward_w":(13,168)}
+    if args.schedule_tail:
+        modes={str(t):(10,t) for t in (64,140,144,148,152,156)}
+    if prior: modes={"prior":(-1,64),**modes}
     order=["projected","ids","prob","out","codes","scale","full_chain"]
     r.update(producer_modes=modes,comparison=order)
     failures={key:torch.zeros(len(order),dtype=torch.long,device="cuda") for key in modes}
     selected=[(l,s) for s in (0,43,86,126) for l in (0,12,24,47)]
-    values={key:{} for key in (10,12,13)}
+    values={key:{} for key in (-1,10,12,13)}
     for i,d in data.items():
-        product=grid(oracle,d["gates"])
+        product=None if args.schedule_tail else grid(oracle,d["gates"])
         for key,(p,t) in modes.items():
             triple=projected(d,p,front(d))
             x,ids,prob=triple
-            result=dispatch(old,tail,d,t,True,triple=triple)
+            result=dispatch(old,post(p),d,t,True,triple=triple)
             got=(x[:,:768] if p==13 else x,ids,prob,*result,step(d,p,t))
             want=(product if p==13 else d["gates"],d["ids"],d["prob"],*ref[i],d["output"])
             for j,(a,b) in enumerate(zip(got,want,strict=True)):
@@ -82,12 +99,14 @@ def probe(rows,old,normal,tail,ref,r,args):
         timing["us_per_layer"]={k:v/len(selected) for k,v in timing["median_us"].items()}
         r["times"][name]=timing
         print("M172",name,timing["us_per_layer"],flush=True)
-    def read(i,p,t): return dispatch(old,tail,data[i],t,triple=values[p][i])
+    def read(i,p,t): return dispatch(old,post(p),data[i],t,triple=values[p][i])
     def write(i,p,t):
         x=projected(data[i],p)[0]
         return x[:,:768] if p==13 else x
-    run("gate",{k:modes[k] for k in ("control","remap","forward")},write)
+    if not args.schedule_tail:
+        run("gate",{k:v for k,v in modes.items() if k in ("prior","control","remap","forward")},write)
     run("tail",{k:v for k,v in modes.items() if k!="remap"},read)
     run("chain",modes,lambda i,p,t:step(data[i],p,t))
     r.update(verified=True,route_width=8,consumers=128)
-    with Path("ffn-handoff.json").open("x") as f: json.dump(r,f,allow_nan=False)
+    with Path("ffn-schedule.json" if args.schedule_tail else "ffn-handoff.json").open("x") as f:
+        json.dump(r,f,allow_nan=False)

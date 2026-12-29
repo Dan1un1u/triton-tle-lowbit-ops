@@ -126,9 +126,9 @@ def decode(cases,paths,plan,r,args):
     if getattr(args,"decode_capacity",False):
         from ffn_capacity import probe
         return probe(rows,old,fused,tail,r,args)
-    if getattr(args,"forward_product",False):
+    if getattr(args,"forward_product",False) or (getattr(args,"schedule_tail",False) and "prior_compact" in plan):
         from ffn_handoff import probe
-        return probe(rows,old,fused,tail,ref,r,args)
+        return probe(rows,old,fused,tail,ref,r,args,plan.get("prior_compact"))
     toks=[(l,step) for step in (0,43,86,126) for l in (0,12,24,47)]
     sector=getattr(args,"sectors",False)
     modes=[31,18,19,20,21,*range(40,52)] if sector else [31,*range(18,26)]
