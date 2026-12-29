@@ -53,6 +53,8 @@ def parse(argv=None):
                    help="M109. Read the same Down weight panels as Prefill")
     p.add_argument("--compact-proof",type=Path,help="Paired tail, intermediate and full chain proof")
     p.add_argument("--mirror-product",action="store_true",help="Paired 16-case graph ABBA, product vs original M140")
+    p.add_argument("--selection-lock",type=Path,
+                   help="Registered fixed and development proof required for a full product study")
     p.add_argument("--lab-compact-control",type=Path,
                    help="Use the two previously verified Decode ELFs as an additional probe control")
     p.add_argument("--release-row-control",action="store_true",
@@ -106,12 +108,20 @@ def parse(argv=None):
     elif a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>required):
         p.error("double capture requires S296 with at most one Prefill candidate")
     if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
+    full_product=(a.task=="natural" and not a.limit and not a.primary_replica
+                  and a.packed_decode in (160,164,168))
+    if full_product!=bool(a.selection_lock):
+        p.error("the complete product study requires --selection-lock")
+    if full_product and not (a.packed_decode==164 and a.telemetry and not a.audit_dev
+            and a.arms in (["s296","p_top8+cross"],["s296","p_u1+cross"])):
+        p.error("unsupported product selection or missing telemetry")
     if any(x.removesuffix("+cross")=="p_top8" for x in a.arms):
         if a.task=="lab":
             if "p_u1" not in a.arms: p.error("p_top8 needs p_u1 as the projection control")
         elif a.arms[-1]!="p_top8+cross" or not (
                 (a.task=="fixed" and a.verify_projection) or
-                (a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel)):
+                (a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel) or
+                full_product or (a.primary_replica and a.packed_decode==164)):
             p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
     if a.candidate_first and (not a.decode_pair or a.panel or (a.task=="natural" and not 0<a.limit<384)):
         p.error("reversed capture is only for a two-graph diagnostic on fixed or development inputs")
@@ -124,7 +134,7 @@ def parse(argv=None):
     if bool(a.packed_decode)!=bool(a.compact_proof):
         p.error("bind both the actual packed mode and its operator proof")
     if a.packed_decode in (160,164,168) and not (a.decode_pair=="rgt" and not a.dev_crossover
-                                                and not a.primary_replica and a.pool_pairs==1):
+                                                and a.pool_pairs==1):
         p.error("the merged product requires both verified graph endpoints")
     if a.mirror_product and not (a.packed_decode in (160,164,168) and a.task=="natural"
             and not a.panel and a.limit==16 and a.arms==["s296","p_u1+cross"] and a.audit_dev
@@ -326,6 +336,10 @@ class Study:
                         checks=qr["checks"][k],chain_mismatch=qr["chain_mismatch"][k])
         if a.primary_replica:
             self.plan["primary_replica"]=replica_binding(pair,registration,self.plan)
+        if a.selection_lock:
+            from study_protocol import prelaunch
+            reg=json.loads(a.selection_lock.read_bytes())
+            self.plan["registration"]=prelaunch(self.plan,reg)
         if a.dev_crossover:
             for key in ("overlay","proof","decode_checked","ref"):
                 assert self.plan[key]==old[key],key

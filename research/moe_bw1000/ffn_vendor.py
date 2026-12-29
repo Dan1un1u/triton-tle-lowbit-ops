@@ -303,6 +303,36 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,
     methods={"gate":(vendor_gate,qgate),"swiglu":(vendor_sw,qsw),
              "down":(vendor_down,qdown),"moe":(vendor_all,all_moe),"routed":(vendor_routed,custom_routed)}
     report=dict(solution=sol,config=dict(cfg,use_shuffle=sh,router="aiter.topk_softmax"),l2=val,runs={})
+    # Preserve the historical all-FP16 Router control above. Also expose the
+    # actual BF16 score handoff so both selectors see the exact same logits.
+    # Raw FP16 activations enter here, including dynamic quantization for INT8.
+    if "p_top8" in arms:
+        from ffn_candidate import routed
+        from ffn_selection import execute, differences
+        from ffn_prefill_router import select
+        scores=d["logits"]
+        assert scores.dtype==torch.bfloat16 and scores.shape==(8192,128)
+        assert not any(differences(select(scores),(w,ids)))
+        def from_scores():
+            mass,path=select(scores)
+            return asm.fused_experts_asm_impl(x,w1k,w2k,mass,path,x.dtype,activation="silu",is_gated=True,
+                global_num_experts=128,use_shuffle=sh,solution_id=sol,routed_scaling_factor=d["factor"])
+        def selected(arm="s296"):
+            c,s=encode(x,arm)
+            if arm=="p_top8":
+                mass,path,*packet=execute(scores,8,True)
+                batch=dict(batches[arm],x=c,xs=s,weights=mass)
+                return routed(batch,arm,path,prepared=packet)[-1].half()
+            mass,path=select(scores)
+            return ops.full(dict((batches or {}).get(arm,d),x=c,xs=s,weights=mass),arm,path).half()
+        ref=routed_reference(d,x,w,ids)
+        assert torch.equal(from_scores().view(torch.int16),vendor_all().view(torch.int16))
+        for arm in arms:
+            val["scores_"+arm]=l2(selected(arm),ref)
+            assert val["scores_"+arm]<.01
+            assert torch.equal(all_moe(arm).view(torch.int16),selected(arm).view(torch.int16))
+        report["scores_input"]="BF16[8192,128] and FP16[8192,2048]"
+        methods["scores"]=(from_scores,selected)
     extra={}
     if materialized:
         from ffn_boundary_ops import cases
@@ -313,7 +343,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,
         if k=="gate": fns["packet"]=packet_gate
         if k=="down": fns["packet"]=packet_down
         if k=="swiglu": fns["w8_restored"]=restored
-        if k in ("moe","routed"):
+        if k in ("moe","routed","scores"):
             fns.update({v:lambda v=v,fn=f2:fn(v) for v in arms if v!="s296"})
         fns.update(extra.get(k,{}))
         run,_=paired(fns,rounds=n,burst=burst)

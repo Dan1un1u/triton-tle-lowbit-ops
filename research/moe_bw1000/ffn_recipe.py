@@ -139,6 +139,11 @@ def validate_grid(name,grid):
     if name=="p_top8" and grid.get("verified"):
         assert len(grid["libraries"]["ffn_top8"])==64
         assert all(t["selection_bits"]==[0]*8 and "from_logits" in t for t in grid["tests"])
+        cases=grid["selection_edge"]
+        assert set(cases)=={"concentrated","rotating","ties","balanced","wide"}
+        assert cases["concentrated"]["maximum"]==8192
+        assert cases["balanced"]["minimum"]==cases["balanced"]["maximum"]==512
+        assert all(case["diff"]==[0]*8 for case in cases.values())
     assert grid["rounding"]==dict(compared=65280*5,mismatch=0)
     inv=grid["inverse"]
     n=max(0,mode-1)

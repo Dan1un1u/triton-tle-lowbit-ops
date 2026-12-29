@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import fmean
 
 from robustness import COUNTS, TIMES
-from study_protocol import stamp, PRIMARY, SEAL3
+from study_protocol import stamp, PRIMARY, SEAL3, reserve
 
 
 def near(a,b):
@@ -32,7 +32,7 @@ def validate_quality(tasks):
 
 def bind(lock,agg,blocks,panel):
     assert panel in ("primary","independent") and agg["name"]==panel
-    assert lock["primary"]==PRIMARY and lock["independent"]==SEAL3 and PRIMARY!=SEAL3
+    assert lock["primary"]==PRIMARY and lock["independent"]==reserve(lock["identity"])!=PRIMARY
     assert lock["target"]==2.1 and lock["requests_per_set"]==384 and lock["require_s296_output_match"]
     identity=lock["identity"]
     assert agg["protocol"]==blocks["selection"]==stamp(lock)

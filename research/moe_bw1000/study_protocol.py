@@ -5,12 +5,43 @@ import json
 from pathlib import Path
 from statistics import fmean
 import tally
-from unseen import SEAL3
+from unseen import SEAL3, SEAL4
 from next_stage import PRIMARY
 
 
 def stamp(x):
     return hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+
+def reserve(identity):
+    """The original holdout was opened for M140, never for a later product."""
+    if identity.get("packed_decode") in (160,164,168):
+        assert identity["packed_decode"]==164
+        assert identity["candidate"] in ("p_u1+cross","p_top8+cross")
+        return SEAL4
+    return SEAL3
+
+
+def prelaunch(plan,registered):
+    """Abort before opening questions if any component has changed since lock."""
+    r=registered["identity"]
+    assert reserve(r)==SEAL4==registered["independent"]
+    assert registered["primary"]==PRIMARY and registered["requests_per_set"]==384
+    assert registered["require_s296_output_match"] and registered["allowed_capture_pairs"]==1
+    assert plan["task"]=="natural" and plan["arms"]==["s296",r["candidate"]]
+    assert plan.get("panel",PRIMARY) in (PRIMARY,SEAL4)
+    assert plan["packed_decode"]==r["packed_decode"]==164
+    assert not (plan.get("mirror_product") or plan["candidate_first"] or plan["standalone"])
+    assert plan["pool_pairs"]==1 and plan["decode_pair"]==r["decode_pair"]=="rgt"
+    assert plan["ref"]["source"]==r["s296"]==tally.REVS["s296"]
+    assert plan["study"]["source"]==r["source"] and plan["study"]["tree"]==r["checkout_tree"]
+    assert plan["study"]["raw_sha256"]==r["raw_sha256"] and stamp(plan["overlay"])==r["overlay"]
+    assert plan["proof"]["sha256"]==r["op"] and stamp(plan["proof"]["binaries"])==r["code"]
+    assert plan["proof"]["libraries"]==r["hip"]
+    assert plan["decode_checked"]["sha256"]==r["decode"]
+    assert plan["decode_checked"]["compact"]["sha256"]==r["shared"]
+    assert plan["launcher"]==r["launcher"] and plan["runner"]==r["runner"]
+    return stamp(registered)
 
 
 def identity(plan,run):
@@ -48,6 +79,7 @@ def lock(fixed,development):
     selection,plan,a=evidence(fixed)
     same,trial,b=evidence(development)
     assert same==selection and a["bus"]==b["bus"]
+    assert not any(v.get("mirror_product") or v.get("dev_crossover") for v in (plan,trial))
     assert plan["profile_pair"] and not a["natural"] and a["n"]>=12
     assert a["projection_audit"]["verified"]["bit_differences"]==0
     assert trial["audit_dev"] and b["natural"] and 8<=b["n"]<384 and not trial.get("panel")
@@ -57,7 +89,7 @@ def lock(fixed,development):
     for run in (a,b):
         assert run["comparisons"][name]["wall_s"]["mean_saved_ms"]>0
     return dict(identity=selection,precheck=dict(fixed=a["source"],development=b["source"],
-            passed_prompts=b["n"],bus=a["bus"]),primary=PRIMARY,independent=SEAL3,
+            passed_prompts=b["n"],bus=a["bus"]),primary=PRIMARY,independent=reserve(selection),
             requests_per_set=384,allowed_capture_pairs=1,require_s296_output_match=True,
             target=2.1,notes="One locked arm. No subset selection. Report each panel separately.")
 
@@ -68,7 +100,9 @@ def validate_pair(pair,registered):
     assert not (plan["audit_dev"] or plan["verify_projection"] or plan["profile_pair"])
     key="independent" if "panel" in plan else "primary"
     assert registered[key]==plan.get("panel",PRIMARY)
-    assert registered["primary"]==PRIMARY and registered["independent"]==SEAL3
+    assert registered["primary"]==PRIMARY and registered["independent"]==reserve(current)
+    if registered["independent"]==SEAL4:
+        assert plan["registration"]==prelaunch(plan,registered)
     assert registered["requests_per_set"]==s["n"] and registered["allowed_capture_pairs"]==1
     return key,s
 

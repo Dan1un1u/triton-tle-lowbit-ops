@@ -30,6 +30,8 @@ def dump(tmp,rows,libs,packed=None,extra=None):
         x=dict(layer=layer,factor=d["factor"],x=store(d["x"][:1]),xs=store(d["xs"][:1]))
         for name in ("logits","ws","dws","ids","prob","gates","output"):
             x[name]=store(d[name])
+        if extra==164:
+            x["product"]=store(packed[len(src)]["product"])
         for name in (("w","dw","pw") if packed else ("w","dw")):
             a=packed[len(src)]["dw"] if name=="pw" else d[name]
             assert a.shape[0]==128 and a.dtype==torch.int8 and a.is_contiguous()
@@ -42,8 +44,11 @@ def dump(tmp,rows,libs,packed=None,extra=None):
          ("ffn_rank","ffn_rank",10,"newgate","selected_mv"),
          ("ffn_tail","ffn_tail",18,"newtail","tail16")]
     if packed:
-        assert len(packed)==4 and 60<=extra<80
-        kernels.append(("ffn_tail","ffn_tail",extra,"packedtail","tail16"))
+        assert len(packed)==4 and (60<=extra<80 or extra==164)
+        kernels.append(("ffn_tail","ffn_tail",64 if extra==164 else extra,"packedtail","tail16"))
+        if extra==164:
+            kernels.extend([("ffn_product","ffn_product",13,"productgate","selected_mv"),
+                            ("ffn_tail","ffn_tail",164,"producttail","tail16")])
     for lib,fn,mode,entry,symbol in kernels:
         for j,row in enumerate(src):
             gate=entry.endswith("gate")
@@ -96,6 +101,7 @@ def replay(folder):
          for row in args["params"]]
     for item,row in zip(inp,args["params"],strict=True):
         if "pw" in row: item["pw"]=load(row["pw"])
+        if "product" in row: item["product"]=load(row["product"])
     jobs=[]
     for arg in args["ops"]:
         row=args["params"][arg["row"]]
@@ -104,15 +110,21 @@ def replay(folder):
         func.restype=ct.c_int
         if arg["part"].endswith("gate"):
             func.argtypes=[P]*8+[ct.c_int]*3+[P]
-            keys=("ids","prob","gates")
+            product=arg["part"]=="productgate"
+            keys=("ids","prob","product" if product else "gates")
             dst=[alloc(len(read(row[k]))) for k in keys]
+            if product:
+                # Retain sentinel -1.0 in the unused half, poison the live half.
+                v=b"".join([bytes(768*2)+b"\x80\xbf"*768]*8)
+                invoke("hipMemcpy",dst[-1],ct.c_char_p(v),ct.c_size_t(len(v)),1)
             params=(d["x"],d["w"],d["xs"],d["ws"],d["logits"],*dst,1,0,arg["mode"],stream)
         else:
             func.argtypes=[P]*10+[ct.c_float,ct.c_int,ct.c_int,P]
             keys=("output",)
             dst=[alloc(len(read(row["output"])))]
-            w=d["pw"] if arg["part"]=="packedtail" else d["dw"]
-            params=(d["gates"],None,None,w,d["dws"],d["ids"],d["prob"],dst[0],
+            w=d["pw"] if arg["part"] in ("packedtail","producttail") else d["dw"]
+            x=d["product"] if arg["part"]=="producttail" else d["gates"]
+            params=(x,None,None,w,d["dws"],d["ids"],d["prob"],dst[0],
                     None,None,row["factor"],arg["mode"],2,stream)
         jobs.append((func,params,[(p,read(row[k])) for p,k in zip(dst,keys,strict=True)]))
     for repeat in range(pmc.N):
@@ -152,9 +164,33 @@ def study(cases,paths,plan,r,args):
         layout=60+(extra-60)%4
         packed=[dict(d,dw=pack_checked(d["dw"],layout)) for d in sub]
         choices.append("packedtail")
+    if extra==164:
+        from ffn_handoff import grid
+        writer,libs["ffn_product"]=library("ffn_product")
+        writer=writer.ffn_product
+        writer.restype,writer.argtypes=g.restype,g.argtypes
+        oracle=library("ffn_tail")[0].tail_grid
+        oracle.argtypes=[P]*3+[ct.c_int]*2+[P]
+        oracle.restype=ct.c_int
+        assert layout==60
+        for d in packed:
+            v=torch.full_like(d["gates"],-1.)
+            v[:,:768].copy_(grid(oracle,d["gates"]))
+            d["product"]=v
+            # Counting and timing use the same 1536 stride. Vary the poison to
+            # test independence of unused cells without reading uninitialized data.
+            for pad in (float("nan"),1.,-1.):
+                v[:,768:].fill_(pad)
+                y=dispatch(a,b,d,164,triple=(v,d["ids"],d["prob"]))
+                assert torch.equal(y.view(torch.int16),d["output"].view(torch.int16))
+        choices+=["productgate","producttail"]
     def run(key):
         if key=="packedtail":
-            return tuple(dispatch(a,b,d,extra) for d in packed)
+            return tuple(dispatch(a,b,d,64 if extra==164 else extra) for d in packed)
+        if key=="producttail":
+            return tuple(dispatch(a,b,d,164,triple=(d["product"],d["ids"],d["prob"])) for d in packed)
+        if key=="productgate":
+            return tuple(gate(d,13,writer,(d["x"][:1],d["xs"][:1],d["logits"]))[0][:,:768] for d in packed)
         if key.endswith("gate"):
             mode=0 if key=="gate" else 10
             return tuple(gate(d,mode,g if mode else f,(d["x"][:1],d["xs"][:1],d["logits"]))[0] for d in sub)
@@ -163,14 +199,17 @@ def study(cases,paths,plan,r,args):
                       rounds=r["rounds"],burst=args.burst)
     for name,vv in out.items():
         ref="gates" if name.endswith("gate") else "output"
-        for v,d in zip(vv,sub,strict=True):
-            assert torch.equal(v.view(torch.int16),d[ref].view(torch.int16))
+        for i,(v,d) in enumerate(zip(vv,sub,strict=True)):
+            expected=packed[i]["product"][:,:768] if name=="productgate" else d[ref]
+            assert torch.equal(v.view(torch.int16),expected.view(torch.int16))
     timing.update(us_per_layer={k:v/len(sub) for k,v in timing["median_us"].items()})
     print("Decode step 126",timing["us_per_layer"],flush=True)
     dt=Path("/opt/dtk/rocprofiler/bin/rocprof")
     result=dict(study=r["study"],index=r["index"],bus=r["bus"],complete=False,step=126,
                 binaries=libs,timing=timing,metrics={})
     if packed: result.update(packed_mode=extra,layout=layout)
+    if extra==164:
+        result.update(packed_mode=64,product_mode=164,product_gate=13,poison_checks=12)
     def save(): Path("ffn-dec-pmc.json").write_text(json.dumps(result,allow_nan=False)+"\n")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
         folder=Path(tmp)

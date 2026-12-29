@@ -1452,6 +1452,37 @@ class SegmentLayout(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(commands(a))
 
+    def test_product_run_recipe_and_panel_binding(self):
+        import contextlib,io,launch,study_protocol as proto
+        from types import SimpleNamespace
+        from pathlib import Path
+        from moe_runs import STAGES,commands
+        a=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
+            cases=Path("primary"),reference=Path("ref_result"),inputs=None,
+            print_only=True,candidate="p_top8",tail=164,panel=Path("registered"),prefix="new-")
+        jobs={}
+        for a.stage in STAGES:
+            if a.stage=="isolate":
+                with self.assertRaises(ValueError): list(commands(a))
+                continue
+            jobs[a.stage]=list(commands(a))
+            for line in jobs[a.stage]:
+                if line[2].endswith("launch.py") and a.stage!="independent":
+                    launch.parse(line[3:])
+        self.assertIn("--forward-product",jobs["proof"][-1])
+        self.assertIn("p_u1",jobs["proof"][0])
+        self.assertIn("--selection-lock",jobs["independent"][1])
+        self.assertIn("--selection-lock",jobs["primary"][1])
+        args=jobs["primary"][1][3:]
+        key=args.index("--selection-lock")
+        for bad in (args[:key]+args[key+2:],args[:-1]+["--limit","16","natural"]):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(bad)
+        self.assertEqual(proto.reserve(dict(packed_decode=164,candidate="p_top8+cross")),proto.SEAL4)
+        self.assertEqual(proto.reserve(dict(packed_decode=64,candidate="p_u1+cross")),proto.SEAL3)
+        with self.assertRaises(AssertionError):
+            proto.reserve(dict(packed_decode=160,candidate="p_top8+cross"))
+
     def test_machine_instructions(self):
         import projection_isa as pi
         q=pi.instructions("v_pk_fma_f32 v[2:3],v[4:5],v[6:7] // 43\n"

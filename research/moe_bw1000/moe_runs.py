@@ -41,6 +41,10 @@ def commands(a):
                       "--rounds",n,"lab",*args)
     isolate=name!="pd16" and a.tail%4==0
     arms=["s296","tier61"]+(["pd16"] if isolate else [])+[name]
+    product=a.tail==164
+    if name=="p_top8":
+        arms.insert(-1,"p_u1")
+        if not product: raise ValueError("use the qualified product reader with p_top8")
     proof=("--op-proof",path("op"),"--decode-proof",path("dec"),
            "--packed-decode",mode,"--compact-proof",path("co"))
     pairs=("--telemetry","--arms","s296",name+"+cross","--decode-pair","rgt",*proof)
@@ -51,14 +55,15 @@ def commands(a):
         yield lab("op",21,"--parts","--boundary","--burst",3,
                   "--vendor-solution","13001+23001","--materialized",arms=arms)
         yield lab("dec",57,"--decode","--decode-chain","--burst",4)
-        yield lab("co",55,"--decode","--shared-dw","--compact-tail","--burst",4)
+        yield lab("co",55,"--decode","--shared-dw","--compact-tail","--burst",4,
+                  *(["--forward-product"] if product else []))
     elif a.stage=="counters":
         yield lab("pmc",5,"--pmc",arms=arms)
         yield lab("dpmc",57,"--decode","--pmc","--tail-pmc",mode,"--burst",4)
     elif a.stage=="fixed":
         yield launch("ab",*pairs,"--rounds",16,"--verify-projection","--profile-pair","fixed")
     elif a.stage=="isolate":
-        if not isolate:
+        if not isolate or product:
             raise ValueError("requires a P16 K64 candidate different from pd16")
         # The two experimental arms must share exactly the same row-major
         # Decode graph. Do not quote this as the single-layout speedup.
@@ -81,7 +86,13 @@ def commands(a):
         if held and not a.panel:
             raise ValueError("use --panel with an unused registered independent set")
         if not a.print_only:
-            reg=json.loads(registry.read_text())["identity"]
+            registration=json.loads(registry.read_text())
+            reg=registration["identity"]
+            if held:
+                import hashlib
+                digest=hashlib.sha256((a.panel/"panel.json").read_bytes()).hexdigest()
+                if digest!=registration["independent"]:
+                    raise ValueError("Wrong independent panel for this selection")
             expected=(reg["candidate"],reg["packed_decode"],reg["source"])
             repo=subprocess.check_output(["git","rev-parse","HEAD"],cwd=LAB,text=True).strip()
             if expected!=(name+"+cross",a.tail,repo):
@@ -90,7 +101,8 @@ def commands(a):
         flags=("--panel",a.panel.resolve()) if held else ()
         order=("native","pair","bf16") if held else ("bf16","pair","native")
         for task in order:
-            v=(*pairs,"natural") if task=="pair" else ("--telemetry",task)
+            lock=("--selection-lock",registry) if product else ()
+            v=(*pairs,*lock,"natural") if task=="pair" else ("--telemetry",task)
             yield launch(stem+task,*flags,*v)
         yield tool("study_protocol.py","assess",registry,path(stem+"pair"),
                    path(stem+"bf16"),path(stem+"native"),artifact(a,stem+"-aggregate"))

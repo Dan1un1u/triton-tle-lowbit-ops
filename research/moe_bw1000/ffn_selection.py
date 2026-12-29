@@ -108,10 +108,41 @@ def study(paths,r,args,load):
     r["verified"]=True
     save()
 
+def edge_proof():
+    """Untimed, independent of the natural test sets and graph pool."""
+    j=torch.arange(8192*128,dtype=torch.int32,device="cuda").reshape(8192,128)
+    row,idx=j//128,j%128
+    shared=(idx*43+17)%128
+    # IDs include 0 and 127. Force all traffic onto the same eight
+    # experts, move the cutoff through ties, and then make every tile full.
+    cases={"concentrated":torch.where(shared<8,32,-32),
+           "rotating":((shared+row)%128)//9-7,
+           "ties":torch.where(idx<9,0,-2),
+           "balanced":((idx*29+row)%128)-64,
+           "wide":((j*41+row)%257-128)*4}
+    result={}
+    for key,z in cases.items():
+        x=z.to(torch.bfloat16)
+        if key=="ties": x[:,1:9:2]=-0.
+        control=execute(x,-1,True)
+        fresh=execute(x,8,True)
+        diff=differences(fresh,control)
+        assert not any(diff),(key,diff)
+        assert torch.isfinite(fresh[0]).all()
+        counts=fresh[3]
+        assert int(counts.sum())==65536
+        result[key]=dict(diff=diff,minimum=int(counts.min()),maximum=int(counts.max()))
+    assert result["concentrated"]["maximum"]==8192
+    assert result["balanced"]["minimum"]==result["balanced"]["maximum"]==512
+    return result
+
+
 def matched(d,report,stats,batches,burst):
     """Include selection, sorting, both projections and weighted merge."""
     from ffn_candidate import routed
     report["libraries"]["ffn_top8"]=built()[1]
+    if "selection_edge" not in report:
+        report["selection_edge"]=edge_proof()
     assert report["binaries"]["p_top8"]==report["binaries"]["p_u1"]
     assert torch.isfinite(d["logits"]).all()
     original=execute(d["logits"],-1,True)
