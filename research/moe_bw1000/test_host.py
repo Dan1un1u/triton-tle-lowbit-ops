@@ -401,6 +401,19 @@ class AuditTest(unittest.TestCase):
                     if i<639: seen.add((i,j))
                 self.assertEqual(seen,goal)
 
+    def test_stretch_ir(self):
+        from ffn_hcu_stretch import edit, MODE
+        q="    %out = tt.dot %x0, %w1, %a_1#0 : tensor<64x64xi8, #i> * tensor<64x256xi8, #w> -> tensor<64x256xi32, #o>\n"
+        for key,n in MODE.items():
+            text=edit(q,key,1)
+            self.assertEqual(text.count("tt.dot "),n)
+            self.assertEqual(text.count("%a_1#0"),1)
+            self.assertTrue(text.splitlines()[-1].startswith("    %out = "))
+            for i in range(n-1):
+                self.assertEqual(text.count("%m158_1_"+str(i)),2)
+        with self.assertRaises(ValueError): edit(q,"dot4",6)
+        with self.assertRaises(ValueError): edit(q.replace("xi8","xf16"),"dot2",1)
+
     def test_lead_ir(self):
         from ffn_hcu_lead import LEADS, panel_ids, edit, rename
         for n in (12,32):

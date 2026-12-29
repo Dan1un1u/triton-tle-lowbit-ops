@@ -185,13 +185,13 @@ def study(paths,r,args,load,oracle,check):
         if not i:
             if args.map_ir:
                 from ffn_hcu_map import reproduce as variations
-                actor=variations(jit,r["compilers"],lead=args.lead_ir)
+                actor=variations(jit,r["compilers"],lead=args.lead_ir,stretch=args.stretch_ir)
             else:
                 actor=reproduce(jit,r["compilers"],args.exchange_ir)
             modules=[]
             gates={k:bind(t["gate"],639*6,k+"_gate",768) for k,t in actor.items()}
             downs={k:bind(t["down"],639*8,k+"_down",2048) for k,t in actor.items()}
-            if args.exchange_ir or (args.map_ir and not args.lead_ir):
+            if args.exchange_ir or (args.map_ir and not (args.lead_ir or args.stretch_ir)):
                 for k,t in actor.items():
                     if t["down"].metadata.shared<65536:
                         downs[k+"_64k"]=bind(t["down"],639*8,k+"_64k_down",2048,65536)
@@ -199,10 +199,17 @@ def study(paths,r,args,load,oracle,check):
                         gates[k+"_64k"]=bind(t["gate"],639*6,k+"_64k_gate",768,65536)
             save()
         assert r["compilers"]["jit"]=={k:binary_id(h) for k,h in jit.items()}
+        if args.stretch_ir:
+            from ffn_hcu_stretch import distinct_scales
+            gs=distinct_scales(a["ws"],gates)
+            ds=distinct_scales(a["dws"],downs)
+        else:
+            gs=dict.fromkeys(gates,a["ws"])
+            ds=dict.fromkeys(downs,a["dws"])
         def gate(k,order=a["order"],p=meta[2]):
-            return gates[k](a["x"],a["w"],a["xs"],a["ws"],order,p)
+            return gates[k](a["x"],a["w"],a["xs"],gs[k],order,p)
         def down(k,c=d["mid"],s=d["scale"],p=meta[2]):
-            return downs[k](c,a["dw"],s,a["dws"],p)
+            return downs[k](c,a["dw"],s,ds[k],p)
         def chain(g,z):
             order,_,inv,_,_,packet=bucket(d["ids"],2)
             c,s=ops.encode(gate(g,order,packet))
