@@ -65,6 +65,9 @@ def prepare(root,d,report):
     k=_copy_128[(8192,)](tmp,out,num_warps=4,num_stages=1)
     assert torch.equal(tmp,out)
     record("copy128",8192,k,[tmp],out)
+    if report.get("edge_pmc"):
+        from ffn_edge_pmc import prepare as edges
+        edges(record,d,report)
     if len(report["arms"])>1:
         from ffn_candidate import counters
         counters(record,d,meta,h,c,s,y,z,report["arms"][1:])
@@ -80,6 +83,7 @@ def profile(d,report):
     with tempfile.TemporaryDirectory(dir="/dev/shm") as name:
         folder=Path(name)
         kernels=prepare(folder,d,report)
+        if "edge_timing" in report: record["edge_timing"]=report["edge_timing"]
         record["kernels"]=[{k:v for k,v in item.items() if k not in ("inputs","result")} for item in kernels]
         launch=[sys.executable,"-B",str(Path(pmc.__file__).resolve()),"--replay",name]
         subprocess.run(launch,check=True,timeout=90)

@@ -205,6 +205,7 @@ def main():
     v.add_argument("--vendor-solution",choices=["13001+23001","13000+23001"],
                    help="AITER shuffled W16A16 kernels using the official image layout")
     parser.add_argument("--pmc",action="store_true")
+    parser.add_argument("--edge-pmc",action="store_true",help="Post RMSNorm, full row quantization and next-norm join")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -508,7 +509,10 @@ def main():
         return
     if args.pmc:
         from ffn_pmc import profile
-        profile(load(paths[-1]),report)
+        if args.edge_pmc:
+            assert not args.decode
+            report["edge_pmc"]=True
+        profile(load(paths[-2 if args.edge_pmc else -1]),report)
         return
     if args.stagger:
         from ffn_stagger import trial
