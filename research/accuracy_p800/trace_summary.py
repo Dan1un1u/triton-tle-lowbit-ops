@@ -1,5 +1,6 @@
 """Collapse untimed layer replay evidence and cross-check natural forks."""
 import argparse
+import csv
 from collections import Counter,defaultdict
 import json
 from pathlib import Path
@@ -114,6 +115,32 @@ def gather(natural,source,out):
             result[key]=dict(by_layer={i:layer_stats(ordered[i],tail) for i in indices},
                              pooled=layer_stats([v for i in indices for v in ordered[i]],tail))
         (out/(name+".json")).write_bytes((json.dumps(result,indent=2,allow_nan=False)+"\n").encode())
+
+
+def pack(sources,dest):
+    """Keep aggregate quantiles, individual fork evidence and layer medians only."""
+    dest.mkdir()
+    layers,paths,summary=[],[],{}
+    for folder in sources:
+        for p in sorted(folder.glob("*.csv")):
+            with p.open(newline="") as f:
+                paths.extend(csv.DictReader(f))
+        for p in sorted(folder.glob("*.json")):
+            k=p.stem
+            assert k not in summary
+            v=json.loads(p.read_bytes())
+            summary[k]={x:y for x,y in v.items() if x not in ("all","tail")}
+            for scope in ("all","tail"):
+                summary[k][scope]=v[scope]["pooled"]
+                for layer,rec in v[scope]["by_layer"].items():
+                    out=dict(labels=k,scope=scope,layer=int(layer))
+                    out.update({field:dist["median"] for field,dist in rec.items() if field!="routes"})
+                    out.update(rec["routes"])
+                    layers.append(out)
+    fields=list(dict.fromkeys(k for row in layers for k in row))
+    csvfile(dest/"layer_medians.csv",[{k:r.get(k,"") for k in fields} for r in layers])
+    csvfile(dest/"forks.csv",paths)
+    (dest/"aggregate.json").write_bytes((json.dumps(summary,indent=2,allow_nan=False)+"\n").encode())
 
 
 if __name__=="__main__":

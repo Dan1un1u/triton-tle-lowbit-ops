@@ -1,6 +1,7 @@
 """Untimed teacher-forced worker probes. Everything in trace-private stays server-local."""
 from collections import Counter
 import hashlib
+import faulthandler
 import json
 from pathlib import Path
 from functools import wraps
@@ -10,8 +11,33 @@ ROOT = Path("/probe/trace-private")
 SAMPLE = [0, 1, 127, 128, 511, 512, 2047, 4095, 6143, 8183, 8187, 8188, 8189, 8190, 8191]
 
 
+def span(x):
+    # Move exactly one flat span across the bus. Some XPU releases
+    # lower a strided device copy to many tiny transfers or stalls.
+    assert all(s>=0 for s in x.stride()) and x.numel()
+    n=1+sum((dim-1)*s for dim,s in zip(x.shape,x.stride()))
+    assert x.storage_offset()+n<=x.untyped_storage().nbytes()//x.element_size()
+    return x.detach().as_strided((n,),(1,))
+
+
 def cpu(x):
-    return x.detach().cpu().contiguous().clone()
+    if x.is_contiguous():
+        return x.detach().cpu().contiguous().clone()
+    flat=span(x).cpu()
+    return flat.as_strided(x.size(),x.stride()).contiguous().clone()
+
+
+def restore(t,ref):
+    assert t.dtype==ref.dtype and t.size()==ref.size()
+    if t.is_contiguous():
+        t.copy_(ref.contiguous())
+    else:
+        # Preserve the live projection stride and the values in neighbouring
+        # lanes. Only the original selected slice is changed.
+        buf=span(t)
+        host=buf.cpu()
+        host.as_strided(t.size(),t.stride()).copy_(ref)
+        buf.copy_(host)
 
 
 def pick(values):
@@ -64,12 +90,18 @@ class Trace:
     def inject(self, key, t):
         if self.spec["matched"]:
             ref = self.anchor_data[key]
-            assert t.shape == ref.shape and t.dtype == ref.dtype
-            t.copy_(ref.to(t.device))
+            self.progress("inject_"+key)
+            restore(t,ref)
         elif self.spec["save_full"]:
             self.snapshot[key] = cpu(t)
 
+    def progress(self,label):
+        if self.current in ((0,1),(0,4)) and self.full:
+            print("ANCHOR",self.spec["id"],self.current,label,flush=True)
+
     def start(self):
+        if self.full:
+            faulthandler.dump_traceback_later(75,repeat=True)
         runner = self.runner
         worker = self.worker
         orig_sample = runner._sample
@@ -150,6 +182,7 @@ class Trace:
                 self.snapshot = {}
                 self.witness = {}
                 if self.spec["matched"]:
+                    self.progress("read")
                     self.anchor_data = torch.load(filename(self.anchor, i, c), weights_only=True, map_location="cpu")
                 self.inject("hidden", hidden)
                 if residual is not None:
@@ -214,6 +247,8 @@ class Trace:
             self.handles.append(mod.register_forward_hook(record(key)))
 
     def finish(self):
+        if self.full:
+            faulthandler.cancel_dump_traceback_later()
         for hook in self.handles:
             hook.remove()
         for obj, name, method in reversed(self.replacements):
@@ -258,16 +293,19 @@ class Trace:
                 assert torch.equal(ref%128, torch.tensor(SAMPLE)%128)
                 self.buf[self.current]["slots"] = ref
                 if self.current[0] in self.full:
+                    self.progress("cache")
                     allslots = cpu(slots).long()
                     assert allslots.unique().numel() == 8192
                     data = dict(slots=allslots, q_code=cpu(encoded.codes), q_step=cpu(encoded.scales))
                     for name, cache in (("k",kp), ("v",vp)):
                         assert cache.page_scale_head_major
                         for suffix, tensor in (("code",cache.codes), ("step",cache.scales)):
-                            value = tensor.cpu()[allslots//128, allslots%128].contiguous()
+                            self.progress(name+"_"+suffix)
+                            value = cpu(tensor)[allslots//128, allslots%128].contiguous()
                             data[name+"_"+suffix] = value
                             self.buf[self.current][name+"_"+suffix] = value[SAMPLE]
                     torch.save(data, self.folder/f"cache-{self.current[0]}-{block}.pt")
+                    self.progress("cache_complete")
             return encoded
 
         def save(call, q, k, v, qs, ks, out, job, plan):
