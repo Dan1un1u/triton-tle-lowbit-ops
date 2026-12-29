@@ -1525,6 +1525,24 @@ class SegmentLayout(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tr.infer(bad)
 
+    def test_paired_decode_writer_covers_both_operands_exactly(self):
+        exposures=set()
+        published=[]
+        for block in range(96):
+            for wave in range(2):
+                def column(lane):
+                    return (block//16)*256+(block%16)*8+wave*4+(lane//4)%4+128*((lane//16)%2)
+                for lane in range(64):
+                    n=column(lane)
+                    self.assertEqual(column(lane^16),n^128)
+                    pos=(lane//32)*4+lane%4
+                    exposures.add((n,pos))
+                    if not pos and not (lane&16):
+                        self.assertLess(n%256,128)
+                        published.append((n//256)*128+n%128)
+        self.assertEqual(exposures,{(i,k) for i in range(1536) for k in range(8)})
+        self.assertEqual(sorted(published),list(range(768)))
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,

@@ -23,6 +23,12 @@ __device__ __forceinline__ void issue(Work a,int selected,U4 *ahead,int route) {
         int lane=threadIdx.x%64;
         int pos=lane/32*4+lane%4;
         int n=blockIdx.x*16+(threadIdx.x/64)*8+(lane/4)%8;
+#ifdef FFN_GLU_WRITER
+        // M172. Pair the two 128-column half panels in the same wave.
+        if constexpr(Schedule>=4)
+            n=(blockIdx.x/16)*256+(blockIdx.x%16)*8+(threadIdx.x/64)*4+
+              (lane/4)%4+128*((lane/16)%2);
+#endif
         int row=a.row_stride?route:0;
         const U4* x=static_cast<const U4*>(a.x)+row*128;
         int tmp[Partials]={};
@@ -40,6 +46,19 @@ __device__ __forceinline__ void issue(Work a,int selected,U4 *ahead,int route) {
         acc+=__shfl_xor(acc,32,64);
         acc+=__shfl_xor(acc,2,64);
         acc+=__shfl_xor(acc,1,64);
+#ifdef FFN_GLU_WRITER
+        if constexpr(Schedule==5) {
+            // Exchange the BF16-rounded Up, exactly as it would have been
+            // read by activation<7>. Only the Gate lane publishes a result.
+            unsigned halfword=cast_out(float(acc)*a.xs[row]*a.ws[selected*1536+n],0);
+            unsigned up=__shfl_xor(halfword,16,64);
+            if(pos==0 && !(lane&16)){
+                int col=(n/256)*128+n%128;
+                a.y[route*1536+col]=product_math::bf(product_math::activation<7>(halfword,up));
+            }
+            return;
+        }
+#endif
         if(pos==0) {
             int col=(n/256)*128+((n/128)%2)*768+n%128;
             float z=float(acc)*a.xs[row]*a.ws[selected*1536+n];
@@ -115,6 +134,13 @@ extern "C" int ffn_rank(const void* x,const void* w,const float* xs,const float*
         case 9: selected_mv<2,0,3><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
         case 10: selected_mv<2,0,0,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
         case 11: selected_mv<2,0,1,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+#ifdef FFN_GLU_WRITER
+        case 12: selected_mv<2,0,4,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 13:
+            if(fp16) return hipErrorInvalidValue;
+            selected_mv<2,0,5,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);
+            break;
+#endif
         default:return hipErrorInvalidValue;
     }
     return hipGetLastError();

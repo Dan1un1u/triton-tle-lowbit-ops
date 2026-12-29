@@ -112,10 +112,13 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
         float peak=0.f,val[3][4];
         #pragma unroll
         for(int k=0;k<3;k++){
-            auto x=src[k*64],u=src[192+k*64];
+            auto x=src[k*64];
+            Four u;
+            if constexpr(!(Tune&256)) u=src[192+k*64];
             #pragma unroll
             for(int j=0;j<4;j++){
-                val[k][j]=activation<7>(x[j],u[j]);
+                if constexpr(Tune&256) val[k][j]=f32(x[j]);
+                else val[k][j]=activation<7>(x[j],u[j]);
                 peak=fmaxf(peak,fabsf(val[k][j]));
             }
         }
@@ -221,8 +224,10 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
             #pragma unroll
             for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
         }
-        if constexpr(!(Tune&16)) route_p=t.prob[route];
-        values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*route_p;
+        if constexpr(Tune&16)
+            values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*route_p;
+        else
+            values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
     }
     __syncthreads();
     if(tid<Width && (!(2048%Width) || first+tid>=base)) {
@@ -388,6 +393,8 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         #define CLOCKED(I,B) case I:tail16<60,4,5,B><<<128,512,0,stream>>>(t);break
         CLOCKED(140,16); CLOCKED(144,16+32); CLOCKED(148,16+64);
         CLOCKED(152,16+128); CLOCKED(156,16+32+64);
+        // 160+ read only the 768 product values populated by ffn_product.
+        CLOCKED(160,256); CLOCKED(164,256+16); CLOCKED(168,256+16+64);
         #undef CLOCKED
         #undef FOUR
         #undef S
