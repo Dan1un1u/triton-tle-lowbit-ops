@@ -159,6 +159,7 @@ def main():
     parser.add_argument("--parts",action="store_true")
     parser.add_argument("--boundary",action="store_true")
     parser.add_argument("--stagger",action="store_true")
+    parser.add_argument("--locality",action="store_true",help="Diagnostic address permutations only")
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
@@ -194,6 +195,11 @@ def main():
     if args.roof:
         import ffn_roof
         ffn_roof.run(report,args)
+        return
+    if args.locality:
+        import ffn_locality
+        if args.decode: ffn_locality.decode(cases,paths,plan,report,args)
+        else: ffn_locality.prefill(paths,report,args,load)
         return
     if args.decode:
         if args.tails:

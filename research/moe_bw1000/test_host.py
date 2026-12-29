@@ -7,6 +7,8 @@ import unittest
 
 import flow
 import tally
+import opportunity
+import summary
 
 
 def load():
@@ -91,6 +93,42 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(flow.tensor("encode"),(96*2**20,48*2**20+65536*4))
         self.assertEqual(flow.tensor("down")[1],256*2**20)
         self.assertEqual(flow.tensor("mix")[1],32*2**20)
+
+    def test_opportunity(self):
+        e=Path(__file__).resolve().parent/"evidence"/"m00-trace.json"
+        x=opportunity.budget(tally.read(e))
+        self.assertAlmostEqual(x["required_ms"],135.47,2)
+        self.assertEqual(x["decode"]["tail"]["weight_only_MiB_per_call"],12.)
+        self.assertTrue(x["isolated"]["dynamic_encoding"]["multiplier"] is None)
+        self.assertAlmostEqual(x["prefill"]["gate_swiglu"]["useful_TOPs"],327.46,2)
+
+    def test_statistics(self):
+        trials={"old":[5.,10.,17.,33.,31.],"new":[4.,9.,15.,32.,28.]}
+        measurements={"median_us":{"old":17,"new":15},"samples_us":trials,"graph_replay_verified":True}
+        stats=summary.summarize([summary.timing(measurements)])
+        self.assertEqual(stats["entries"]["new"]["pair_median_saved_us"],[1.])
+        with self.assertRaises(AssertionError):
+            summary.timing(dict(measurements,graph_replay_verified=False))
+
+    def test_intervals(self):
+        # Virtual row ids must be covered once even when an expert spans a split.
+        import itertools, random
+        rng=random.Random(2141)
+        for counts in ([8192]*8+[0]*120,
+                       [0]*7+[8192]*8+[0]*113,
+                       [1]*120+[8177]*8,
+                       [rng.randrange(1,768) for _ in range(128)]):
+            prefix=list(itertools.accumulate(counts,initial=0))
+            tiles=list(itertools.accumulate(((n+127)//128 for n in counts),initial=0))
+            owners=list(itertools.chain.from_iterable([e]*((n+127)//128) for e,n in enumerate(counts)))
+            for block in (64,144,288,640):
+                spans=[]
+                for lo in range(0,len(owners),block):
+                    for tile,e in enumerate(owners[lo:lo+block]):
+                        first=tiles[e]-lo if e>0 else 0
+                        start=prefix[e]+(tile-first)*128
+                        spans.extend(range(start,min(start+128,prefix[e+1])))
+                self.assertEqual(spans,list(range(sum(counts))))
 
 
 if __name__=="__main__":
