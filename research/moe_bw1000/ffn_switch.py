@@ -86,6 +86,17 @@ class Pair:
         self.pairs=plan.get("pool_pairs",1)
         self.tables=[]
         self.proof={"mode":self.mode,"capture_slots":[1,0] if self.reverse else [0,1]}
+        from ffn_recipe import physical
+        self.packed=plan.get("packed_decode")
+        layout=physical(plan["arms"],self.packed)
+        if layout:
+            from ffn_dw_live import Bank
+            self.bank=Bank(w,layout)
+            self.proof["packing"]=self.bank.proof
+            if self.packed:
+                check=plan["decode_checked"]["compact"]
+                assert check["mode"]==self.packed and check["checks"]==[0]*4 and check["chain_mismatch"]==0
+                self.proof["shared_dw"]=check["sha256"]
         self.selected=0
         if self.pairs>1:
             assert self.pairs==4 and not self.reverse and not self.standalone
@@ -149,7 +160,10 @@ class Pair:
             assert (mode,tree,check)==(31,2,False) and fn is w._tail.fn
             assert torch.cuda.is_current_stream_capturing()
             n["t"]+=1
-            return old_tail(self.last,case,18,tree)
+            if self.packed:
+                v=self.bank.lookup(case[1],n["t"]-1)
+                case=(case[0],v,*case[2:])
+            return old_tail(self.last,case,self.packed or 18,tree)
         n.update(dict.fromkeys(self.mode,0))
         with ExitStack() as stack:
             if "r" in self.mode:
@@ -163,7 +177,8 @@ class Pair:
                                        library=ref["libraries"]["ffn_rank"])
             if "t" in self.mode:
                 stack.enter_context(patch.object(self.tail,"launch",new_tail))
-                overrides["tail"]=dict(symbol="tail16",mode=18,tree=2,library=ref["libraries"]["ffn_tail"])
+                overrides["tail"]=dict(symbol="tail16",mode=self.packed or 18,tree=2,
+                                       library=ref["libraries"]["ffn_tail"])
             out=call()
         assert n==dict.fromkeys(self.mode,48),n
         return out

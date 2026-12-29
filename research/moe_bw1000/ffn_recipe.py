@@ -19,14 +19,32 @@ WRAP={
 # M103. One logical [M,2048] input for all combinations. Change the
 # projection's accumulator ownership independently of the physical pitch.
 SIBLING={"dual103":1,"pad_dual103":1}
-PITCH={"pitch99":2112,"pad_dual103":2112}
+# M109. The panel identifier is the physical storage contract. It need
+# not be the Decode launch mode, which can use a different lane mapping.
+DW={prefix+str(width):60+j for prefix in ("d","pd")
+    for j,width in enumerate((16,32,128,2048))}
+PITCH={"pitch99":2112,"pad_dual103":2112,
+       **{k:2112 for k in DW if k.startswith("p")}}
 WIDE={
     "wide61":(8,False,False),
     "pipe61":(8,True,False),
     "tier61":(8,False,True),
     **{k:(8,False,True) for k in SIBLING},
     **{k:(8,False,True) for k in PITCH},
+    **{k:(8,False,True) for k in DW},
 }
+
+
+def physical(arms,decode=None):
+    """For each engine choose at most one additional representation."""
+    keys=[k.removesuffix("+cross") for k in arms if k!="s296"]
+    choices={DW[k] for k in keys if k in DW}
+    if len(choices)>1:
+        raise ValueError("only one Down panel width per engine")
+    if decode is not None:
+        if len(keys)!=1 or not choices or not 60<=decode<80 or 60+(decode-60)%4 not in choices:
+            raise ValueError("one candidate with matching Prefill and Decode Down storage required")
+    return next(iter(choices),None)
 
 SCALES={
     "seed45":(0,0),

@@ -69,7 +69,7 @@ def oracle(d):
 
 
 def one(d,report,args):
-    from ffn_recipe import PITCH
+    from ffn_recipe import PITCH,DW
     name=d["call"]
     ref=oracle(d)
     stats=dict(site=name,load=utilization(d["counts"]),checks={},first_use_s={},
@@ -77,11 +77,22 @@ def one(d,report,args):
                                logical_bytes=v.numel()*v.element_size())
                         for k,v in d.items() if isinstance(v,torch.Tensor)})
     batches={arm:d for arm in report["arms"]}
+    packed={}
     for arm in report["arms"]:
         kernels={}
         if arm in PITCH:
             from ffn_pitch_live import prepare
             batches[arm]=prepare(d,arm,kernels)
+        if arm in DW:
+            from ffn_dw_live import pack_checked
+            mode=DW[arm]
+            if mode not in packed:
+                torch.cuda.synchronize()
+                t=time.perf_counter()
+                packed[mode]=pack_checked(d["dw"],mode)
+                torch.cuda.synchronize()
+                stats.setdefault("pack_check_s",{})[mode]=time.perf_counter()-t
+            batches[arm]=dict(batches[arm],dw=packed[mode])
         torch.cuda.synchronize()
         t=time.perf_counter()
         if routing(arm) in ("bucket","bucket_maps"):
@@ -131,7 +142,7 @@ def one(d,report,args):
             stats["checks"][arm]["gate_bits"]=trial_gate.numel()
             del trial_gate
             part["gate_"+arm]=lambda a=arm,j=lm:project(batches[a],j,a)
-            part["down_"+arm]=lambda a=arm,j=lm:restore(d["mid"],d["scale"],d["dw"],d["dws"],j,a)
+            part["down_"+arm]=lambda a=arm,j=lm:restore(d["mid"],d["scale"],batches[a]["dw"],d["dws"],j,a)
             from ffn_native import bucket
             from ffn_recipe import layout
             kind=layout(arm,True)
@@ -154,7 +165,8 @@ def one(d,report,args):
         print("parts",name,stats["parts"]["median_us"],flush=True)
     if args.vendor or args.vendor_solution:
         from ffn_vendor import compare
-        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution,args.materialized)
+        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution,
+                                args.materialized,batches)
     if args.boundary:
         from ffn_boundary import trial
         trial(d,report,stats,args)

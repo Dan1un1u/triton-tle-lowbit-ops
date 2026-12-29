@@ -13,7 +13,7 @@ from ffn_compare import probes
 
 
 @triton.jit
-def _quarter(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,L:tl.constexpr):
+def _multiply(X,W,S,t,j,M:tl.constexpr,P:tl.constexpr,L:tl.constexpr):
     first=t&65535
     i=tl.arange(0,M)
     row=first+i
@@ -34,6 +34,12 @@ def _quarter(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,L:tl.constexpr):
             v=tl.multiple_of((p//L)*(L*P)+p%L,64)
         a=tl.dot(tl.load(x+p),tl.load(w+v),a,out_dtype=tl.int32)
     s=tl.load(S+read)
+    return a,s,row,e,valid
+
+
+@triton.jit
+def _quarter(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,L:tl.constexpr):
+    a,s,row,e,valid=_multiply(X,W,S,t,j,M,P,L)
     _stage_out(Y,a,s,U+e*2048,row,j*256,valid,M,256,4)
 
 

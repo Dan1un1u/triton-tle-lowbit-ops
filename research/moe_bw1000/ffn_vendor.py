@@ -184,7 +184,7 @@ def routed_reference(d,x,weight,ids):
     return ref[-1].half()
 
 
-def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
+def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None):
     import aiter
     import aiter.fused_moe_asm_wna16 as asm
     x=d["gate_input"].half().contiguous()
@@ -267,7 +267,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
         return z
     def all_moe(arm="s296"):
         c,s=encode(x,arm)
-        return ops.full(dict(d,x=c,xs=s),arm,ids).half()
+        return ops.full(dict((batches or {}).get(arm,d),x=c,xs=s),arm,ids).half()
     router=d["router_w"].half().contiguous()
     assert router.shape==(128,2048)
     def vendor_routed():
@@ -277,7 +277,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
     def custom_routed(arm="s296"):
         _,mass,path=dispatch(x,router)
         c,s=encode(x,arm)
-        return ops.full(dict(d,x=c,xs=s,weights=mass),arm,path).half()
+        return ops.full(dict((batches or {}).get(arm,d),x=c,xs=s,weights=mass),arm,path).half()
     vendor_gate()
     vendor_sw()
     val=validate_float(d,x,w1,w2,g,h,vendor_down(),vendor_all(),(qgate(),qdown(),qsw()))
@@ -306,7 +306,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
     extra={}
     if materialized:
         from ffn_boundary_ops import cases
-        extra,report["boundary_binaries"]=cases(d,x,g,h,pkt[-1],packet_gate,packet_down,restored,val)
+        extra,report["boundary_binaries"]=cases(d,x,g,h,pkt[-1],packet_gate,packet_down,restored,val,batches)
     for k,(f1,f2) in methods.items():
         fns={"fp16":f1,"custom":f2}
         if k=="gate": fns["packet"]=packet_gate

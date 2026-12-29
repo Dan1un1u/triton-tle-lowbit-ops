@@ -49,6 +49,9 @@ def parse(argv=None):
     p.add_argument("--solo-decode",choices=["r","g","t","rg","rt","gt","rgt"],
                    help="Independent candidate-only smoke test with one complete graph. Never scores a pair.")
     p.add_argument("--decode-proof",type=Path,help="M59 lab with both HIP libraries and graph validation")
+    p.add_argument("--packed-decode",type=int,choices=range(60,80),
+                   help="M109. Read the same Down weight panels as Prefill")
+    p.add_argument("--compact-proof",type=Path,help="Paired tail, intermediate and full chain proof")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
     p.add_argument("--pool-pairs",type=int,choices=(1,4),default=1,
@@ -86,6 +89,18 @@ def parse(argv=None):
             p.error("bind the candidate and verified Decode chain")
     elif a.decode_proof:
         p.error("use --decode-proof with a Decode candidate")
+    from ffn_recipe import physical
+    if bool(a.packed_decode)!=bool(a.compact_proof):
+        p.error("bind both the actual packed mode and its operator proof")
+    if a.task in ("fixed","natural"):
+        try:
+            mode=physical(a.arms,a.packed_decode)
+        except ValueError as exc:
+            p.error(str(exc))
+        if mode and a.decode_pair not in ("t","rt","gt","rgt"):
+            p.error("Down layout study requires a validated Decode slot with tail")
+    elif a.packed_decode:
+        p.error("use --packed-decode on a model run")
     if not 0<=a.limit<=384 or (a.limit and a.task not in ("natural","bf16","native")):
         p.error("Use limit only on development generation panels")
     if a.task in ("capture","bf16","native") and a.arms!=["s296"]: p.error("unexpected overlay")
@@ -154,6 +169,7 @@ class Study:
         self.plan["trace_post"]=a.trace_post
         self.plan["audit_dev"]=a.audit_dev
         self.plan["decode_pair"]=a.decode_pair
+        if a.packed_decode: self.plan["packed_decode"]=a.packed_decode
         self.plan["candidate_first"]=a.candidate_first
         self.plan["standalone"]=bool(a.solo_decode)
         self.plan["pool_pairs"]=a.pool_pairs
@@ -203,6 +219,20 @@ class Study:
             self.plan["decode_checked"]={k:r[k] for k in ("libraries","routers","baseline","bus","index","checks")}
             self.plan["decode_checked"]["sha256"]=digest(d/"ffn-dec-pair.json")
             self.plan["proof"]["libraries"].update(r["libraries"])
+            if a.packed_decode:
+                from ffn_recipe import physical
+                td=a.compact_proof.resolve(strict=True)
+                assert (td/"device.txt").read_bytes()==(d/"device.txt").read_bytes()
+                path=td/"ffn-compact.json"
+                qr=json.loads(path.read_bytes())
+                k=str(a.packed_decode)
+                assert qr["verified"] and qr["ref"]==S296 and qr["sites"]==508
+                assert all(qr[x]==r[x] for x in ("contracts","index","bus","libraries"))
+                assert qr["sector_map"][k]==physical(a.arms,a.packed_decode)
+                assert qr["checks"][k]==[0]*4 and qr["chain_mismatch"][k]==0
+                self.plan["decode_checked"]["compact"]=dict(
+                    sha256=digest(path),mode=a.packed_decode,layers_steps=qr["sites"],
+                    checks=qr["checks"][k],chain_mismatch=qr["chain_mismatch"][k])
         if a.task=="lab":
             assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
             self.plan["index"]=digest(a.inputs/"index.json")

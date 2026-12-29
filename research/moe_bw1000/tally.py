@@ -60,6 +60,21 @@ def check_graphs(raw,plan):
         assert "ffn_graphs" not in raw and not solo
         return
     x=raw["ffn_graphs"]
+    from ffn_recipe import physical
+    packed=plan.get("packed_decode")
+    layout=physical(raw["arms"],packed)
+    if layout:
+        bank=x["packing"]
+        assert bank["layers"]==48 and bank["mode"]==layout and bank["bytes"]==9*1024**3
+        assert bank["panel"]==[(16,32,128,2048)[layout-60],64] and bank["repack_and_check_s"]>0
+    else:
+        assert "packing" not in x
+    if packed:
+        q=plan["decode_checked"]["compact"]
+        assert q["sha256"]==x["shared_dw"] and q["mode"]==packed
+        assert q["layers_steps"]==508 and q["checks"]==[0]*4 and q["chain_mismatch"]==0
+    else:
+        assert "shared_dw" not in x
     body={k:v for k,v in x.items() if k!="id"}
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
     assert x["mode"]==mode and x.get("standalone",False)==solo
@@ -96,7 +111,7 @@ def check_graphs(raw,plan):
             expected["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
                                   library=d["libraries"]["ffn_rank"])
         if "t" in mode:
-            expected["tail"]=dict(symbol="tail16",mode=18,tree=2,library=d["libraries"]["ffn_tail"])
+            expected["tail"]=dict(symbol="tail16",mode=packed or 18,tree=2,library=d["libraries"]["ffn_tail"])
         assert x["overrides"]==raw["decode_graph_override"]==expected
     for r in raw["warmup"]+raw["samples"]:
         i=1 if solo else r["pair"]%2 if len(raw["arms"])==1 else int(r["arm"]!="s296")
@@ -194,8 +209,10 @@ def split(src):
                 continue
             h=row["ffn"]
             assert h["calls"]==192 and h["arm"]==row["arm"]
-            from ffn_recipe import PITCH
+            from ffn_recipe import PITCH,DW
             key=row["arm"].removesuffix("+cross")
+            if key in DW: assert h["down_panel"]==dict(calls=192,mode=DW[key])
+            else: assert "down_panel" not in h
             if key in PITCH:
                 assert h["pitch"]=={"calls":192,"stride":PITCH[key]} and "rms" in h["binaries"]
             assert h["binaries"]==plan["proof"]["binaries"][row["arm"]]

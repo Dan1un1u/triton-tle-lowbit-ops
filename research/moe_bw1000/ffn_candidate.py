@@ -5,7 +5,7 @@ import triton.language as tl
 
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
-from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH
+from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH,DW
 
 
 @triton.jit
@@ -102,6 +102,10 @@ def project(d,meta,arm,store=None):
 
 
 def restore(c,s,w,ws,meta,arm,store=None):
+    assert getattr(w,"_ffn_panel_mode",None)==DW.get(arm)
+    if arm in DW:
+        from ffn_quarter_dw import run
+        return run(c,w,s,ws,meta[2],DW[arm],store)
     if arm in SHORT and SHORT[arm][1]:
         from ffn_partial import adaptive
         return adaptive(c,w,s,ws,None,meta[2],False,SHORT[arm][1],store,
@@ -167,7 +171,11 @@ def counters(record,d,meta,h,c,s,y,z,arms):
             physical[:,2048:].zero_()
             assert torch.equal(physical[:,:2048],d["x"])
         gate=project(gate_input,args,arm,st)
-        down=restore(c,s,d["dw"],d["dws"],args,arm,st)
+        dw=d["dw"]
+        if arm in DW:
+            from ffn_dw_live import pack_checked
+            dw=pack_checked(dw,DW[arm])
+        down=restore(c,s,dw,d["dws"],args,arm,st)
         assert torch.equal(gate.view(torch.int16),h.view(torch.int16))
         assert torch.equal(down.view(torch.int16),y.view(torch.int16))
         short_gate,short_down=SHORT.get(arm,(0,0))
@@ -178,7 +186,9 @@ def counters(record,d,meta,h,c,s,y,z,arms):
         elif EXACT[arm][0]>=0:
             record("gate_"+arm,ops.TILES*12,st["gate"],
                    [d["x"],d["w"],d["xs"],d["ws"],*view(args,arm,True),d["order"],d["xs"]],gate)
-        if short_down:
+        if arm in DW:
+            record("down_"+arm,ops.TILES*8,st["down"],[c,dw,s,d["dws"],args[2]],down)
+        elif short_down:
             record("down_"+arm,ops.TILES*16,st["down"],
                    [c,d["dw"],s,d["dws"],c,args[2]],down)
         elif EXACT[arm][1]!="s296":
@@ -196,6 +206,9 @@ class Live:
         self.old=Method.apply
         self.arm=arm
         self.variant=arm.removesuffix("+cross")
+        if self.variant in DW:
+            self.bank=worker._ffn_pair.bank
+            assert self.bank.mode==DW[self.variant]
         self.writer=None
         if self.variant in PITCH:
             from ffn_pitch_live import Writer
@@ -225,6 +238,9 @@ class Live:
         self.encode=Stamp(ops.gate_panel,"_encode_product")
         if self.down_mode=="s296":
             self.down=Stamp(ops.expert,"_down_projection")
+        elif self.variant in DW:
+            import ffn_quarter_dw
+            self.down=Stamp(ffn_quarter_dw,"_store4")
         elif self.variant in SHORT and SHORT[self.variant][1]:
             import ffn_partial
             self.down=Stamp(ffn_partial,"down_kernel")
@@ -281,7 +297,9 @@ class Live:
         c,s=r.fused_gate_swiglu(codes,layer.w13_weight,scales,layer.w13_weight_scale,counts,
                                tile_m=64,tile_n=128,tile_k=64,warps=4,stages=1,route_order=order)
         if self.shared:
-            y=restore(c,s,layer.w2_weight,layer.w2_weight_scale,self.maps,self.variant)
+            w=layer.w2_weight
+            if self.variant in DW: w=self.bank.lookup(w,self.calls%48)
+            y=restore(c,s,w,layer.w2_weight_scale,self.maps,self.variant)
             if self.verify:
                 control=ops.down(c,s,layer.w2_weight,layer.w2_weight_scale,
                                  self.reference_meta,self.reference_handles)
@@ -317,6 +335,7 @@ class Live:
             self.panel.handles,self.panel.digests=self.old_handles
         result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
         if self.writer: result["pitch"]={"calls":self.writer.calls,"stride":self.writer.pitch}
+        if self.variant in DW: result["down_panel"]={"calls":self.calls,"mode":self.bank.mode}
         if packet(self.variant): result.update(descriptor=descriptor(self.variant))
         if self.verify:
             from moe_next import binary_id

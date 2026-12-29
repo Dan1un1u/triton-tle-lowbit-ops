@@ -9,6 +9,7 @@ from portable.swiglu import _swiglu_round_codes
 from moe_next import binary_id
 from moe_replay import l2
 import ffn_ops as ops
+from ffn_quarter_dw import _multiply
 
 
 @triton.jit
@@ -115,7 +116,41 @@ def _triple(GU,Order,Y,S,R:tl.constexpr,GATE:tl.constexpr,RESTORE:tl.constexpr,
         tl.store(S+row,step)
 
 
-def cases(d,x,g,h,pkt,base_gate,base_down,restored,val):
+@triton.jit
+def _public_out(Y,Acc,CS,WS,r,c,valid,M:tl.constexpr,N:tl.constexpr):
+    # Only the public FP16 endpoint. Preserve unquantized projection
+    # output order for a standalone comparison with the FP16 API.
+    if N==64:
+        v=tl.arange(0,N)
+        scale=tl.load(WS+c+v)
+        out=Acc.to(tl.float32)*CS[:,None]*scale[None,:]
+        tl.store(Y+r[:,None]*2048+c+v[None,:],out,valid[:,None])
+    else:
+        a,b=tl.split(tl.trans(tl.reshape(Acc,(M,2,N//2)),(0,2,1)))
+        _public_out(Y,a,CS,WS,r,c,valid,M,N//2)
+        _public_out(Y,b,CS,WS,r,c+N//2,valid,M,N//2)
+
+
+@triton.jit
+def _scatter4(X,W,S,U,Order,Y,t,j,M:tl.constexpr,P:tl.constexpr):
+    a,s,row,e,valid=_multiply(X,W,S,t,j,M,P,64)
+    dest=tl.load(Order+row,valid,0).to(tl.int32)
+    _public_out(Y,a,s,U+2048*e,dest,256*j,valid,M,256)
+
+
+@triton.jit
+def _ordered4(X,W,S,U,Task,Order,Y,P:tl.constexpr):
+    pid=tl.program_id(0)
+    t=tl.load(Task+pid//8)
+    if (t>>23)>64:
+        _scatter4(X,W,S,U,Order,Y,t,pid%8,128,P)
+    elif (t>>23)>32:
+        _scatter4(X,W,S,U,Order,Y,t,pid%8,64,P)
+    elif t>0:
+        _scatter4(X,W,S,U,Order,Y,t,pid%8,32,P)
+
+
+def cases(d,x,g,h,pkt,base_gate,base_down,restored,val,batches=None):
     from ffn_vendor import encode
     handles={}
     def save(key,trigger):
@@ -145,6 +180,19 @@ def cases(d,x,g,h,pkt,base_gate,base_down,restored,val):
     models={"gate":{"adaptive":gate},"down":{"adaptive":lambda:down(False),"gather_in_dot":lambda:down(True)},
             "swiglu":{"restore8":lambda:sw(8,True),"restore16":lambda:sw(16,True),
                       "codes8":lambda:sw(8,False),"codes16":lambda:sw(16,False)}}
+    from ffn_recipe import DW
+    from ffn_shared_dw import LAYOUTS
+    def panel_down(w,p):
+        q,s=encode3(h,torch.empty_like(h,dtype=torch.int8),16,False,False,False)
+        z=torch.empty((65536,2048),device=h.device,dtype=h.dtype)
+        save("public"+str(p),_ordered4[(ops.TILES*8,)](q,w,s,d["dws"],pkt,d["order"],z,p,
+                 num_warps=8,num_stages=2,sched_latency="mmac5-ds10",enable_fp_fusion=False))
+        return z
+    for arm,batch in (batches or {}).items():
+        if arm in DW:
+            p,k=LAYOUTS[DW[arm]]
+            assert k==64 and batch["dw"]._ffn_panel_mode==DW[arm]
+            models["down"]["panel"+str(p)]=lambda w=batch["dw"],p=p:panel_down(w,p)
     for bucket,reference in (("gate",base_gate),("down",base_down),("swiglu",restored)):
         target=reference()
         for key,fn in models[bucket].items():

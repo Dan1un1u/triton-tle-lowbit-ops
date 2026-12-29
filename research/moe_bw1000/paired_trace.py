@@ -81,7 +81,7 @@ def prefill(gpu):
         assert "Cijk" in name(-1)
         gate=next(j for j in range(1,23) if name(j).startswith(("_square_panels","_panel","_product","_partial","_wide","_gate")))
         assert name(gate+1).startswith("_encode_product")
-        down=next(j for j in range(gate+2,gate+7) if name(j).startswith(("_down_projection","_output","_product","_partial")))
+        down=next(j for j in range(gate+2,gate+7) if name(j).startswith(("_down_projection","_output","_product","_partial","_store4")))
         end=down+1
         combined=name(end).startswith("_merged_norm")
         gathered=name(end).startswith("_mix")

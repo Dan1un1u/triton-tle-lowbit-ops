@@ -168,6 +168,25 @@ class AuditTest(unittest.TestCase):
         sample["audit"]["ffn_graph"]["slot"]=0
         with self.assertRaises(AssertionError): tally.check_graphs(r,plan)
 
+    def test_down_packing_proof(self):
+        import launch,ffn_recipe,contextlib,io
+        from ffn_recipe import DW,physical
+        common=("--gpu render --ref-src ref --root proof --cases qa --out result --op-proof x "
+                "--decode-proof y --decode-pair rgt --arms s296 pd128+cross").split()
+        for k in range(60,80):
+            n=(16,32,128,2048)[(k-60)%4]
+            for prefix in ("d","pd"):
+                arm=prefix+str(n)
+                self.assertEqual(physical(["s296",arm+"+cross"],k),DW[arm])
+                self.assertEqual(arm in ffn_recipe.PITCH,prefix=="pd")
+        for k in [None,62,66,70,74,78]:
+            opt=["--packed-decode",str(k),"--compact-proof","z"] if k else []
+            self.assertEqual(launch.parse([*common,*opt,"--rounds","6","fixed"]).packed_decode,k)
+        for bad in ("--packed-decode 62","--compact-proof z","--packed-decode 76 --compact-proof z",
+                    "d32+cross","tier61+cross --packed-decode 62 --compact-proof z"):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse([*common,*bad.split(),"--rounds","6","fixed"])
+
     def test_rotation(self):
         import hashlib
         import launch

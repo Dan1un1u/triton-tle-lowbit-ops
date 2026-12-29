@@ -160,6 +160,20 @@ def decode(cases,paths,plan,r,args):
         a=launch(d["norm_x"],d["residual"],d["gamma"],d["router_w"],"early_finite")
         g=gate(d,10,fused,a[2:])
         return dispatch(old,tail,d,mode,triple=g)
+    if compact:
+        # The real uninstrumented four-site x 127-step graph consumer,
+        # including early_finite and selected_mv. The timing ring below
+        # is shorter. Never infer full correctness from that sample alone.
+        r["chain_mismatch"]={}
+        for mode in modes:
+            if mode<60: continue
+            layout=r["sector_map"][mode]
+            err=torch.zeros((),device="cuda",dtype=torch.long)
+            for i,d in rows.items():
+                y=invoke(dict(d,dw=weights[i[0],layout]),mode,True)
+                err+=bitdiff(y,ref[i][0])
+            r["chain_mismatch"][mode]=int(err.item())
+            assert not r["chain_mismatch"][mode],mode
     for name,full in (("tail",False),("chain",True)):
         fs={str(m):lambda k=m:tuple(invoke(d,k,full) for d in table[k]) for m in modes}
         t,result=paired(fs,rounds=r["rounds"],burst=args.burst)

@@ -31,6 +31,7 @@ class Writer:
         self.handle=None
         self.calls=0
         self.old=[]
+        self.across=getattr(worker,"_pv_across",None)
         self.layers=[block.post_attention_layernorm for block in worker.model_runner.model.modules()
                      if hasattr(block,"post_attention_layernorm") and
                      hasattr(getattr(block,"mlp",None),"gate")]
@@ -65,7 +66,14 @@ class Writer:
         for i,layer in enumerate(self.layers):
             base=layer.forward
             self.old.append(base)
-            layer.forward=self.wrap(i,layer,base)
+            change=self.wrap(i,layer,base)
+            # The S296 shadow installs AcrossLayers.save around the normal
+            # post-attention RMSNorm. Our 8K path replaces its inner producer
+            # and must preserve that skip handoff for the first 47 layers.
+            if self.across is not None and i<47:
+                assert self.across.layers[i].post_attention_layernorm is layer
+                change=self.across.save(i,change)
+            layer.forward=change
 
     def finish(self):
         for layer,base in zip(self.layers,self.old,strict=True):
