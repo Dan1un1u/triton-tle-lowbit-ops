@@ -59,6 +59,29 @@ def evaluate(engine, args, rpc, report, warmup, ask):
         assert sig == {k: stamp(pv.budget_matrix(k)) for k in (24, 29)}
         assert sig[24] != sig[29]
         result["signatures"] = sig
+    if cfg.get("preheat"):
+        private = Path("/probe/preheat.json")
+        assert digest(private) == cfg["preheat"]
+        result["preheat"] = []
+        for j, prompt in enumerate(json.loads(private.read_bytes())):
+            arm = cfg["arms"][(j + j // 4) % len(cfg["arms"])]
+            if portable:
+                key = 29 if arm == "F" else 24
+                pv.POLICY = key
+                assert rpc(engine, "switch_policy", key) == [sig[key]]
+            overwrite = arm in ("C", "P", "V", "Q", "D")
+            if overwrite:
+                assert rpc(engine, "start_overwrite") == [0]
+            assert rpc(engine, "pages_start", cfg["pages"]) == [0]
+            warm = ask(prompt, j)
+            rpc(engine, "pages_end")
+            validate(warm, portable, builds.get("binary"))
+            if portable:
+                assert rpc(engine, "observed_matrix")[0]["table"] == sig[key]
+            if overwrite:
+                rpc(engine, "read_overwrite", arm)
+            result["preheat"].append([arm, warm["wall_s"]])
+        assert len(result["preheat"]) == 8
     entries = {}
     with (DATA / "questions.jsonl").open(encoding="utf-8") as stream:
         for j, (case, line) in enumerate(zip(manifest["cases"], stream, strict=True)):

@@ -25,7 +25,7 @@ def replace(path, *changes):
     path.write_bytes(body.encode("utf-8"))
 
 
-def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset):
+def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat=None):
     engine = {"A": "bf16", "B": "w8a8", "X": "w8a8", "Y": "w8a8"}.get(arms, "portable")
     if not __debug__:
         raise ValueError("Python -O disables required checks")
@@ -76,6 +76,14 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset):
     cfg = dict(arms=arms, indices=indices, repeat=repeat, rotate=rotate, pages=pages,
                panel=dataset, dataset=sha(panel / "manifest.json"), engine=engine,
                timeline=[before, sha(main)], drivers={k: sha(HERE / k) for k in sorted(files)})
+    if preheat is not None:
+        subprocess.run([sys.executable, "-B", str(BENCH / "evaluation/holdout_prepare.py"),
+                        "--check", str(preheat)], check=True)
+        with (preheat / "questions.jsonl").open(encoding="utf-8") as stream:
+            prompts = [json.loads(next(stream))[1] for _ in range(8)]
+        assert len(prompts) == 8 and all(len(x) == 32768 for x in prompts)
+        (out / "preheat.json").write_text(json.dumps(prompts), encoding="utf-8")
+        cfg["preheat"] = sha(out / "preheat.json")
     (out / "study.json").write_text(json.dumps(cfg, sort_keys=True) + "\n", encoding="utf-8")
     print("STAGED", arms, len(indices), sha(out / "study.json"), flush=True)
 
@@ -92,6 +100,7 @@ def main():
     p.add_argument("--repeat", type=int, default=0, help="repeat the first N quartets")
     p.add_argument("--rotate", type=int, default=0, help="rotate questions within the first N quartets")
     p.add_argument("--no-pages", action="store_true")
+    p.add_argument("--preheat", type=Path, help="Diagnostic panel for unscored natural preheating")
     p.add_argument("--teacher", nargs=2, metavar=("RUN", "ARM"))
     p.add_argument("--detail", type=int, nargs="+", default=[])
     p.add_argument("--layers", type=int, nargs="+", default=[0, 45, 47])
@@ -100,7 +109,7 @@ def main():
     end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
     make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
-         a.repeat, a.rotate, not a.no_pages, a.dataset)
+         a.repeat, a.rotate, not a.no_pages, a.dataset, a.preheat)
     if a.teacher:
         import teacher
         for script in ("trace_hooks.py","teacher.py"):
