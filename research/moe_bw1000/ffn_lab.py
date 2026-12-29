@@ -158,6 +158,7 @@ def main():
     parser.add_argument("--burst",type=int,default=3)
     parser.add_argument("--parts",action="store_true")
     parser.add_argument("--boundary",action="store_true")
+    parser.add_argument("--stagger",action="store_true")
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
@@ -208,6 +209,10 @@ def main():
     if args.pmc:
         from ffn_pmc import profile
         profile(load(paths[-1]),report)
+        return
+    if args.stagger:
+        from ffn_stagger import trial
+        trial(paths,report,args,load,oracle,check)
         return
     if args.coop:
         from ffn_whole import trial
