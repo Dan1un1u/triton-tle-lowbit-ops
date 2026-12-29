@@ -26,14 +26,16 @@ SHORT={
     "gd41":(64,32),
     "tt41":(96,96),
     "dt41":(64,96),
+    "joint48":(64,96),
+    "tier48":(96,96),
     **{arm:(64,32) for arm in SCALES},
 }
 
 
 def load_priority(arm,gate):
     if arm in SCALES: return arm=="seed45p" or not gate
-    if gate: return arm in ("g41","gd41")
-    return arm in ("d41","gd41","tt41","dt41")
+    if gate: return arm in ("g41","gd41","joint48","tier48")
+    return arm in ("d41","gd41","tt41","dt41","joint48","tier48")
 
 
 EXACT={
