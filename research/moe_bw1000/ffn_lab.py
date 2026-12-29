@@ -210,6 +210,7 @@ def main():
     parser.add_argument("--place",action="store_true",help="Physical layout between Down and next layer")
     parser.add_argument("--shared-dw",action="store_true",help="One physical Down panel for both phases")
     parser.add_argument("--interleave",action="store_true",help="Place INT8 producer and independent projection CTAs in one grid")
+    parser.add_argument("--result-bits",action="store_true",help="Diagnostic Down storage format ablation, separate numeric contract")
     parser.add_argument("--fragments",action="store_true",help="Larger fragments for higher LDS arithmetic intensity")
     parser.add_argument("--sigmoid",action="store_true",help="Grid-verified power-of-two transformed sigmoid")
     parser.add_argument("--prefill-router",action="store_true",help="Exact BF16 Router on post-norm states including TopK")
@@ -252,6 +253,10 @@ def main():
     if args.stripe:
         from ffn_stripe import study
         study(report)
+        return
+    if args.result_bits:
+        from ffn_bits import study
+        study(paths,report,args,load)
         return
     if args.interleave:
         from ffn_interleave import study

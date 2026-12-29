@@ -31,6 +31,24 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(args.extra,flags)
         self.assertEqual(launch.command(args)[-5:],["moe",*flags])
 
+    def test_e5m6(self):
+        # Enumerate both signs, both parities of a tie, and the subnormal range.
+        import struct
+        def fp(u):
+            return struct.unpack("<e",struct.pack("<H",u))[0]
+        last=0x7bf0
+        self.assertEqual(fp(last),65024.)
+        for sign in (0,32768):
+            for word in range(0x7c00):
+                x=sign|min(word,last)
+                code=(x+7+(x>>4&1))>>4
+                self.assertLess(code,4096)
+                lo=x&~15
+                high=min(lo+16,sign|last)
+                best=min((lo,high),key=lambda a:(abs(fp(a)-fp(sign|word)),(a>>4)&1))
+                self.assertEqual(code<<4,best)
+                self.assertEqual(((code>>4)<<8)|((code&15)<<4),best)
+
     def test_two_graphs(self):
         import hashlib
         c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures")}
