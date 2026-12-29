@@ -1,0 +1,238 @@
+{
+ "source": "150080c121f19bcb2362fe88fbde5ffb7452577b",
+ "lab_sha256": "2ce701e21b2cedfa1a6e58bc31a710c0ee92010feaf341bff549caafa959707c",
+ "target": "gfx936",
+ "disassembler": "AOMP-18.0-12 (http://github.com/ROCm-Developer-Tools/aomp):",
+ "stage": "down",
+ "objects": {
+  "s296": {
+   "sha256": "8c8a166aae356962243b95d8d2ebc2f0cefa5230bd3b0bc79541e440acf079ad",
+   "size": 10576,
+   "vgprs": 80,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 50,
+    "ds_write2st64_b64": 6,
+    "ds_write_b64": 4,
+    "ds_read2st64_b64": 24,
+    "v_mmac_i32_16x16x32_i8": 64,
+    "v_cvt_f32_i32_e32": 32,
+    "v_mul_f32_e32": 64,
+    "v_perm_b32": 32,
+    "ds_write_b128": 4,
+    "ds_read_b128": 4
+   }
+  },
+  "pd16": {
+   "sha256": "b1e5fc7d99b8fe59ebcf3bcaa759fb9483cf2b48551f976b45808eaa692b1016",
+   "size": 22000,
+   "vgprs": 114,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 126,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_mul_f32_e32": 224,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16
+   }
+  },
+  "p_joint": {
+   "sha256": "ba2dca6e5f81a94d6fd0583b6c298d96db7dee09f9c41524c37a4b1d2882f64e",
+   "size": 20704,
+   "vgprs": 124,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 115,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_mul_f32_e32": 224,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16
+   }
+  },
+  "p_slice": {
+   "sha256": "354d2db4f427b46703634e9ae41303176205546cd48ccb988f92d521a6424774",
+   "size": 20336,
+   "vgprs": 124,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 115,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_mul_f32_e32": 224,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16
+   }
+  },
+  "p_u0": {
+   "sha256": "861c989e7d5dbb2976eb3f3b223fc8f0fd88534446e0323201f9896ddcde9b1b",
+   "size": 21504,
+   "vgprs": 124,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 115,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_mul_f32_e32": 224,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16
+   }
+  },
+  "p_u1": {
+   "sha256": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+   "size": 22096,
+   "vgprs": 123,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 121,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_pk_fma_f32": 112,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16
+   }
+  },
+  "p_u2": {
+   "sha256": "5a039b43ae5598c6737bf701665c2dafacff1b5c1b73da5f991ef4febac603df",
+   "size": 22112,
+   "vgprs": 123,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 121,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_pk_mul_f32": 56,
+    "v_pk_fma_f32": 56,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16
+   }
+  },
+  "p_u3": {
+   "sha256": "9b0597f8c53a7981b90805cf9d5af745877918f71e2db7f93dbb35e72a2e2470",
+   "size": 22272,
+   "vgprs": 124,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 117,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 52,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_pk_fma_f32": 24,
+    "v_pk_mul_f32": 24,
+    "v_perm_b32": 88,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 16,
+    "v_fma_f32": 64,
+    "v_mul_f32_e32": 64
+   }
+  },
+  "p_u4": {
+   "sha256": "fb41d82ef3461fec8c03752ff019b01e0ed4bf12e53ce25c32d47e243563180c",
+   "size": 23536,
+   "vgprs": 142,
+   "spills": 0,
+   "lds": 32768,
+   "wave_limit": {
+    "blocks_per_cu": 2,
+    "waves_per_cu": 16
+   },
+   "static": {
+    "v_mov_b32_e32": 167,
+    "ds_write_b32": 2,
+    "ds_write2st64_b64": 12,
+    "ds_read2st64_b64": 44,
+    "v_mmac_i32_16x16x32_i8": 112,
+    "ds_write2_b32": 8,
+    "ds_read2st64_b32": 8,
+    "v_cvt_f32_i32_e32": 112,
+    "v_pk_mul_f32": 112,
+    "v_perm_b32": 56,
+    "ds_write_b64": 6,
+    "ds_write2_b64": 8,
+    "ds_write_b128": 16,
+    "ds_read_b128": 16
+   }
+  }
+ }
+}

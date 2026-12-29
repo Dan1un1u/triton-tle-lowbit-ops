@@ -1,4 +1,4 @@
-"""M125. Replay the tested pd16 TTIR with two HCU compiler installations.
+"""M125/M138. Replay identical projection TTIR with two HCU compiler installations.
 
 Compile offline, then use the same HIP module API for original and alternate
 objects. Do not import another compiler or alter vLLM in the serving process.
@@ -66,7 +66,9 @@ def compile_only(folder,kind):
                         ttir=sha256(path.read_bytes()).hexdigest(),name=k.name,stats=stats,
                         shared=k.metadata.shared,seconds=elapsed,warps=k.metadata.num_warps,
                         ops={x:asm.count(x) for x in ("s_waitcnt","s_barrier","buffer_load_dwordx4",
-                          "buffer_load_ubyte","v_mmac_i32_16x16x32_i8","ds_read_b128")})
+                          "buffer_load_ubyte","v_mmac_i32_16x16x32_i8","ds_read_b128",
+                          "v_pk_fma_f32","v_mul_f32","v_pk_mul_f32","v_fma_f32",
+                          "v_mov_b32","v_perm_b32")})
     (folder/(kind+".json")).write_text(json.dumps(reports))
 
 
@@ -120,7 +122,8 @@ def study(paths,r,args,load,oracle,check):
     from ffn_native import bucket
     from moe_next import binary_id
     import ffn_ops as ops
-    r.update(diagnostic=True,compilers={},limits={},control="flag")
+    arm=args.compiler_arm
+    r.update(diagnostic=True,compilers={},limits={},control="flag",compile_arm=arm)
     def save(): Path("ffn-compilers.json").write_text(json.dumps(r,allow_nan=False)+"\n")
     def bind(h,n,label,shape):
         mod=Program(h,n,(),())
@@ -139,12 +142,12 @@ def study(paths,r,args,load,oracle,check):
     for i,path in enumerate(paths):
         d=load(path)
         ref=oracle(d)
-        a=prepare(d,"pd16",{})
+        a=prepare(d,arm,{})
         a["dw"]=pack_checked(d["dw"],60)
-        meta=mapped(ops.maps(a["counts"]),"pd16")
+        meta=mapped(ops.maps(a["counts"]),arm)
         jit={}
-        target=project(a,meta,"pd16",jit)
-        wanted=restore(d["mid"],d["scale"],a["dw"],a["dws"],meta,"pd16",jit)
+        target=project(a,meta,arm,jit)
+        wanted=restore(d["mid"],d["scale"],a["dw"],a["dws"],meta,arm,jit)
         assert torch.equal(target,ops.gate(d,ops.maps(d["counts"])))
         assert torch.equal(wanted,d["down"])
         if not i:

@@ -35,6 +35,24 @@ def analyze(body,asm,lds):
                     if re.search("mmac|wait|barrier|scratch|^(ds|buffer|global|flat)_",k)})
 
 
+def cache_hint(source,setting):
+    # This experiment is restricted to the INT8 operand tiles and the
+    # BF16 output of the packed projection. Do not touch scale/ID loads.
+    op,hint=setting.split("_")[1:]
+    assert (op,hint) in (("store","cs"),("store","wt"),("load","cg"),("load","cv"))
+    ty="i8" if op=="load" else "bf16"
+    changed=[]
+    count=0
+    for line in source.splitlines(keepends=True):
+        if "tt."+op+" " in line and "!tt.ptr<"+ty+">" in line:
+            assert "cacheModifier" not in line and " : tensor<" in line
+            line=line.replace(" : tensor<"," cacheModifier = "+hint+" : tensor<",1)
+            count+=1
+        changed.append(line)
+    assert count
+    return "".join(changed),count
+
+
 def compile_one(f,setting):
     from triton.backends.compiler import GPUTarget
     import triton
@@ -55,10 +73,16 @@ def compile_one(f,setting):
     elif setting=="wasp":
         kwargs.update(wasp_enabled=True,wasp_num_load_warps=4,wasp_num_mma_warps=kwargs["num_warps"])
     elif setting=="kpack2": kwargs.update(kpack=2)
-    else: assert setting in ("control","range_none","range_x","range_w","range_out")
+    else: assert setting.startswith("cache_") or setting in ("control","range_none","range_x","range_w","range_out")
     base=f.with_suffix(".hsaco").read_bytes()
     changes=0
-    if setting.startswith("range_"):
+    if setting.startswith("cache_"):
+        changed,cache_ops=cache_hint(f.read_text(),setting)
+        with tempfile.TemporaryDirectory() as tmp:
+            ablation=Path(tmp)/f.name
+            ablation.write_text(changed)
+            built=triton.compile(str(ablation),target=target,options=kwargs)
+    elif setting.startswith("range_"):
         # Only remove a proof. Never assert that a pointer is narrower than
         # its true allocation. The data and the runner remain untouched.
         marker=", tt.pointer_range = 32 : i32"
@@ -83,6 +107,8 @@ def compile_one(f,setting):
     result.update(original=sha256(base).hexdigest(),source=sha256(f.read_bytes()).hexdigest(),
                   match=text==code(base),mode=setting,options=kwargs,kernel=f.stem)
     if changes: result["removed_pointer_proofs"]=changes
+    if setting.startswith("cache_"):
+        result.update(hints=cache_ops,ir_sha256=sha256(changed.encode()).hexdigest())
     return result
 
 

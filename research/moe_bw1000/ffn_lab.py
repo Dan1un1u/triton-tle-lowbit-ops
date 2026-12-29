@@ -208,6 +208,7 @@ def main():
     parser.add_argument("--edge-pmc",action="store_true",help="Post RMSNorm, full row quantization and next-norm join")
     parser.add_argument("--bucket-pmc",action="store_true",help="Stable ordering, cold and hot buffer counters")
     parser.add_argument("--compiler-pair",action="store_true",help="Compile identical TTIR via project and image HCU plugins")
+    parser.add_argument("--compiler-arm",choices=("pd16","p_u0","p_u1","p_u2"),default="pd16")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -281,6 +282,7 @@ def main():
     if args.compact_tail: assert args.decode and args.shared_dw and not (args.sectors or args.cohort)
     if args.quad_tail: assert args.compact_tail
     if args.scatter_tail: assert args.compact_tail and not args.quad_tail
+    if args.compiler_arm!="pd16": assert args.compiler_pair
     if args.materialized: assert args.vendor_solution
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
