@@ -198,6 +198,7 @@ def main():
     parser.add_argument("--balance",action="store_true",help="Reorder expert descriptors with identical executable code")
     parser.add_argument("--partial",action="store_true",help="Compare inline and concurrent expert tail handling")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
+    parser.add_argument("--pipeline",nargs="+",help="Hold 128x128 and test register lookahead and unrolling")
     parser.add_argument("--graph-ops",action="store_true",help="Check isolated reversible HIP graph kernel selection")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
@@ -227,6 +228,10 @@ def main():
         import ffn_round
         ffn_round.exhaustive(report)
         for name in report["arms"]: validate_grid(name,report)
+    if args.pipeline:
+        from ffn_pipeline import study
+        study(paths,report,args,load)
+        return
     if args.compress:
         from ffn_zip import study
         study(paths,report,args,load)

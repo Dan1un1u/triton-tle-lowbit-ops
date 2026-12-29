@@ -2,11 +2,15 @@
 // from one-node captures of the two validated, argument-identical programs.
 #include <hip/hip_runtime.h>
 #include <cstdint>
+#include <cstdio>
 #include <vector>
 
 namespace graph_probe {
 template<int V>
-__global__ void marker(int* out) { if(threadIdx.x==0) out[0]=V; }
+__global__ void marker(int* out) {
+    if(threadIdx.x==0) atomicExch(out,V);
+    return;
+}
 
 static bool same(dim3 a,dim3 b) {
     return a.x==b.x && a.y==b.y && a.z==b.z;
@@ -20,13 +24,22 @@ static bool geometry(const hipKernelNodeParams &a,const hipKernelNodeParams &b) 
 static int unit(hipGraph_t graph,hipKernelNodeParams& args) {
     size_t n=0;
     CHECK(hipGraphGetNodes(graph,nullptr,&n));
-    if(n!=1) return -3;
-    hipGraphNode_t x=nullptr;
-    CHECK(hipGraphGetNodes(graph,&x,&n));
-    hipGraphNodeType type;
-    CHECK(hipGraphNodeGetType(x,&type));
-    if(type!=hipGraphNodeTypeKernel) return -4;
-    CHECK(hipGraphKernelNodeGetParams(x,&args));
+    if(!n||n>8) return -3;
+    std::vector<hipGraphNode_t> nodes(n);
+    CHECK(hipGraphGetNodes(graph,nodes.data(),&n));
+    int found=0;
+    for (auto x:nodes) {
+        hipGraphNodeType type=hipGraphNodeTypeCount;
+        CHECK(hipGraphNodeGetType(x,&type));
+        if(type==hipGraphNodeTypeKernel) {
+            CHECK(hipGraphKernelNodeGetParams(x,&args));
+            ++found;
+        } else {
+            fprintf(stderr,"probe node type %d of %zu, expected kernel type %d\n",
+                    int(type),n,int(hipGraphNodeTypeKernel));
+        }
+    }
+    if(found!=1) return -4;
     if(!args.func) return -5;
     return 0;
 }
@@ -58,7 +71,7 @@ extern "C" int ffn_graph_update(hipGraph_t graph,hipGraphExec_t exec,
     CHECK(hipGraphGetNodes(graph,all.data(),&count));
     stats[0]=int(count);
     for(auto x:all) {
-        hipGraphNodeType type;
+        hipGraphNodeType type=hipGraphNodeTypeCount;
         CHECK(hipGraphNodeGetType(x,&type));
         if(type!=hipGraphNodeTypeKernel) continue;
         ++stats[1];
