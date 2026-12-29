@@ -1,0 +1,139 @@
+"""Attribute additional untimed HCU replays by TopK position and HIP graph correlation."""
+import argparse
+import collections
+import hashlib
+import json
+from pathlib import Path
+import statistics as st
+import sys
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"bw1000_pv"))
+from graph_spans import get_trace,DEVICE_CATEGORIES,annotate_launches,correlation,union
+from tally import split,read,sha
+
+
+def visits(raw):
+    events=get_trace(raw)
+    _,launch=annotate_launches(events)
+    gpu=sorted([v for v in events if v.get("ph")=="X" and
+                v.get("cat") in DEVICE_CATEGORIES and v.get("dur",0)>0],key=lambda e:e["ts"])
+    graphs=collections.defaultdict(list)
+    for e in gpu:
+        cid=correlation(e)
+        host=launch.get(cid)
+        if host and host["name"] in ("hipGraphLaunch","cudaGraphLaunch"):
+            graphs[cid].append(e)
+    assert len(graphs)==127,len(graphs)
+    return gpu,list(graphs.values())
+
+
+def envelope(gpu):
+    start,stop,gaps=union(gpu)
+    return dict(span=stop-start,union=stop-start-gaps,idle=gaps)
+
+
+def describe(values):
+    s=sorted(values)
+    return dict(count=len(values),sum_ms=sum(values)/1000,median_us=st.median(values),
+                min_us=s[0],p95_us=s[int(.95*len(s))],max_us=s[-1])
+
+
+def decode(graphs):
+    nodes=collections.defaultdict(list)
+    times=collections.defaultdict(list)
+    last=signature=None
+    for g in graphs:
+        mark=hashlib.sha256(json.dumps([v["name"] for v in g]).encode()).hexdigest()
+        if signature is None: signature=mark
+        assert signature==mark
+        for key,value in envelope(g).items(): times[key].append(value)
+        if last is not None: times["between"].append(g[0]["ts"]-last)
+        last=g[-1]["ts"]+g[-1]["dur"]
+        for k,needle,n in [("router_norm","_route_norm",48),("gate","rank_wave_mv",48),
+                           ("tail","tail_wave_mv",48),("hidden","_hidden_linear",47)]:
+            v=[a["dur"] for a in g if needle in a["name"]]
+            assert len(v)==n,(k,len(v))
+            nodes[k].extend(v)
+    return dict(n=len(graphs),nodes=len(graphs[0]),signature=signature,
+                intervals={k:describe(v) for k,v in times.items()},
+                components={k:describe(v) for k,v in nodes.items()})
+
+
+def prefill(gpu):
+    tops=[i for i,v in enumerate(gpu) if "topkGatingSoftmax" in v["name"]]
+    assert len(tops)==192,len(tops)
+    totals=collections.defaultdict(list)
+    chunks=[collections.Counter() for _ in range(4)]
+    names=collections.Counter()
+    for index,i in enumerate(tops):
+        def name(j): return gpu[i+j]["name"]
+        assert name(-2).startswith("_rmsnorm")
+        assert "Cijk" in name(-1)
+        gate=next(j for j in range(1,23) if name(j).startswith(("_square_panels","_panel","_product")))
+        assert name(gate+1).startswith("_encode_product")
+        down=next(j for j in range(gate+2,gate+7) if name(j).startswith(("_down_projection","_output","_product")))
+        end=down+1
+        combined=name(end).startswith("_merged_norm")
+        gathered=name(end).startswith("_mix")
+        assert combined or gathered,name(end)
+        if not combined:
+            end+=1
+            assert name(end).startswith("_rmsnorm"),name(end)
+        if index%48!=47: assert name(end+1).startswith("_tile_panel_gemm"),name(end+1)
+        groups={"post_norm":[-2],"router":[-1],"topk":[0],
+                "dispatch":[*range(1,gate),*range(gate+2,down)],
+                "gate_swiglu":[gate],"encode":[gate+1],"down":[down],
+                "weighted_merge_and_next_norm":list(range(down+1,end+1))}
+        assert sorted(j for idx in groups.values() for j in idx)==list(range(-2,end+1))
+        if "histogram" in name(1):
+            assert all(n in name(j) for j,n in enumerate(["histogram","scan","starts","scatter"],1))
+        else:
+            assert any("radix_sort" in name(j) for j in groups["dispatch"])
+            assert any("searchsorted" in name(j) for j in groups["dispatch"])
+        names["joint" if combined else "separate"]+=1
+        current={}
+        for k,idx in groups.items():
+            current[k]=sum(gpu[i+j]["dur"] for j in idx)
+        for k,val in envelope(gpu[i-2:i+end+1]).items(): current["whole_"+k]=val
+        for k,val in envelope(gpu[i-1:i+end+1]).items(): current["router_to_norm_"+k]=val
+        for k,v in current.items():
+            totals[k].append(v)
+            chunks[index//48][k]+=v/1000
+    return dict(counts=names,chunk_ms=chunks,components={k:describe(v) for k,v in totals.items()})
+
+
+def collect(folder):
+    runs,plan=split(folder/"requests.json")
+    samples=read(folder/"paired-profiles.json")
+    assert samples["separate"] and len(samples["runs"])==len(runs)==2
+    by={}
+    for j,(arm,r) in enumerate(runs.items()):
+        x=samples["runs"][j]
+        assert x["arm"]==arm and x["file"]==f"ffn-{j}.trace.json"
+        a=x["profiled"]["audit"]
+        assert a["graph_replays"]==127 and a["pv"]["calls"]==192
+        assert all(a[k]==r["samples"][0]["audit"][k] for k in
+            ("decode_mv","producer","decode_pages","expert_next","mixer","norm_router","wave_tail","hidden_qkv"))
+        raw=folder/x["file"]
+        gpu,graphs=visits(raw)
+        d=decode(graphs)
+        z=prefill(gpu)
+        assert z["counts"]["joint"]==(188 if arm.endswith("+cross") else 0)
+        by[arm]=dict(file_sha=sha(raw),prefill=z,decode=d)
+        del gpu,graphs
+    assert len({entry["decode"]["signature"] for entry in by.values()})==1
+    return dict(study=plan["study"]["source"],requests=sha(folder/"requests.json"),
+                trace_index=sha(folder/"paired-profiles.json"),arms=by)
+
+
+if __name__=="__main__":
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("folder",type=Path)
+    ap.add_argument("output",type=Path)
+    args=ap.parse_args()
+    result=collect(args.folder)
+    for arm,z in result["arms"].items():
+        for key in ("prefill","decode"):
+            print(arm,key,{k:round(v["sum_ms"],3) for k,v in z[key]["components"].items()})
+    with args.output.open("x") as f:
+        json.dump(result,f,indent=1,allow_nan=False)

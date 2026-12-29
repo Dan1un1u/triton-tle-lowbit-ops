@@ -13,7 +13,7 @@ from bench_five import paired
 
 @triton.jit
 def _output(X,W,SX,SW,Ends,TileEnds,Owner,Y,SWAP:tl.constexpr,FAST:tl.constexpr,
-            PREDICATE:tl.constexpr):
+            PREDICATE:tl.constexpr,BK:tl.constexpr=128,TEST:tl.constexpr=0):
     pos=tl.program_id(0)
     tile=pos//16
     j=pos%16
@@ -28,10 +28,10 @@ def _output(X,W,SX,SW,Ends,TileEnds,Owner,Y,SWAP:tl.constexpr,FAST:tl.constexpr,
             src=row
         else:
             src=tl.where(row<stop,row,base)
-        p=X+src[:,None]*768+tl.arange(0,128)[None,:]
-        q=W+e*2048*768+tl.arange(0,128)[:,None]+col[None,:]*768
+        p=X+src[:,None]*768+tl.arange(0,BK)[None,:]
+        q=W+e*2048*768+tl.arange(0,BK)[:,None]+col[None,:]*768
         acc=tl.zeros((128,128),dtype=tl.int32)
-        for u in range(0,768,128):
+        for u in range(0,768,BK):
             if PREDICATE:
                 a=tl.load(p+u,row[:,None]<stop,other=0)
             else:
@@ -46,7 +46,14 @@ def _output(X,W,SX,SW,Ends,TileEnds,Owner,Y,SWAP:tl.constexpr,FAST:tl.constexpr,
         else:
             xs=tl.load(SX+src)
         ws=tl.load(SW+e*2048+col)
-        if SWAP:
+        if TEST==1:
+            # Diagnostic full-width sink. Do not pass to a consumer.
+            y=acc.to(tl.uint16).to(tl.bfloat16,bitcast=True)
+        elif TEST==2:
+            y=acc.to(tl.int8)
+        elif TEST==3:
+            y=acc
+        elif SWAP:
             y=tl.trans(_bf(acc.to(tl.float32)*xs[None,:]*ws[:,None],FAST))
         else:
             y=_bf(acc.to(tl.float32)*xs[:,None]*ws[None,:],FAST)

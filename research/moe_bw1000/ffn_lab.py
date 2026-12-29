@@ -164,6 +164,7 @@ def main():
     parser.add_argument("--packets",action="store_true",help="Packed expert owner, base row and tail extent")
     parser.add_argument("--rounding",action="store_true",help="Evaluate finite BF16 and reciprocal lowering")
     parser.add_argument("--epilogue",action="store_true",help="Evaluate exact Down restoration and stores")
+    parser.add_argument("--sink",action="store_true",help="Bound epilogue costs by controlled sinks")
     v=parser.add_mutually_exclusive_group()
     v.add_argument("--vendor",action="store_true",help="Unshuffled image default, diagnostic only")
     v.add_argument("--vendor-solution",choices=["13001+23001","13000+23001"],
@@ -199,6 +200,10 @@ def main():
     report["model_load"]=utilization(counts)
     paths=sorted(cases.glob("block*-layer*.pt"))
     assert len(paths)==4 and plan["rounds"]>=3 and args.burst>=1
+    if args.sink:
+        import ffn_sink
+        ffn_sink.study(paths,report,args,load)
+        return
     if args.roof:
         import ffn_roof
         ffn_roof.run(report,args)

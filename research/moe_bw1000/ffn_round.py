@@ -109,11 +109,20 @@ def _panel(X,W,XS,WS,Ends,Tiles,Owner,Order,Z,T,FAST:tl.constexpr,INV:tl.constex
         a=tl.zeros((128,128),tl.int32)
         for u in range(0,2048,64):
             a=tl.dot(tl.load(px+u),tl.load(pw+u*16),a,out_dtype=tl.int32)
-        sx=tl.load(XS+src)
-        sw=tl.load(WS+e*1536+c)
-        y=_bf(a.to(tl.float32)*sx[:,None]*sw[None,:],FAST).to(tl.float32)
-        g,h=tl.split(tl.trans(tl.reshape(y,(128,2,64)),(0,2,1)))
-        z=_bf(g*h*_inv(g,T,INV),FAST)
+        if INV==6:
+            # Traffic diagnostic only. Keep every INT32 accumulator live through
+            # one combining instruction and the same half-width global store.
+            ia,ib=tl.split(tl.trans(tl.reshape(a,(128,2,64)),(0,2,1)))
+            z=(ia^ib).to(tl.uint16).to(tl.bfloat16,bitcast=True)
+        else:
+            sx=tl.load(XS+src)
+            sw=tl.load(WS+e*1536+c)
+            y=_bf(a.to(tl.float32)*sx[:,None]*sw[None,:],FAST).to(tl.float32)
+            g,h=tl.split(tl.trans(tl.reshape(y,(128,2,64)),(0,2,1)))
+            if INV==5:
+                z=_bf(g*h,FAST)   # No sigmoid. Never a deployment branch.
+            else:
+                z=_bf(g*h*_inv(g,T,INV),FAST)
         tl.store(Z+row[:,None]*768+col*64+tl.arange(0,64)[None,:],z,row[:,None]<stop)
 
 
