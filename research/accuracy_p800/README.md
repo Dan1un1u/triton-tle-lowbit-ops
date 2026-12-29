@@ -2,6 +2,8 @@
 
 实验基点为 [54aa4872](https://github.com/Dan1un1u/triton-tle-lowbit-ops/commit/54aa487248797be5b281862ea83fb8459fafc0c9)，仅新增研究目录。沿用[正式交接手册](../../docs/p800-owner-quickstart.md)选择一张空闲卡、核对设备文件与物理卡、配置环境并复跑三套固定轨迹。以新目录保存 `bf16`、`w8a8`、`custom` 的结果。若设备实际发生变化，整组重做。[诊断设计](PROTOCOL.md)列出预先约定的指标和排除规则。
 
+[固定轨迹与成对消融](VALIDATION.md) · [真实激活、路由与页布局](MECHANISMS.md) · [实验记录](PROTOCOL.md)
+
 ## 处理组
 
 | 代号 | 权重与前向路径 | Attention 与用途 |
