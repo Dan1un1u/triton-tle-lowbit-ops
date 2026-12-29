@@ -86,10 +86,14 @@ def _mix_bits(Y,L,W,Order,Skip,G,Out,X,S,Factor:tl.constexpr,Q:tl.constexpr,NORM
     row=tl.load(Order+i)
     p=tl.load(W+i)
     z=tl.load(Y+row[:,None]*2048+c[None,:])
-    if Q==3:
-        k=pid%(2048//width)*(width//2)+tl.arange(0,width//2)
-        pair=tl.load(L+row[:,None]*1024+k[None,:])
-        lo=tl.reshape(tl.join(pair&15,pair>>4),(8,width))
+    if Q==3 or Q==5:
+        if Q==3:
+            k=pid%(2048//width)*(width//2)+tl.arange(0,width//2)
+            pair=tl.load(L+row[:,None]*1024+k[None,:])
+            lo=tl.reshape(tl.join(pair&15,pair>>4),(8,width))
+        else:
+            pair=tl.load(L+row[:,None]*1024+(c//2)[None,:]).to(tl.int32)
+            lo=(pair>>((c&1)[None,:]*4))&15
         bits=((z.to(tl.uint16)<<8)|(lo.to(tl.uint16)<<4)).to(tl.uint16)
         v=bits.to(tl.float16,bitcast=True).to(tl.float32)
     else:
@@ -120,6 +124,8 @@ def _mix_bits(Y,L,W,Order,Skip,G,Out,X,S,Factor:tl.constexpr,Q:tl.constexpr,NORM
 def producer(d,meta,mode,st=None):
     if mode==-1:
         return restore(d["mid"],d["scale"],d["dw"],d["dws"],meta,"tier61",st),None
+    if mode==5:
+        mode=3
     y=torch.empty_like(d["down"],dtype=(torch.bfloat16,torch.float16,torch.float16,torch.uint8,torch.float16)[mode])
     lo=y.new_empty((65536,1024)) if mode==3 else None
     h=_coded[(639*16,)](d["mid"],d["dw"],d["scale"],d["dws"],meta[2],y,lo,mode,
@@ -170,9 +176,15 @@ def mixture(d,h):
     return (vals.sum(1)*d["factor"]).bfloat16()
 
 
+def bit_changes(x,y):
+    assert x.dtype==y.dtype and x.shape==y.shape
+    as_int={1:torch.int8,2:torch.int16,4:torch.int32}[x.element_size()]
+    return int((x.view(as_int)!=y.view(as_int)).sum())
+
+
 def study(paths,r,args,load):
     r.update(diagnostic=True,algorithm_change=True,control="tier61")
-    modes=dict(tier61=-1,bf=0,half=1,e5m6=2,pack12=3)
+    modes=dict(tier61=-1,bf=0,half=1,e5m6=2,pack12=3,lanes=5)
     def save(): Path("ffn-bits.json").write_text(json.dumps(r,allow_nan=False)+"\n")
     for path in paths:
         d=load(path)
@@ -180,7 +192,7 @@ def study(paths,r,args,load):
         meta=mapped(ops.maps(d["counts"]),"tier61")
         ref,nclip=reference(d)
         base=consume(d,(d["down"],None),-1,norm)
-        row=dict(site=d["call"],checks={},alloc_bytes={})
+        row=dict(site=d["call"],checks={},alloc_bytes={},wire_controls={})
         # Count all changed half-words, distinguish signed zero, inspect
         # only the mismatches at higher precision. Not an eligible path.
         mixed_prec=producer(d,meta,4)[0]
@@ -210,15 +222,26 @@ def study(paths,r,args,load):
             ptr={}
             prod=buffers[name]=producer(d,meta,m,ptr)
             h=view(prod)
-            want=ref[max(0,m)]
+            want=ref[min(3,max(0,m))]
             if not torch.equal(h.view(torch.int16),want.view(torch.int16)):
                 raise AssertionError((name,int((h.view(torch.int16)!=want.view(torch.int16)).sum()),
                                       int((h!=want).sum()),float((h.float()-want.float()).abs().max())))
             mixed=consume(d,prod,m,False,ptr)[0]
             nxt=expected[name]=consume(d,prod,m,norm,ptr)
-            if m==3 or m==0:
+            if m in (0,3,5):
                 same=expected["e5m6" if m else "tier61"]
-                assert all(torch.equal(x,y) for x,y in zip(nxt,same,strict=True))
+                delta=[bit_changes(x,y) for x,y in zip(nxt,same,strict=True)]
+                if m==0:
+                    assert not any(delta),delta
+                else:
+                    # The decoded FP16 projection was checked bitwise above.
+                    # Changed lane orders can alter either reduction. Reject
+                    # such arms as layout-only evidence; log both boundaries.
+                    bare=consume(d,buffers["e5m6"],2,False)[0]
+                    delta.insert(0,bit_changes(bare,mixed))
+                    row["wire_controls"][name]=dict(delta=delta,matched=not any(delta),
+                        relative=[l2(a,b) for a,b in zip(nxt,same,strict=True)])
+                    print("wire",name,delta,flush=True)
             test=dict(contract=l2(mixed,mixture(d,want)),down=l2(h,d["down"]),clipped=nclip if m>=2 else 0,
                       output=l2(mixed,d["out"]),after_add=l2(nxt[0],base[0]))
             if norm:
@@ -248,5 +271,7 @@ def study(paths,r,args,load):
         r["tests"].append(row)
         save()
         del buffers,expected,ref,d
+    r["wire_match"]={name:all(x["wire_controls"][name]["matched"] for x in r["tests"])
+                     for name in ("pack12","lanes")}
     r["verified"]=True
     save()
