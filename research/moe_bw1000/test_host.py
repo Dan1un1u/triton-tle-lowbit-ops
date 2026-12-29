@@ -31,6 +31,21 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(args.extra,flags)
         self.assertEqual(launch.command(args)[-5:],["moe",*flags])
 
+    def test_trace_attribution(self):
+        import graph_drift
+        groups=list(graph_drift.groups("gt"))
+        self.assertEqual(len(groups),436)
+        for key,n in (("outer",5),("gate",48),("hidden",47),("router",48),("tail",48)):
+            self.assertEqual(sum(k==key for k,t in groups),n)
+        g=[dict(ts=i,dur=1.,name=hint or "outside") for i,(_,hint) in enumerate(groups)]
+        graphs=[[dict(e,ts=e["ts"]+500*j) for e in g] for j in range(127)]
+        t=graph_drift.summarize(graphs,"gt")
+        self.assertAlmostEqual(t["components"]["gate"]["ms"],6.096)
+        self.assertAlmostEqual(t["between_ms"],8.064)
+        graphs[17][22]["ts"]-=.5
+        with self.assertRaises(AssertionError):
+            graph_drift.summarize(graphs,"gt")
+
     def test_gate_fragment_relay(self):
         # All K64 panels use the same offsets relative to the slab.
         # Public and private loads have to feed the identical MMAC lane.
