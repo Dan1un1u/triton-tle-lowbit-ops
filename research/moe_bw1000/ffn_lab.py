@@ -38,7 +38,9 @@ def benchmark(fns,n,burst):
 
 def utilization(counts):
     n=counts.cpu().long()
-    result={}
+    result={"distribution":dict(minimum=int(n.min()),maximum=int(n.max()),
+                     median=int(n.median()),mean=float(n.float().mean()),
+                     p95=float(n.float().quantile(.95)),max_expert_share=float(n.max())/65536)}
     for m in (32,64,128):
         rounded=(n+m-1)//m*m
         result[str(m)]=dict(util=float(n.sum()/rounded.sum()),rows=int(rounded.sum()),
@@ -68,7 +70,10 @@ def oracle(d):
 def one(d,report,args):
     name=d["call"]
     ref=oracle(d)
-    stats=dict(site=name,load=utilization(d["counts"]),checks={},first_use_s={})
+    stats=dict(site=name,load=utilization(d["counts"]),checks={},first_use_s={},
+               tensors={k:dict(dtype=str(v.dtype),shape=list(v.shape),stride=list(v.stride()),
+                               logical_bytes=v.numel()*v.element_size())
+                        for k,v in d.items() if isinstance(v,torch.Tensor)})
     for arm in report["arms"]:
         kernels={}
         torch.cuda.synchronize()
@@ -111,6 +116,19 @@ def one(d,report,args):
             from ffn_native import bucket
             part[arm]=lambda a=arm:bucket(d["ids"],a=="bucket_maps")
     if args.parts:
+        mem={}
+        for k,fn in part.items():
+            warm=fn()
+            del warm
+            torch.cuda.synchronize()
+            base=torch.cuda.memory_allocated()
+            torch.cuda.reset_peak_memory_stats()
+            tmp=fn()
+            torch.cuda.synchronize()
+            mem[k]=dict(returned=torch.cuda.memory_allocated()-base,
+                        peak=torch.cuda.max_memory_allocated()-base)
+            del tmp
+        stats["alloc_bytes"]=mem
         stats["parts"]=benchmark(part,report["rounds"],args.burst)
         print("parts",name,stats["parts"]["median_us"],flush=True)
     if args.vendor:
@@ -140,6 +158,7 @@ def main():
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
+    parser.add_argument("--tails",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
@@ -171,7 +190,10 @@ def main():
         ffn_roof.run(report,args)
         return
     if args.decode:
-        from ffn_decode import study
+        if args.tails:
+            from ffn_epilogue import study
+        else:
+            from ffn_decode import study
         study(cases,paths,plan,report,args)
         return
     if args.compiler:
@@ -195,7 +217,7 @@ def main():
         torch.cuda.reset_peak_memory_stats()
         d=load(path)
         site=one(d,report,args)
-        site["peak_bytes"]=torch.cuda.max_memory_allocated()
+        site["post_probe_peak_bytes"]=torch.cuda.max_memory_allocated()
         report["tests"].append(site)
         del d
         gc.collect()

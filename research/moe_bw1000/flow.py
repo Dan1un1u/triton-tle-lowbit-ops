@@ -12,8 +12,8 @@ def tensor(node,empty=0):
     """One logical pass on payloads. No indices duplicated per hidden feature."""
     active=E-empty
     return {
-      "router": (M*D*2+D*E*2,M*E*4),
-      "topk": (M*E*4,R*(4+4)),
+      "router": (M*D*2+D*E*2,M*E*2),
+      "topk": (M*E*2,R*(4+4)),
       "sort_keys": (R*4,R*8),
       "gather_keys": (R*12,R*4),
       "inverse": (R*8,R*4),
@@ -29,6 +29,11 @@ def site(rec):
     load=rec["load"]["128"]
     tile=load["rows"]//128
     r=dict(site=rec["site"],active_row_tiles=tile,util=load["util"],work={})
+    if "tensors" in rec:
+        shapes=rec["tensors"]
+        r["router_bytes"]={k:shapes[k]["logical_bytes"] for k in ("gate_input","router_w","logits","weights","ids")}
+    if "alloc_bytes" in rec:
+        r["incremental_allocations"]=rec["alloc_bytes"]
     for name,part,ops in (("gate","gate_swiglu",4*R*D*H),("down","down",2*R*D*H),
                           ("encode","encode",0),("mix","mix",0)):
         t=rec["parts"]["median_us"][part]

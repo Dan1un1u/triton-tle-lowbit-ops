@@ -1,0 +1,160 @@
+// S296 mode 31, fixed balanced tree 2. Only the mapping of complete INT8
+// words to their DOT4 consumers varies. Mode 13 has precomputed codes.
+#include "down_tail.hip"
+namespace {
+template<int lane>
+__device__ __forceinline__ unsigned quad(unsigned a) {
+    return __builtin_amdgcn_mov_dpp(a,lane*85,15,15,false);
+}
+
+template<int kind>
+__device__ __forceinline__ float rowmax(float x) {
+    if constexpr(kind>=15) {
+        unsigned k=__float_as_uint(x);
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0xb1,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0x4e,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0x124,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0x128,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_ds_swizzle(k,(16<<10)|31));
+        k=max(k,__shfl_xor(k,32,64));
+        return __uint_as_float(k);
+    } else {
+        #pragma unroll
+        for(int i=32;i;i>>=1) x=fmaxf(x,__shfl_xor(x,i,64));
+        return x;
+    }
+}
+
+template<int kind>
+__global__ __launch_bounds__(512) void tail16(Task t) {
+    using V=unsigned __attribute__((ext_vector_type(4)));
+    using Four=uint16_t __attribute__((ext_vector_type(4)));
+    int tid=threadIdx.x, lane=tid%64, route=tid/64;
+    int expert=t.ids[route],first=blockIdx.x*16;
+    constexpr bool Quad=kind==16 || kind==17;
+    constexpr bool Early=kind==17 || kind==18;
+    int sub=Quad?lane/4:lane%16, group=Quad?lane%4:lane/16;
+    int col=first+4*group;
+    V v[4][3];
+    const V* weight=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
+    float step;
+    if constexpr(Early) step=t.step[expert*2048+col+(sub%4)];
+    #pragma unroll
+    for(int i=0;i<4;i++)
+        #pragma unroll
+        for(int k=0;k<3;k++) v[i][k]=weight[i*48+k*16];
+    float scale;
+    unsigned z[3];
+    if constexpr(kind==13) {
+        scale=t.scales[route];
+        #pragma unroll
+        for(int k=0;k<3;k++) z[k]=t.codes[route*192+lane+k*64];
+    } else {
+        auto src=reinterpret_cast<const Four*>(t.gate)+route*384+lane;
+        float peak=0.f,val[3][4];
+        #pragma unroll
+        for(int k=0;k<3;k++){
+            auto x=src[k*64],u=src[192+k*64];
+            #pragma unroll
+            for(int j=0;j<4;j++){
+                val[k][j]=activation<7>(x[j],u[j]);
+                peak=fmaxf(peak,fabsf(val[k][j]));
+            }
+        }
+        scale=rowmax<kind>(peak)*(1.f/127.f);
+        float div=scale>0?scale:1.f;
+        if(div<0x1p-119f){
+            div*=0x1p24f;
+            #pragma unroll
+            for(int k=0;k<3;k++)
+              #pragma unroll
+              for(int j=0;j<4;j++) val[k][j]*=0x1p24f;
+        }
+        float inv=__builtin_amdgcn_rcpf(div);
+        #pragma unroll
+        for(int k=0;k<3;k++){
+            unsigned word=0;
+            #pragma unroll
+            for(int j=0;j<4;j++){
+                float value=val[k][j],q=value*inv;
+                q=__builtin_fmaf(__builtin_fmaf(-div,q,value),inv,q);
+                word|=(__float_as_uint(q+12582912.f)&255u)<<(8*j);
+            }
+            z[k]=word;
+        }
+        if(!blockIdx.x && t.log_code){
+            #pragma unroll
+            for(int k=0;k<3;k++) t.log_code[route*192+lane+k*64]=z[k];
+            if(!lane) t.log_scale[route]=scale;
+        }
+    }
+    int acc[4]={};
+    #pragma unroll
+    for(int k=0;k<3;k++) {
+        #pragma unroll
+        for(int p=0;p<4;p++) {
+            unsigned a;
+            if constexpr(Quad) {
+                if(p==0) a=quad<0>(z[k]);
+                else if(p==1) a=quad<1>(z[k]);
+                else if(p==2) a=quad<2>(z[k]);
+                else a=quad<3>(z[k]);
+            } else a=__shfl(z[k],4*sub+p,64);
+            #pragma unroll
+            for(int i=0;i<4;i++) acc[i]=dot(a,v[i][k][p],acc[i]);
+        }
+    }
+    #pragma unroll
+    for(int i=0;i<4;i++) {
+        int a=acc[i];
+        if constexpr(Quad) {
+            a+=__shfl_xor(a,32,64);
+            a+=__builtin_amdgcn_ds_swizzle(a,(16<<10)|31);
+        }
+        if constexpr(kind<15) {
+            #pragma unroll
+            for(int j=8;j;j>>=1) a+=__shfl_xor(a,j,16);
+        } else {
+            a+=__builtin_amdgcn_mov_dpp(a,0x128,15,15,false);
+            a+=__builtin_amdgcn_mov_dpp(a,0x124,15,15,false);
+            if constexpr(!Quad) {
+                a+=__builtin_amdgcn_mov_dpp(a,0x4e,15,15,false);
+                a+=__builtin_amdgcn_mov_dpp(a,0xb1,15,15,false);
+            }
+        }
+        acc[i]=a;
+    }
+    __shared__ float values[8][16];
+    if(sub<4){
+        if constexpr(!Early) step=t.step[expert*2048+col+sub];
+        int dotval=acc[0];
+        #pragma unroll
+        for(int i=1;i<4;i++) if(sub==i) dotval=acc[i];
+        values[route][4*group+sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+    }
+    __syncthreads();
+    if(tid<16) {
+        float a=values[0][tid]+values[2][tid];
+        float b=values[1][tid]+values[3][tid];
+        float c=values[4][tid]+values[6][tid];
+        float d=values[5][tid]+values[7][tid];
+        t.y[first+tid]=bf(((a+b)+(c+d))*t.factor);
+    }
+    return;
+}
+}
+
+extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* scale,
+    const unsigned* weight,const float* step,const int* ids,const float* prob,
+    uint16_t* y,unsigned* log_code,float* log_scale,float factor,int mode,int tree,hipStream_t stream) {
+    if(tree!=2 || (mode==13&&(!code||!scale)))return hipErrorInvalidValue;
+    Task t{gate,code,scale,weight,step,ids,prob,y,log_code,log_scale,factor,tree};
+    switch(mode) {
+        case 12: tail_wave_mv<16,64,true,4,7><<<128,512,0,stream>>>(t);break;
+        #define C(I) case I: tail16<I><<<128,512,0,stream>>>(t);break
+        C(13);C(14);C(15);C(16);C(17);C(18);
+        #undef C
+        default:return hipErrorInvalidValue;
+    }
+    return int(hipGetLastError());
+}
