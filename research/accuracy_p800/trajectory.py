@@ -5,9 +5,7 @@ directory. Other arguments are trace runs on exactly the same trajectory.
 Local interventions are reported separately and never scored as model outputs.
 """
 import argparse
-from collections import Counter
 import json
-import math
 from pathlib import Path
 
 import torch

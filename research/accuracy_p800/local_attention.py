@@ -5,13 +5,12 @@ Q-only, K-only and V-only counterfactuals are explicitly floating diagnostics.
 """
 import argparse
 from collections import defaultdict
-import json
 import math
 from pathlib import Path
 import sys
 
 import torch
-from trajectory import open_trace, read, relative, routes, save
+from trajectory import open_trace, read, relative, save
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/"benchmarks/kunlun_p800/harness"),
