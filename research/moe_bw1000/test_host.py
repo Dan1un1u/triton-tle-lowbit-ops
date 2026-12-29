@@ -23,6 +23,40 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_product_contract(self):
+        import io,contextlib,launch
+        import ffn_product_link as wire
+        from ffn_recipe import physical
+        args=("--gpu render --ref-src ref --root proof --cases qa --out result --op-proof x "
+              "--decode-proof y --decode-pair rgt --arms s296 p_u1+cross --packed-decode 164 "
+              "--compact-proof z --audit-dev --limit 16 --telemetry --mirror-product natural").split()
+        trial=launch.parse(args)
+        self.assertEqual(physical(trial.arms,trial.packed_decode),60)
+        for old,new in [("rgt","rt"),("164","64"),("16","128"),("p_u1+cross","pd128+cross")]:
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse([new if x==old else x for x in args])
+        for mode,name in wire.MODES.items():
+            r=dict(study="v",contracts={},ref="ref",index="x",bus=42,
+                   libraries=dict(ffn_rank="h",ffn_tail="d"))
+            q=dict(r,sites=508,verified=True,comparison=wire.FIELDS,route_width=8,consumers=128,
+                   product_layout=dict(pitch=1536,width=768,down_panel=60,dtype="BF16"),
+                   libraries=dict(r["libraries"],ffn_product="new"),
+                   producer_modes={"control":[10,64],name:[13,mode]},
+                   checks={name:[0]*8,"control":[0]*8},
+                   reference={"out":[0,0.,0.],"encoded":[0,0.,0.]})
+            c=wire.bind_product(q,r,mode,60,"v")
+            self.assertEqual(wire.gate_record(c)["kernel_mode"],13)
+            for field,value in [("sites",507),("index","other"),("bus",19),
+                                ("comparison",wire.FIELDS[:-1]),("libraries",r["libraries"]),
+                                ("producer_modes",{name:[10,mode]}),("study","next")]:
+                with self.assertRaises(AssertionError):
+                    wire.bind_product(dict(q,**{field:value}),r,mode,60,"v")
+            for i in range(8):
+                broken=copy.deepcopy(q)
+                broken["checks"][name][i]=1
+                with self.assertRaises(AssertionError):
+                    wire.bind_product(broken,r,mode,60,"v")
+
     def test_scaled_quartet_bins(self):
         import struct
         def f(b):

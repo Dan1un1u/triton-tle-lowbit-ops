@@ -67,7 +67,8 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
     if args.schedule_tail:
         modes={str(t):(10,t) for t in (64,140,144,148,152,156)}
     if prior: modes={"prior":(-1,64),**modes}
-    order=["projected","ids","prob","out","codes","scale","full_chain"]
+    from ffn_product_link import FIELDS as order
+    r["product_layout"]=dict(pitch=1536,width=768,down_panel=60,dtype="BF16")
     r.update(producer_modes=modes,comparison=order)
     failures={key:torch.zeros(len(order),dtype=torch.long,device="cuda") for key in modes}
     selected=[(l,s) for s in (0,43,86,126) for l in (0,12,24,47)]
@@ -78,8 +79,9 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
             triple=projected(d,p,front(d))
             x,ids,prob=triple
             result=dispatch(old,post(p),d,t,True,triple=triple)
-            got=(x[:,:768] if p==13 else x,ids,prob,*result,step(d,p,t))
-            want=(product if p==13 else d["gates"],d["ids"],d["prob"],*ref[i],d["output"])
+            got=(x[:,:768] if p==13 else x,ids,prob,*result,step(d,p,t),
+                 dispatch(old,post(p),d,t,triple=triple))
+            want=(product if p==13 else d["gates"],d["ids"],d["prob"],*ref[i],d["output"],ref[i][0])
             for j,(a,b) in enumerate(zip(got,want,strict=True)):
                 assert a.shape==b.shape and a.dtype==b.dtype,(j,a.shape,b.shape)
                 failures[key][j]+=bitdiff(a,b)

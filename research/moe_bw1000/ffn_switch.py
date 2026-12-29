@@ -88,6 +88,12 @@ class Pair:
         self.proof={"mode":self.mode,"capture_slots":[1,0] if self.reverse else [0,1]}
         from ffn_recipe import physical
         self.packed=plan.get("packed_decode")
+        from ffn_product_link import MODES
+        self.product=self.packed in MODES
+        self.mirror=plan.get("mirror_product")
+        if self.mirror:
+            assert self.product and self.mode=="rgt" and self.pairs==1 and not self.reverse and not self.standalone
+            self.proof.update(capture_slots=[0,1,2,3,4],prior_control=self.mirror["report"])
         layout=physical(plan["arms"],self.packed)
         self.stage=layout if plan.get("pack_per_layer") else None
         if layout:
@@ -126,6 +132,13 @@ class Pair:
         assert reference["routers"]["s296"]==w._router_norm.compiled
         (_,_,self.head,self.last),libs=build()
         assert libs==reference["libraries"]
+        if self.product:
+            from ffn_product_link import load_candidate,load_prior
+            assert self.mode=="rgt" and reference["compact"]["mode"]==self.packed
+            if self.mirror:
+                self.prior_head=load_prior(self.mirror,"ffn_rank",self.head)
+                self.prior_tail=load_prior(self.mirror,"ffn_tail",self.last)
+            self.head=load_candidate(reference["compact"],self.head)
         # Compile the candidate outside the capture on the same pointer
         # alignment class. Every real invocation rechecks the full fingerprint.
         if "r" in self.mode:
@@ -142,13 +155,22 @@ class Pair:
             overrides={},counts={})
         if self.pairs>1:
             self.proof["meaning"]="Even slots inherit S296. Each odd slot overrides the listed kernels."
+        if self.mirror:
+            self.proof["meaning"]="Slot 0 S296. Slots 1/4 product, 2/3 original M140 control."
 
-    def alternate(self,call):
+    def alternate(self,call,prior=False):
         if self.mode=="duplicate": return call()
         w=self.w
         ref=self.ref
         n=self.proof["counts"]
         overrides=self.proof["overrides"]
+        if prior: assert self.mirror
+        head=self.prior_head if prior else self.head
+        last=self.prior_tail if prior else self.last
+        libs=self.mirror["libraries"] if prior else ref["libraries"]
+        packed=64 if prior else self.packed
+        product=self.product and not prior
+        linked=[]
         old_gate=self.rank.fused
         old_tail=self.tail.launch
         def new_router(x,res,gamma,weight,form,active,meta):
@@ -159,15 +181,22 @@ class Pair:
             assert mode==7 and torch.cuda.is_current_stream_capturing()
             assert fn is w._projections.ranked.joint and y.dtype==torch.bfloat16
             n["g"]+=1
-            return old_gate(self.head,10,x,weight,xs,ws,logits,ids,prob,y)
+            if product:
+                assert not linked and y.shape==(8,1536) and y.is_contiguous()
+                linked.append(y.data_ptr())
+            return old_gate(head,13 if product else 10,x,weight,xs,ws,logits,ids,prob,y)
         def new_tail(fn,case,mode,tree,check=False):
             assert (mode,tree,check)==(31,2,False) and fn is w._tail.fn
             assert torch.cuda.is_current_stream_capturing()
             n["t"]+=1
+            if product:
+                assert case[0].shape==(8,1536) and case[0].is_contiguous()
+                ptr=linked.pop()
+                assert ptr==case[0].data_ptr() and n["g"]==n["t"]
             if self.packed:
                 v=self.bank.lookup(case[1],n["t"]-1)
                 case=(case[0],v,*case[2:])
-            return old_tail(self.last,case,self.packed or 18,tree)
+            return old_tail(last,case,packed or 18,tree)
         n.update(dict.fromkeys(self.mode,0))
         with ExitStack() as stack:
             if "r" in self.mode:
@@ -177,14 +206,18 @@ class Pair:
                 overrides["norm_router"]=dict(symbol="_route_norm_m28",binary=attr)
             if "g" in self.mode:
                 stack.enter_context(patch.object(self.rank,"fused",new_gate))
-                overrides["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
-                                       library=ref["libraries"]["ffn_rank"])
+                if product:
+                    from ffn_product_link import gate_record
+                    overrides["gate"]=gate_record(ref["compact"])
+                else:
+                    overrides["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
+                                           library=libs["ffn_rank"])
             if "t" in self.mode:
                 stack.enter_context(patch.object(self.tail,"launch",new_tail))
-                overrides["tail"]=dict(symbol="tail16",mode=self.packed or 18,tree=2,
-                                       library=ref["libraries"]["ffn_tail"])
+                overrides["tail"]=dict(symbol="tail16",mode=packed or 18,tree=2,library=libs["ffn_tail"])
             out=call()
-        assert n==dict.fromkeys(self.mode,48),n
+        assert not linked and n==dict.fromkeys(self.mode,48),n
+        if product: self.proof["product_links"]=n["t"]
         return out
 
     def install(self):
@@ -233,7 +266,7 @@ class Pair:
             self.check()
             print("FFN standalone capture",self.mode,self.proof["id"],flush=True)
             return base
-        if self.pairs>1:
+        if self.pairs>1 or self.mirror:
             return self.replicate(box,f,call,slots,empty,init,base,after,baseline)
         oldpool=box.graph_pool
         self.pool=torch.cuda.graph_pool_handle()
@@ -281,7 +314,7 @@ class Pair:
         order=self.proof["capture_slots"]
         self.pools=[oldpool]
         proofs=[]
-        self.tables.extend([None]*(2*self.pairs-1))
+        self.tables.extend([None]*(len(order)-1))
         before=torch.cuda.memory_reserved()
         start=time.perf_counter()
         try:
@@ -293,15 +326,20 @@ class Pair:
                 self.pools.append(pool)
                 box.concrete_cudagraph_entries={}
                 box.graph_pool=pool
-                out=self.alternate(call) if i%2 else call()
+                if self.mirror:
+                    out=self.alternate(call,prior=i in (2,3))
+                else:
+                    out=self.alternate(call) if i%2 else call()
                 assert type(out) is type(base)
                 assert f.moe_layer_index==after and not shared._NORM_CODES
                 assert _state(slots)==baseline
                 self.tables[i]=box.concrete_cudagraph_entries
                 proof=dict(slot=i,counters=_public(_state(slots)))
-                if i%2 and self.mode!="duplicate":
+                if (i%2 or self.mirror) and self.mode!="duplicate":
                     proof.update(counts=dict(self.proof["counts"]),
                                  overrides=copy.deepcopy(self.proof["overrides"]))
+                if self.mirror:
+                    proof["product_links"]=0 if i in (2,3) else self.proof["product_links"]
                 proofs.append(proof)
                 del out
         finally:
@@ -331,7 +369,7 @@ class Pair:
         return dict(slot=self.selected,mode=self.mode,proof=self.proof["id"])
 
     def select(self,index):
-        assert index in range(self.pairs*2) and not self.w._bw1000_active and not shared._COUNT_CAPTURE
+        assert index in range(len(self.tables)) and not self.w._bw1000_active and not shared._COUNT_CAPTURE
         if self.standalone: assert index==1
         self.check()
         self.selected=index

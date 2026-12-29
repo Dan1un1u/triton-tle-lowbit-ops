@@ -102,7 +102,11 @@ def check_graphs(raw,plan):
     body={k:v for k,v in x.items() if k!="id"}
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
     assert x["mode"]==mode and x.get("standalone",False)==solo
-    if count>1:
+    if plan.get("mirror_product"):
+        assert not solo and count==1 and mode=="rgt" and x["distinct_pool"]
+        assert x["capture_slots"]==[0,1,2,3,4] and [u["slot"] for u in x["replicas"]]==[1,2,3,4]
+        assert x["prior_control"]==plan["mirror_product"]["report"]
+    elif count>1:
         assert x["capture_slots"]==[0,1,3,2,4,5,7,6]
         assert x["distinct_pool"] and x["pairs"]==count
         assert [r["slot"] for r in x["replicas"]]==x["capture_slots"][1:]
@@ -132,11 +136,25 @@ def check_graphs(raw,plan):
         if "r" in mode:
             expected["norm_router"]=dict(symbol="_route_norm_m28",binary=d["routers"]["early_finite"])
         if "g" in mode:
-            expected["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
-                                  library=d["libraries"]["ffn_rank"])
+            if packed in (160,164,168):
+                from ffn_product_link import gate_record
+                assert x["product_links"]==48 and d["compact"]["library"]==plan["proof"]["libraries"]["ffn_product"]
+                expected["gate"]=gate_record(d["compact"])
+            else:
+                expected["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
+                                      library=d["libraries"]["ffn_rank"])
         if "t" in mode:
             expected["tail"]=dict(symbol="tail16",mode=packed or 18,tree=2,library=d["libraries"]["ffn_tail"])
         assert x["overrides"]==raw["decode_graph_override"]==expected
+        if plan.get("mirror_product"):
+            lib=plan["mirror_product"]["libraries"]
+            prior=dict(expected,gate=dict(symbol="selected_mv",layout=87,kernel_mode=10,library=lib["ffn_rank"]),
+                        tail=dict(symbol="tail16",mode=64,tree=2,library=lib["ffn_tail"]))
+            for u in x["replicas"]:
+                original=u["slot"] in (2,3)
+                assert u["counters"]==x["counters"] and u["counts"]==x["counts"]
+                assert u["overrides"]==(prior if original else expected)
+                assert u["product_links"]==(0 if original else 48)
     for r in raw["warmup"]+raw["samples"]:
         i=1 if solo else r["pair"]%2 if len(raw["arms"])==1 else int(r["arm"]!="s296")
         i+=2*((r["pair"]//2)%count)

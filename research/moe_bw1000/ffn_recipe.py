@@ -52,6 +52,7 @@ def physical(arms,decode=None):
     if len(choices)>1:
         raise ValueError("only one Down panel width per engine")
     if decode is not None:
+        if decode in (160,164,168): decode=64
         if len(keys)!=1 or not choices or not 60<=decode<80 or 60+(decode-60)%4 not in choices:
             raise ValueError("one candidate with matching Prefill and Decode Down storage required")
     return next(iter(choices),None)

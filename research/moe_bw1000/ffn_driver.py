@@ -283,13 +283,23 @@ def dev_crossover(engine,report,args,plan):
     assert report["complete"] and report["natural"] and plan["audit_dev"]
     cases,_=common.read_inputs(args.shards,args.limit)
     assert len(cases)==16 and not plan.get("panel")
-    assert plan["arms"]==["s296","p_u1+cross"] and plan["packed_decode"]==64
+    mirror=bool(plan.get("mirror_product"))
+    assert plan["arms"]==["s296","p_u1+cross"]
+    if mirror:
+        assert plan["packed_decode"] in (160,164,168)
+        assert report["ffn_graphs"]["capture_slots"]==[0,1,2,3,4]
+    else:
+        assert plan["packed_decode"]==64
     params=common.sampler(True)
     observed={(x["pair"],x["arm"]):x for x in report["samples"]}
     assert len(observed)==32
     cross=dict(diagnostic=True,matched=0,order="balanced four-period",rows=[])
+    prefix="product" if mirror else "crossover"
+    if mirror:
+        from ffn_product_link import GRAPH_ORDER
+        cross.update(regimes=GRAPH_ORDER,hold_prefill=True)
     def run(index,cell,filename=None):
-        pre,slot=divmod(cell,2)
+        pre,slot=(1,cell+1) if mirror else divmod(cell,2)
         arm=plan["arms"][pre]
         chosen=rpc(engine,"graph",slot)
         assert chosen==dict(mode="rgt",slot=slot,proof=report["ffn_graphs"]["id"])
@@ -322,25 +332,27 @@ def dev_crossover(engine,report,args,plan):
         for shift in (0,1,3,2):
             cell=(index+shift)%4
             arm,row=run(index,cell)
-            cross["rows"].append(dict(prompt=index,cell=cell,arm=arm,slot=cell%2,
+            cross["rows"].append(dict(prompt=index,cell=cell,arm=arm,slot=cell+1 if mirror else cell%2,
                 graph=row["audit"]["ffn_graph"],replays=row["audit"]["graph_replays"],
                 **{k:row[k] for k in ("prefill_s","decode_s","wall_s")}))
             cross["matched"]+=1
-        common.publish(Path("ffn-crossover.json"),cross)
-        print("M155",index,cross["matched"],flush=True)
+        common.publish(Path("ffn-"+prefix+".json"),cross)
+        print("M182" if mirror else "M155",index,cross["matched"],flush=True)
     assert {c[2][0] for c in cases[:3]}=={"squad","lookup","hotpot"}
     for i in range(3):
         rows=[]
-        for cell in ((3,0) if i%2 else (0,3)):
-            filename=f"ffn-{cell%2}-dev{i}.trace.json"
+        cells=(0,1,2,3) if mirror else (0,3)
+        for cell in (reversed(cells) if i%2 else cells):
+            filename=f"ffn-product-{cell+1}-dev{i}.trace.json" if mirror else f"ffn-{cell%2}-dev{i}.trace.json"
             arm,row=run(i,cell,filename)
             rows.append(dict(arm=arm,profiled=row,file=filename))
         if i%2:
             rows.reverse()
-        common.publish(Path(f"paired-profiles-dev{i}.json"),
+        label="product" if mirror else "paired"
+        common.publish(Path(f"{label}-profiles-dev{i}.json"),
                        dict(separate=True,runs=rows,domain=cases[i][2][0]))
     cross["verified"]=True
-    common.publish(Path("ffn-crossover.json"),cross)
+    common.publish(Path("ffn-"+prefix+".json"),cross)
 
 
 def measure(engine,report,args):
@@ -356,7 +368,7 @@ def measure(engine,report,args):
     trial(engine,report,args,plan)
     if "ffn_norm_proof" in report: paired_stamps(report)
     if plan["profile_pair"]: profile_pair(engine,report,plan)
-    if plan.get("dev_crossover"): dev_crossover(engine,report,args,plan)
+    if plan.get("dev_crossover") or plan.get("mirror_product"): dev_crossover(engine,report,args,plan)
 
 
 if __name__=="__main__":

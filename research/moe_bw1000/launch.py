@@ -49,9 +49,10 @@ def parse(argv=None):
     p.add_argument("--solo-decode",choices=["r","g","t","rg","rt","gt","rgt"],
                    help="Independent candidate-only smoke test with one complete graph. Never scores a pair.")
     p.add_argument("--decode-proof",type=Path,help="M59 lab with both HIP libraries and graph validation")
-    p.add_argument("--packed-decode",type=int,choices=range(60,80),
+    p.add_argument("--packed-decode",type=int,choices=(*range(60,80),160,164,168),
                    help="M109. Read the same Down weight panels as Prefill")
     p.add_argument("--compact-proof",type=Path,help="Paired tail, intermediate and full chain proof")
+    p.add_argument("--mirror-product",action="store_true",help="Paired 16-case graph ABBA, product vs original M140")
     p.add_argument("--lab-compact-control",type=Path,
                    help="Use the two previously verified Decode ELFs as an additional probe control")
     p.add_argument("--release-row-control",action="store_true",
@@ -122,6 +123,13 @@ def parse(argv=None):
     from ffn_recipe import physical
     if bool(a.packed_decode)!=bool(a.compact_proof):
         p.error("bind both the actual packed mode and its operator proof")
+    if a.packed_decode in (160,164,168) and not (a.decode_pair=="rgt" and not a.dev_crossover
+                                                and not a.primary_replica and a.pool_pairs==1):
+        p.error("the merged product requires both verified graph endpoints")
+    if a.mirror_product and not (a.packed_decode in (160,164,168) and a.task=="natural"
+            and not a.panel and a.limit==16 and a.arms==["s296","p_u1+cross"] and a.audit_dev
+            and a.telemetry and not (a.solo_decode or a.timeline or a.profile_pair or a.candidate_first)):
+        p.error("matched product run requires a fresh audited 16-prompt development pair")
     fixed_check=a.task=="fixed" and a.verify_projection
     natural_check=a.task=="natural" and a.audit_dev and (3<=a.limit<384 or bool(a.primary_replica)) and not a.panel
     if a.release_row_control and not (a.solo_decode and a.packed_decode and (fixed_check or natural_check)):
@@ -301,16 +309,21 @@ class Study:
                 from ffn_recipe import physical
                 td=a.compact_proof.resolve(strict=True)
                 assert (td/"device.txt").read_bytes()==(d/"device.txt").read_bytes()
-                path=td/"ffn-compact.json"
-                qr=json.loads(path.read_bytes())
-                k=str(a.packed_decode)
-                assert qr["verified"] and qr["ref"]==S296 and qr["sites"]==508
-                assert all(qr[x]==r[x] for x in ("contracts","index","bus","libraries"))
-                assert qr["sector_map"][k]==physical(a.arms,a.packed_decode)
-                assert qr["checks"][k]==[0]*4 and qr["chain_mismatch"][k]==0
-                self.plan["decode_checked"]["compact"]=dict(
-                    sha256=digest(path),mode=a.packed_decode,layers_steps=qr["sites"],
-                    checks=qr["checks"][k],chain_mismatch=qr["chain_mismatch"][k])
+                from ffn_product_link import MODES,attach
+                if a.packed_decode in MODES:
+                    assert physical(a.arms,a.packed_decode)==60
+                    attach(self.plan,td,r,a.mirror_product)
+                else:
+                    path=td/"ffn-compact.json"
+                    qr=json.loads(path.read_bytes())
+                    k=str(a.packed_decode)
+                    assert qr["verified"] and qr["ref"]==S296 and qr["sites"]==508
+                    assert all(qr[x]==r[x] for x in ("contracts","index","bus","libraries"))
+                    assert qr["sector_map"][k]==physical(a.arms,a.packed_decode)
+                    assert qr["checks"][k]==[0]*4 and qr["chain_mismatch"][k]==0
+                    self.plan["decode_checked"]["compact"]=dict(
+                        sha256=digest(path),mode=a.packed_decode,layers_steps=qr["sites"],
+                        checks=qr["checks"][k],chain_mismatch=qr["chain_mismatch"][k])
         if a.primary_replica:
             self.plan["primary_replica"]=replica_binding(pair,registration,self.plan)
         if a.dev_crossover:
@@ -370,12 +383,19 @@ class Study:
                     path=self.args.lab_compact_control.resolve()/(name+".so")
                     assert digest(path)==h
                     cmd+="cp "+shlex.quote(str(path))+' "$out"/prior_'+name+'.so\n'
+        if self.args.mirror_product:
+            for name,h in self.plan["mirror_product"]["libraries"].items():
+                f=self.args.compact_proof/("prior_"+name+".so")
+                assert digest(f)==h
+                cmd+="cp "+shlex.quote(str(f.resolve()))+' "$out"/\n'
         if self.args.op_proof:
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()
                 link=self.args.op_proof/(name+".so")
                 if name in ("ffn_rank","ffn_tail") and self.args.decode_proof:
                     link=self.args.decode_proof/(name+".so")
+                if name=="ffn_product":
+                    link=self.args.compact_proof/(name+".so")
                 assert digest(link)==want
                 cmd+="cp "+shlex.quote(str(link.resolve()))+' "$out"/\n'
         if ns.panel:
