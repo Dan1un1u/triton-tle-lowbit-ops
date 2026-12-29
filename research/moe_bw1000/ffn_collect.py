@@ -73,6 +73,7 @@ class Ring:
             return y
         rank_live.fused=rank
         tail_live.launch=tail
+        decode_bridge.one=norm
 
     def install_hidden(self):
         import hidden_live
@@ -94,7 +95,6 @@ class Ring:
             return result
 
         hidden_live.run=tap
-        decode_bridge.one=norm
 
     def begin(self):
         self.count.zero_()

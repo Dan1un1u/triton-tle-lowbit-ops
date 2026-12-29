@@ -168,6 +168,26 @@ class AuditTest(unittest.TestCase):
         sample["audit"]["ffn_graph"]["slot"]=0
         with self.assertRaises(AssertionError): tally.check_graphs(r,plan)
 
+    def test_overlay_python_globals(self):
+        # Untimed collection should fail before even loading the model if
+        # a capture wrapper is installed outside its defining scope.
+        from pathlib import Path
+        import builtins,symtable
+        def visit(table):
+            yield table
+            for child in table.get_children():
+                yield from visit(child)
+        for file in Path(__file__).parent.glob("ffn_*.py"):
+            scope=symtable.symtable(file.read_text(encoding="utf8"),str(file),"exec")
+            names={t.get_name() for t in scope.get_symbols()
+                   if t.is_imported() or t.is_assigned() or t.is_namespace()}
+            for block in visit(scope):
+                for v in block.get_symbols():
+                    if v.is_global() and v.is_referenced():
+                        s=v.get_name()
+                        self.assertTrue(s in names or hasattr(builtins,s) or s in {"__file__","__name__"},
+                                        (file.name,block.get_name(),s))
+
     def test_window_is_bijection(self):
         for n in (6,8):
             goal={(i,j) for i in range(639) for j in range(n)}
