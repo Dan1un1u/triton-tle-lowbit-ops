@@ -1,0 +1,187 @@
+{
+ "compile": {
+  "source": "dd1a9f87696857490cca08b5bb927284cb6237b564487685e2b30893f9b6ccfa",
+  "binary": "94ed00c28ef6043ce963ae4acf8c69339108d1a94ab57dfb6358e40ae3f72a45",
+  "seconds_with_isa": 9.668695207685232,
+  "isa": "ed5f6d036d916ae6dd7105fa6466e5653a09f34a06f45180d4edc51943b48206",
+  "size": 144664
+ },
+ "symbols": [
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 131,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb1ELb0ELb0ELb0ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 2
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 131,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb0ELb0ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 2
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 132,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb1ELb0ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 139,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb1ELb1ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 128,
+   "ScratchSize": 20,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb1ELb0ELi2ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 128,
+   "ScratchSize": 44,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb1ELb1ELi2ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 125,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb1ELb0ELi2ELi2EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 121,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb1ELb1ELb1ELb0ELi2ELi1EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 130,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb0ELb0ELb0ELb0ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 2
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 130,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb0ELb0ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 2
+  },
+  {
+   "NumSgprs": 30,
+   "NumVgprs": 132,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb1ELb0ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 30,
+   "NumVgprs": 142,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 1,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb1ELb1ELi1ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 36,
+   "NumVgprs": 128,
+   "ScratchSize": 20,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb1ELb0ELi2ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 36,
+   "NumVgprs": 128,
+   "ScratchSize": 60,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb1ELb1ELi2ELi4EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 30,
+   "NumVgprs": 125,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb1ELb0ELi2ELi2EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 30,
+   "NumVgprs": 121,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN9paired1286squareILb0ELb1ELb1ELb0ELi2ELi1EEEvNS_6ParamsE",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  }
+ ]
+}

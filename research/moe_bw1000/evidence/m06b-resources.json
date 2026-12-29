@@ -1,0 +1,110 @@
+{
+ "compile": {
+  "source": "4557b2357cbbb5d186bcbe18dc0b8d709df89bfbd97232ce5d20ac579fe4e53c",
+  "binary": "c536e557daedee79a3cbb97b0483966b8c5703569110d7dab48e6218b238326f",
+  "seconds_with_isa": 16.55497830361128,
+  "isa": "fc9092061fa7749afa89a92daa160eb8e64865bfa1b694335a61275876279a4b",
+  "size": 281808
+ },
+ "symbols": [
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 64,
+   "ScratchSize": 152,
+   "LDSByteSize": 2304,
+   "Occupancy": 4,
+   "symbol": "_ZN7rowcoop5wholeILi32EEEvNS_4ArgsE",
+   "mmac": 24,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 64,
+   "ScratchSize": 340,
+   "LDSByteSize": 4608,
+   "Occupancy": 4,
+   "symbol": "_ZN7rowcoop5wholeILi64EEEvNS_4ArgsE",
+   "mmac": 48,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 64,
+   "ScratchSize": 580,
+   "LDSByteSize": 6912,
+   "Occupancy": 4,
+   "symbol": "_ZN7rowcoop5wholeILi96EEEvNS_4ArgsE",
+   "mmac": 72,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 64,
+   "ScratchSize": 820,
+   "LDSByteSize": 9216,
+   "Occupancy": 4,
+   "symbol": "_ZN7rowcoop5wholeILi128EEEvNS_4ArgsE",
+   "mmac": 96,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 137,
+   "ScratchSize": 0,
+   "LDSByteSize": 2304,
+   "Occupancy": 1,
+   "symbol": "_ZN7rowcoop6phasedILi32ELi0EEEvNS_4ArgsE",
+   "mmac": 96,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 109,
+   "ScratchSize": 0,
+   "LDSByteSize": 51456,
+   "Occupancy": 1,
+   "symbol": "_ZN7rowcoop6phasedILi32ELi4EEEvNS_4ArgsE",
+   "mmac": 96,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 223,
+   "ScratchSize": 0,
+   "LDSByteSize": 4608,
+   "Occupancy": 1,
+   "symbol": "_ZN7rowcoop6phasedILi64ELi0EEEvNS_4ArgsE",
+   "mmac": 192,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 200,
+   "ScratchSize": 0,
+   "LDSByteSize": 29184,
+   "Occupancy": 1,
+   "symbol": "_ZN7rowcoop6phasedILi64ELi1EEEvNS_4ArgsE",
+   "mmac": 192,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 28,
+   "NumVgprs": 176,
+   "ScratchSize": 0,
+   "LDSByteSize": 53760,
+   "Occupancy": 1,
+   "symbol": "_ZN7rowcoop6phasedILi64ELi2EEEvNS_4ArgsE",
+   "mmac": 192,
+   "mac": 0,
+   "barriers": 9
+  }
+ ]
+}
