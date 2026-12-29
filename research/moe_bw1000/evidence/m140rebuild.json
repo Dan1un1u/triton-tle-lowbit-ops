@@ -1,0 +1,106 @@
+{
+ "binaries": {
+  "down": {
+   "sha256": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+   "size": 22096,
+   "spills": 0,
+   "vgprs": 123
+  },
+  "encode": {
+   "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+   "size": 11112,
+   "spills": 0,
+   "vgprs": 131
+  },
+  "gate": {
+   "sha256": "fe13c45c5bdb34c80c195606f5387b09f8a2312dc20ee79e8dd9072e35bffc89",
+   "size": 27232,
+   "spills": 0,
+   "vgprs": 137
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "spills": 0,
+   "vgprs": 50
+  },
+  "rms": {
+   "sha256": "85a465ee927b301c56a44692aabf315f251c170a5bf65c9113970167b81bb76d",
+   "size": 9312,
+   "spills": 0,
+   "vgprs": 29
+  }
+ },
+ "first": {
+  "captures": 4,
+  "decode_sites": 508,
+  "max_relative_l2": {
+   "down_l2": 0,
+   "output_l2": 1.4371939869306516e-05,
+   "product_l2": 0
+  },
+  "physical": 60
+ },
+ "identical_archives": true,
+ "identity": {
+  "launcher": "2e3dc1c56d498eebecd4654728bd826bbb296b68ae8d010f3c0806cdbbd65282",
+  "ref": {
+   "bytes": 265869008,
+   "extra_files": 0,
+   "files": 3948,
+   "raw_sha256": "5d0299ce5ed385f9e338e7a1b815307b3ab44b987b726e98b3e4fc3d2212363c",
+   "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+   "tree": "4573244c88686073a269c657e5e8011eab2066f9",
+   "verified": true
+  },
+  "runner": "37f6a02619fed00e7b269d090ebe6a2140c65acecb3859460e87f883fa565b84",
+  "study": {
+   "bytes": 318184932,
+   "extra_files": 0,
+   "files": 4643,
+   "raw_sha256": "a139ff272ae1ace1cadd741e29d15bb099de3701ee903f9ba45fd607dd86b5cf",
+   "source": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "tree": "7d86e1c79b07af2b88f0d0f0d1f3482390d9edd0",
+   "verified": true
+  }
+ },
+ "libraries": {
+  "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+  "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+  "ffn_tail": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5"
+ },
+ "mode": "64",
+ "recipe": "p_u1",
+ "records": {
+  "co": [
+   "4564ba96eb788fcf5501b3ffc91d082fa0297eebb4b1bb59d3576ab959e4d9ff",
+   "685413be264f97f4eff916e5108d9ba484ad10c5195b4e6fa9fcae787e40d26a"
+  ],
+  "dec": [
+   "e588be35a2781b04f788e218de89599b32f76d2de5ac25f34f76931958fc1ef2",
+   "94884c2fd6ae3caac9b057687cfa7166ff25414029c2ce85df2f9bfe42cc4978"
+  ],
+  "op": [
+   "b0f911f32ca94c2add247c156fc7956747e3de4addc385996b3ba98928e0962b",
+   "83c45ccd68d6bbc33fd7a8ab2929e9adebf1b703929d322a4470c1b96f1872e0"
+  ]
+ },
+ "second": {
+  "captures": 4,
+  "decode_sites": 508,
+  "max_relative_l2": {
+   "down_l2": 0,
+   "output_l2": 1.4371939869306516e-05,
+   "product_l2": 0
+  },
+  "physical": 60
+ },
+ "tensors": {
+  "archives": 6,
+  "different": 0,
+  "records": 157,
+  "storage_bytes": 4438907632,
+  "storages": 127
+ },
+ "verified": true
+}
