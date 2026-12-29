@@ -152,6 +152,24 @@ class TestStudy(unittest.TestCase):
         finally:
             pv_features.POLICY = 29
 
+    def test_isolated_norm(self):
+        from tempfile import TemporaryDirectory
+        import shutil
+        import aligned_norm as u
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest/u.DEST).mkdir(parents=True)
+            for name in u.FILES:
+                shutil.copyfile(ROOT/u.SRC/name,dest/u.DEST/name)
+            receipt = u.files(ROOT,dest,write=True)
+            self.assertEqual(u.files(ROOT,dest,write=False),receipt)
+            body = (dest/u.DEST/u.RAW).read_text(encoding="utf-8")
+            self.assertIn(u.SYMBOL,body)
+            self.assertIn("0x8000u",body)
+            self.assertIn("squares += low * low + high * high",body)
+            with self.assertRaises(AssertionError):
+                u.files(ROOT,dest,write=True)
+
     def test_panel_separation(self):
         from unittest.mock import patch
         from confirm import check_inputs

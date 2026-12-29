@@ -57,6 +57,7 @@ class Trace:
         self.worker = worker
         self.runner = worker.model_runner
         self.spec = spec
+        self.norm_observe = json.loads(Path("/probe/study.json").read_bytes())["arms"] == "U"
         self.folder = ROOT / str(spec["id"])
         self.folder.mkdir(parents=True)
         self.anchor = Path("/probe/teacher-inputs") / str(spec["id"])
@@ -232,6 +233,9 @@ class Trace:
             def observe(_, args, out):
                 if self.current is not None:
                     self.keep(key, out)
+                    if (self.norm_observe and i in self.full and self.current[1] == 4
+                            and key == "input_norm" and i > 0):
+                        self.witness["in_residual"] = cpu(out[1])
                     if i in self.full and key in ("context","output_proj"):
                         self.witness[key] = cpu(pick(out))
             return observe
@@ -355,6 +359,11 @@ class Trace:
                 key = "post" if "query" in self.buf[self.current] else "in"
                 self.keep(key+"_code", ret[0])
                 self.keep(key+"_step", ret[1])
+                i,chunk = self.current
+                if self.norm_observe and i in self.full and chunk==4 and (i>0 or key=="post"):
+                    self.witness[key+"_live"] = cpu(x)
+                    self.witness[key+"_code"] = cpu(ret[0])
+                    self.witness[key+"_scale"] = cpu(ret[1])
             return ret
 
         @wraps(run)
