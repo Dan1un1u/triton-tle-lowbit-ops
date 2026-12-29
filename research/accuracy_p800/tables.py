@@ -58,7 +58,7 @@ def render(root,fresh=False):
         assert stats["n"]==384
     out=["# P800 独立验收明细" if fresh else "# P800 诊断明细",
          "每题每组只算第一次正式记录。宏平均给三个任务各三分之一权重。两个问答任务另列词级 F1，检索另列字段命中率。样本量不同的方案请比较下一节的同题差值。",
-         per_score(data,"ABHOXYJKNMCPILGVSWQDEFRZU"),
+         per_score(data,"ABHOXYJKNnMmCPILGVSWQDEFRZU"),
          "## 成对变化",
          "箭头右侧减左侧。先列答对转错、答错转对的题数，再列宏平均和各任务的 EM 差，单位为百分点。区间为逐题配对、分任务分层的 95% bootstrap 区间。探索性比较没有多重检验校正。"]
     table=[]
@@ -125,6 +125,13 @@ def render(root,fresh=False):
                 table.append([alias," → ".join(edge),*effects(v)])
             table.append([alias,"六序平均",*effects(f["permutation_average"][k])])
         out.append(frame(["量化项","变化","宏平均","95% 区间","Hotpot","SQuAD","检索"],table))
+    if "upstream_orders" in attr:
+        out.extend(["## 固定厂商浮点 Attention 后的上游交互",
+                    "N 使用原生投影与专家。M 只替换投影，m 只替换专家，C 全部替换。n 保留 N 的算子，只修改 Prefill 残差归一化。下表是两种切换顺序的平均以及二阶差分。"])
+        fit=attr["upstream_orders"]
+        out.append(frame(["变化","宏平均","95% 区间","Hotpot","SQuAD","检索"],
+                         [[name,*effects(fit[k])] for k,name in
+                          (("projections","投影"),("experts","专家"),("interaction","交互"))]))
     if "representations" in attr:
         f=attr["representations"]
         out.extend(["## 输入表示的完整八组对照",

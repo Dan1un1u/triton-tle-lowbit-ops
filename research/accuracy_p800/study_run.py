@@ -72,7 +72,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 key = 29 if arm in ("F", "R", "T", "U") else 24
                 pv.POLICY = key
                 assert rpc(engine, "switch_policy", key) == [sig[key]]
-            overwrite = arm in ("C", "M", "N", "P", "V", "Q", "G", "I", "L", "S", "W", "D")
+            overwrite = arm in ("C", "M", "N", "m", "n", "P", "V", "Q", "G", "I", "L", "S", "W", "D")
             if overwrite:
                 assert rpc(engine, "start_overwrite") == [0]
             assert rpc(engine, "pages_start", cfg["pages"]) == [0]
@@ -110,7 +110,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 key = 29 if arm in ("F", "R", "T", "U") else 24
                 pv.POLICY = key
                 assert rpc(engine, "switch_policy", key) == [sig[key]]
-            if arm in ("C", "M", "N", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
+            if arm in ("C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
                 assert rpc(engine, "start_overwrite") == [0]
             assert rpc(engine, "pages_start", cfg["pages"]) == [0]
             row = ask(item[1], i)
@@ -130,14 +130,14 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 assert observation["table"] == sig[key]
                 assert all(d["policy"] == key and stamp(d["per_layer"]) == sig[key]
                            for d in row["pv_dispatch"].values())
-                if arm in ("U","Z"):
+                if arm in ("U","Z","n"):
                     assert row["sram_norm_calls"]==observation["norm_calls"]==380
                 sample.update(region=observation, repaired=row["repair_merges"],
                               targeted=row["repair_targeted"],
                               qk=row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"],
                               long=[row["long_mixed_launches"][k] for k in (24576,32768)],
                               early=[row["early_kv_launches"][k] for k in (8192,16384)])
-            if arm in ("C", "M", "N", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
+            if arm in ("C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
                 sample["shadow"], = rpc(engine, "read_overwrite", arm)
             rows.append(sample)
             if len(rows) == 1 or len(rows) % 16 == 0:

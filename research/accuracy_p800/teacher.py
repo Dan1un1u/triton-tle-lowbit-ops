@@ -73,7 +73,7 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
             key = 29 if cfg["arms"] in ("F", "R", "T", "U") else 24
             pv.POLICY = key
             assert rpc(engine,"switch_policy",key) == [sig[key]]
-            if cfg["arms"] in ("C", "M", "N", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
+            if cfg["arms"] in ("C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
                 assert rpc(engine, "start_overwrite") == [0]
         assert rpc(engine, "pages_start", True) == [0]
         assert rpc(engine, "trace_start", spec) == [0]
@@ -89,10 +89,10 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
         if spec["portable"]:
             m, = rpc(engine,"observed_matrix")
             assert m["table"] == sig[key]
-            if cfg["arms"] in ("U","Z"):
+            if cfg["arms"] in ("U","Z","n"):
                 assert row["sram_norm_calls"]==m["norm_calls"]==380
             seen.update(matrix=m)
-            if cfg["arms"] in ("C", "M", "N", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
+            if cfg["arms"] in ("C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
                 seen["shadow"], = rpc(engine, "read_overwrite", cfg["arms"])
         doc["observations"].append(dict(case=idx, matched=spec["matched"], layers=spec["full"],
                                         cascade=spec["cascade"],

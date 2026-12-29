@@ -16,6 +16,21 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_conditional_projections(self):
+        from decompose import run
+        from casebook import ALPHABET
+        self.assertEqual(set(ALPHABET),set("ABCDEFGHIJKLMNOPQRSUVWXYZmn"))
+        self.assertEqual(len(set(ALPHABET)),len(ALPHABET))
+        domains=["lookup","hotpot","squad","hotpot"]
+        def uniform(y):
+            return {i:dict(input_sha256=str(i),task=t,correct=str(y),page=str(i),aux=y)
+                    for i,t in enumerate(domains)}
+        hybrid={"N":uniform(0),"M":uniform(1),"m":uniform(0),"C":uniform(1)}
+        d=run(hybrid)["upstream_orders"]
+        self.assertEqual(d["projections"]["change"],1.)
+        self.assertEqual(d["experts"]["change"],0.)
+        self.assertEqual(d["interaction"]["change"],0.)
+
     def test_planning(self):
         from resolution import estimate, SIZES
         import math

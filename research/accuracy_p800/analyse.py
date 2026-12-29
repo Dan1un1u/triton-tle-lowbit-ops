@@ -82,7 +82,7 @@ def analyse(root):
     for key, by_id in data.items():
         rows = list(by_id.values())
         if len(key) == 1:
-            actual = key not in "CMNPDVQGILSW"
+            actual = key not in "CMNPDVQGILSWmn"
             out["primary"][key] = dict(n=len(rows), scores=scores(rows), timing_ms=times(rows),
                                        shadow=not actual)
     for a,b in combinations(sorted(data), 2):
@@ -93,7 +93,7 @@ def analyse(root):
         left,right = ([v[i] for i in ids] for v in (ai,bi))
         if len(a) == len(b) == 1:
             pair = compare_pair(left,right)
-            if len(ids)%4 == 0 and a not in "CMNPDVQGILSW" and b not in "CMNPDVQGILSW":
+            if len(ids)%4 == 0 and a not in "CMNPDVQGILSWmn" and b not in "CMNPDVQGILSWmn":
                 pair["speed"] = speed_delta(left,right)
             if a+b == "EF":
                 assert all(r["table"] == "24" for r in left) and all(r["table"] == "29" for r in right)

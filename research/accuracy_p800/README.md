@@ -15,7 +15,9 @@
 | J / K | 在 H / O 基础上把专家也换成厂商 W8A8 | 厂商 BF16 |
 | B | 厂商原生 W8A8 | 厂商 BF16 |
 | N | 自研 Norm、RoPE、路由和运行框架，官方 W8A8 投影及专家 | 厂商 BF16，Prefill 和 Decode |
+| n（N′） | N 的基础上只启用 U 的带残差归一化 | 厂商 BF16，Prefill 和 Decode |
 | M | 相对 N 恢复自研 W8A8 投影 | 厂商 BF16，Prefill 和 Decode |
+| m（M′） | 相对 N 仅恢复自研专家 | 厂商 BF16，Prefill 和 Decode |
 | C | 自研专家、Norm、投影与派发 | 厂商 BF16，Prefill 和 Decode |
 | P | 同 C | 厂商 BF16 Prefill，自研 Decode |
 | I / L / G | 同 P | 分别将 Q、K、Q 和 K 替换为量化后再恢复的值，仍走厂商浮点 Attention |
@@ -29,9 +31,9 @@
 | Z | 同 E，同时采用 U 的残差与 Norm 规则 | 全部 FP16 PV，配合 U 复核是否存在交互 |
 | U | 同 F，调整 Prefill 的残差和 RMSNorm 写回 | QK 与 PV 完全保留 F，尝试减少路由翻转 |
 
-C、M、N 必须额外验证 Decode 的消费端。生产版合并后直接交给 O 投影激活码和尺度，简单覆盖旁边的 BF16 张量不会替换这份输入。研究脚本从官方输出重新走同一个编码器，在图中观测实际送给 GEMM 的操作数，未通过检查的旧结果禁止导出。N 的最后一次输出投影由厂商算子直接读取 BF16 输入，重新编码的自研调用只参与影子检查。
+C、M、m、N、n 必须额外验证 Decode 的消费端。生产版合并后直接交给 O 投影激活码和尺度，简单覆盖旁边的 BF16 张量不会替换这份输入。研究脚本从官方输出重新走同一个编码器，在图中观测实际送给 GEMM 的操作数，未通过检查的旧结果禁止导出。N、n、m 的输出投影由厂商算子直接读取 BF16 输入，重新编码的自研调用只参与影子检查。
 
-N、M、C、P、I、L、G、S、W、V、Q、D 是数值干预。它们保留生产路径作为影子计算以保留图、路由与缓存，然后用对照输出覆盖 Attention。它们的运行时间包含双重计算，不能作为候选时延。Q 到 D 还改变 QK 的矩阵计算、分段和 PV 精度。D 到 E 包含分段、归一化、保护和矩阵写回变化。须结合相同激活的数值回放解释，不能直接把差值都记到 exp 或 QK 头上。X、Y 是替换一组权重与该组官方算子后的反事实。配对估计可以看条件效应及交互。
+N、n、M、m、C、P、I、L、G、S、W、V、Q、D 是数值干预。它们保留生产路径作为影子计算以保留图、路由与缓存，然后用对照输出覆盖 Attention。它们的运行时间包含双重计算，不能作为候选时延。Q 到 D 还改变 QK 的矩阵计算、分段和 PV 精度。D 到 E 包含分段、归一化、保护和矩阵写回变化。须结合相同激活的数值回放解释，不能直接把差值都记到 exp 或 QK 头上。X、Y 是替换一组权重与该组官方算子后的反事实。配对估计可以看条件效应及交互。
 
 ## 诊断集复跑
 
@@ -59,13 +61,15 @@ done
 for arm in N M C P V Q G I L S W; do
     trial "$arm" custom "$arm" --preheat "$run/diag"
 done
+trial normN custom n --preheat "$run/diag"
+trial swapM custom m --preheat "$run/diag"
 trial D1 custom D --ids "$u/subset1.json"
 trial D2 custom D --ids "$u/subset2.json"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
-python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,C,P,V,Q,G,I,L,S,W,D1,D2}
+python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,normN,swapM,C,P,V,Q,G,I,L,S,W,D1,D2}
 for script in analyse decompose decision resolution; do
     python3 -B "$u/$script.py" "$run/diagnostic"
 done
@@ -214,7 +218,7 @@ cpu hotpot_positions.py /trial/fresh-pos.json /models /trial/unseen /qa
 整套诊断完成后再输出汇总。下例中各目录都是接收者在自己的机器上重建的名称。容器路径与 CPU 函数见上文。若遇到中断，保留未完成目录，改用新目录完整重跑，并在下面的列表中只采用完整的那个目录。程序拒收没有完成标记的请求。新机器的二进制若与发布指纹不一致，先核对交接环境，不要把另一份编译产物当成本组复现。
 
 ~~~bash
-series=(A B X Y H O J K C N M P V Q G I L S W D1 D2 ef R ZU)
+series=(A B X Y H O J K C N M normN swapM P V Q G I L S W D1 D2 ef R ZU)
 python3 -B "$u/export.py" "$run/all" "$run/custom" "${series[@]/#/$run/}"
 cpu retrieval.py /trial/all-slots.json /models /trial/diag "${series[@]/#/\/trial\/}"
 cpu hotpot_positions.py /trial/all-pos.json /models /trial/diag /qa

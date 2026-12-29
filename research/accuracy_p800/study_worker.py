@@ -73,7 +73,7 @@ class Switch:
         assert (pv.MERGE, pv.TARGETED, pv.GUARD_OVERLAP) == (1, 8, 1)
         original = full._budgets
         self._observed = None
-        self._norm_probe = config()["arms"] in ("U","Z","ZU")
+        self._norm_probe = config()["arms"] in ("U","Z","ZU","n")
 
         def observed(device, policy):
             assert self._observed is not None and self._observed[0] == policy
@@ -97,10 +97,10 @@ class Switch:
     def read_overwrite(self, arm):
         counts = dict(self._replace_counts)
         assert counts == {t: 48 for t in (8192, 16384, 24576, 32768)}, counts
-        assert len(self._capture_layers) == (48 if arm in ("C","M","N") else 0)
+        assert len(self._capture_layers) == (48 if arm in ("C","M","N","m","n") else 0)
         proof = {}
-        if arm in ("M","N"):
-            ops = ("expert","qkv","o") if arm=="N" else ("expert",)
+        if arm in ("M","N","m","n"):
+            ops = {"M":("expert",),"m":("qkv","o")}.get(arm,("expert","qkv","o"))
             assert self._shadow_prefill == {op:192 for op in ops},self._shadow_prefill
             graph={op:sum(k==op for k,_ in self._shadow_graph) for op in ops}
             assert graph == {op:48 for op in ops},graph
@@ -112,7 +112,7 @@ class Switch:
             proof=dict(replaced=dict(self._representation))
             assert proof["replaced"]=={k:192 for k in mask}
         receipt=[]
-        if arm in ("C","M","N"):
+        if arm in ("C","M","N","m","n"):
             from study_attention import check_o_replay
             receipt=check_o_replay(self)
         return dict(layers=counts,decode_layers=len(self._capture_layers),stable=self._stable_checks,

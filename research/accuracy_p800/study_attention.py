@@ -93,7 +93,7 @@ def vendor_attention(worker, arm):
     native = KunlunAttentionImpl.forward
     production = runtime._attention
     assert native is not production
-    if arm in ("C","M","N"):
+    if arm in ("C","M","N","m","n"):
         refresh_decode_boundary(worker)
     caches = {}
     # I/L/G isolate Q, K and Q+K. S/W add V to I/L. P, V and Q are
@@ -132,7 +132,7 @@ def vendor_attention(worker, arm):
         if attn_metadata is None:
             return out
         is_decode = attn_metadata.num_prefill_tokens == 0
-        if is_decode and arm not in ("C","M","N"):
+        if is_decode and arm not in ("C","M","N","m","n"):
             return out
         assert kv_cache.shape[0] == 2 and query.dtype == key.dtype == value.dtype == torch.bfloat16
         assert not any(v is not None for v in extra)
@@ -166,7 +166,7 @@ def vendor_attention(worker, arm):
 
 
 def upstream_controls(worker, arm):
-    """N uses vendor W8A8 expert and linear operations. M restores only experts.
+    """N/n use vendor experts and dense ops, M vendor experts, m vendor dense ops.
 
     Keep both snapshots of the loader scales. The vendor and our functions
     consume distinct, verified units. Calls on the overwritten outputs do not
@@ -205,8 +205,9 @@ def upstream_controls(worker, arm):
         mark("qkv" if layer.prefix.endswith(".qkv_proj") else "o",layer,x)
         return result
 
-    runtime._moe = experts
-    if arm=="N":
+    if arm!="m":
+        runtime._moe = experts
+    if arm in ("N","m","n"):
         runtime._dense = dense
 
 
@@ -276,9 +277,9 @@ class CounterfactualWorker(PackedDecodeWorker):
         self._capture_layers = set()
         self._stable_enabled = False
         self._stable_checks = {}
-        if arm in ("C", "M", "N", "P", "V", "Q", "G", "I", "L", "S", "W"):
+        if arm in ("C", "M", "N", "m", "n", "P", "V", "Q", "G", "I", "L", "S", "W"):
             vendor_attention(self, arm)
-            if arm in ("M","N"):
+            if arm in ("M","N","m","n"):
                 upstream_controls(self, arm)
         elif arm == "D":
             stable_attention(self)

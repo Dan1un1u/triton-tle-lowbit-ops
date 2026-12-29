@@ -21,7 +21,7 @@ VENDOR = {
     "experts_two_orders": {"Y":.5,"A":-.5,"B":.5,"X":-.5},
 }
 ORDER = ["AB","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","EF","EQ",
-         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER","FU","BU","AU","EU","EZ","BZ","AZ","ZU","PG","GQ","PI","PL","VS","VW","SQ","WQ","IG","LG","IS","LW"]
+         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER","FU","BU","AU","EU","EZ","BZ","AZ","ZU","PG","GQ","PI","PL","VS","VW","SQ","WQ","IG","LG","IS","LW","Nn","Bn","Nm","mC"]
 
 
 def weighted(tasks,v,draws=20000,seed=291222):
@@ -154,7 +154,14 @@ def run(data):
         report["three_factors"]=full_factor(data)
     if set("PILGVSWQ")<=set(data):
         report["representations"]=full_factor(data,"PILGVSWQ",("q","k","v"))
-    for path in ("BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
+    if set("NMmC")<=set(data):
+        idx,t,y=aligned(data,"NMmC")
+        f=weighted(t,((y["M"]-y["N"])+(y["C"]-y["m"]))/2)
+        g=weighted(t,((y["m"]-y["N"])+(y["C"]-y["M"]))/2)
+        h=weighted(t,y["C"]+y["N"]-y["M"]-y["m"])
+        assert abs(f["change"]+g["change"]-weighted(t,y["C"]-y["N"])["change"])<1e-10
+        report["upstream_orders"]=dict(projections=f,experts=g,interaction=h)
+    for path in ("BNmC","BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
         if set(path)<=set(data):
             report[path]=paths(data,path)
     return report
