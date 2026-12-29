@@ -1,0 +1,633 @@
+{
+ "binary": {
+  "ffn_rank": {
+   "device_elf": "bb42c98acb27e3c65c974def17fa2c5792c4634f77ba1e83bc8987c86a8e35b1",
+   "entries": {
+    "10": {
+     "bytes": 3660,
+     "code_sha256": "d3c0d7e5366863fa398f7bb904f2150a136a865d69258cda81935e60ae5a1b00",
+     "load32": [
+      6,
+      601,
+      603
+     ],
+     "n": 646,
+     "resources": {
+      "group_segment_fixed_size": 0,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 26,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 23,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 0
+      },
+      "ds_write": {
+       "count": 0
+      },
+      "global_load_dwordx2": {
+       "count": 0
+      },
+      "global_load_dwordx4": {
+       "count": 32,
+       "first": 354,
+       "last": 568
+      },
+      "s_barrier": {
+       "count": 0
+      },
+      "s_waitcnt": {
+       "count": 46,
+       "first": 5,
+       "last": 640
+      },
+      "v_dot4": {
+       "count": 64,
+       "first": 358,
+       "last": 573
+      },
+      "v_exp_": {
+       "count": 1,
+       "first": 275,
+       "last": 275
+      },
+      "v_rcp_": {
+       "count": 1,
+       "first": 308,
+       "last": 308
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_111selected_mvILi2ELi0ELi0ELi4EEEvNS_4WorkEPKtPiPf",
+     "unknown": 0
+    }
+   },
+   "library": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "target": "hipv4-amdgcn-amd-amdhsa--gfx936"
+  },
+  "ffn_tail": {
+   "device_elf": "a5d5cea2b59b6ff69358b2158a36e0174a4289ac97c6a6f8b220a607ceaa0e12",
+   "entries": {
+    "140": {
+     "bytes": 3800,
+     "code_sha256": "2c40944f5ce85532e10e1b7c3f63b1e7d1c3f522c5f6b8c5e079d81417b718f3",
+     "load32": [
+      6,
+      7,
+      271
+     ],
+     "n": 638,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 20,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 77,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 610,
+       "last": 613
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 601,
+       "last": 601
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 16,
+       "last": 94
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 272,
+       "last": 286
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 605,
+       "last": 605
+      },
+      "s_waitcnt": {
+       "count": 35,
+       "first": 5,
+       "last": 615
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 466,
+       "last": 540
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 85,
+       "last": 289
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 95,
+       "last": 377
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi16EEEvNS_4TaskE",
+     "unknown": 0
+    },
+    "144": {
+     "bytes": 3820,
+     "code_sha256": "3cbfd61e6bcf3e6e6239a5c72dce7fd40700ee0b8442093cf687d94d7d8a0628",
+     "load32": [
+      5,
+      6,
+      273
+     ],
+     "n": 643,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 20,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 76,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 615,
+       "last": 618
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 606,
+       "last": 606
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 20,
+       "last": 98
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 274,
+       "last": 288
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 610,
+       "last": 610
+      },
+      "s_waitcnt": {
+       "count": 39,
+       "first": 4,
+       "last": 620
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 471,
+       "last": 545
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 90,
+       "last": 291
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 99,
+       "last": 382
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi48EEEvNS_4TaskE",
+     "unknown": 0
+    },
+    "148": {
+     "bytes": 3824,
+     "code_sha256": "e89e88910f1790061fa7d839774b8e9cfefe4eaa9609c9bc1a371330c7e57daf",
+     "load32": [
+      6,
+      7,
+      70
+     ],
+     "n": 636,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 22,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 77,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 608,
+       "last": 611
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 599,
+       "last": 599
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 109,
+       "last": 187
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 72,
+       "last": 95
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 603,
+       "last": 603
+      },
+      "s_waitcnt": {
+       "count": 33,
+       "first": 5,
+       "last": 613
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 469,
+       "last": 538
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 117,
+       "last": 308
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 124,
+       "last": 380
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi80EEEvNS_4TaskE",
+     "unknown": 0
+    },
+    "152": {
+     "bytes": 3820,
+     "code_sha256": "b166aad7adada5917f0964958d3ddfd0c837d252c8bafddc749c11edb25e7b35",
+     "load32": [
+      6,
+      7,
+      280
+     ],
+     "n": 645,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 20,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 77,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 617,
+       "last": 620
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 608,
+       "last": 608
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 24,
+       "last": 103
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 281,
+       "last": 295
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 612,
+       "last": 612
+      },
+      "s_waitcnt": {
+       "count": 37,
+       "first": 5,
+       "last": 622
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 473,
+       "last": 547
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 97,
+       "last": 298
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 104,
+       "last": 384
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi144EEEvNS_4TaskE",
+     "unknown": 0
+    },
+    "156": {
+     "bytes": 3820,
+     "code_sha256": "1e080eab4312ac5211e3a1e40c10b2123c5805cd443b6ff26828d21152357263",
+     "load32": [
+      5,
+      6,
+      30
+     ],
+     "n": 635,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 22,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 77,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 607,
+       "last": 610
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 598,
+       "last": 598
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 108,
+       "last": 186
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 56,
+       "last": 97
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 602,
+       "last": 602
+      },
+      "s_waitcnt": {
+       "count": 33,
+       "first": 4,
+       "last": 612
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 468,
+       "last": 537
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 116,
+       "last": 307
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 123,
+       "last": 379
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi112EEEvNS_4TaskE",
+     "unknown": 0
+    },
+    "64": {
+     "bytes": 3808,
+     "code_sha256": "2824fce4bab93bcc5e7bd79ba2cb287f7d993016757030c95536619ab1888cd4",
+     "load32": [
+      6,
+      269,
+      580
+     ],
+     "n": 640,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 20,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 76,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 612,
+       "last": 615
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 603,
+       "last": 603
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 15,
+       "last": 92
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 270,
+       "last": 284
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 607,
+       "last": 607
+      },
+      "s_waitcnt": {
+       "count": 36,
+       "first": 5,
+       "last": 617
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 465,
+       "last": 539
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 84,
+       "last": 287
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 93,
+       "last": 376
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi0EEEvNS_4TaskE",
+     "unknown": 0
+    }
+   },
+   "library": "08c2df8236d69f8fd61cc64c1785893e62e4d85716b3ad60c087a66e4a6ce939",
+   "target": "hipv4-amdgcn-amd-amdhsa--gfx936"
+  },
+  "prior_ffn_rank": {
+   "device_elf": "bb42c98acb27e3c65c974def17fa2c5792c4634f77ba1e83bc8987c86a8e35b1",
+   "entries": {
+    "10": {
+     "bytes": 3660,
+     "code_sha256": "d3c0d7e5366863fa398f7bb904f2150a136a865d69258cda81935e60ae5a1b00",
+     "load32": [
+      6,
+      601,
+      603
+     ],
+     "n": 646,
+     "resources": {
+      "group_segment_fixed_size": 0,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 26,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 23,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 0
+      },
+      "ds_write": {
+       "count": 0
+      },
+      "global_load_dwordx2": {
+       "count": 0
+      },
+      "global_load_dwordx4": {
+       "count": 32,
+       "first": 354,
+       "last": 568
+      },
+      "s_barrier": {
+       "count": 0
+      },
+      "s_waitcnt": {
+       "count": 46,
+       "first": 5,
+       "last": 640
+      },
+      "v_dot4": {
+       "count": 64,
+       "first": 358,
+       "last": 573
+      },
+      "v_exp_": {
+       "count": 1,
+       "first": 275,
+       "last": 275
+      },
+      "v_rcp_": {
+       "count": 1,
+       "first": 308,
+       "last": 308
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_111selected_mvILi2ELi0ELi0ELi4EEEvNS_4WorkEPKtPiPf",
+     "unknown": 0
+    }
+   },
+   "library": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "target": "hipv4-amdgcn-amd-amdhsa--gfx936"
+  },
+  "prior_ffn_tail": {
+   "device_elf": "1b804a25ec834feef955edebda366f3c45200236a85f69aff4c274d227670050",
+   "entries": {
+    "64": {
+     "bytes": 3816,
+     "code_sha256": "384eb0cef400cfec14a0f961e77ac6f96a85fc813147484e8075fc3cf26ab915",
+     "load32": [
+      6,
+      269,
+      581
+     ],
+     "n": 641,
+     "resources": {
+      "group_segment_fixed_size": 512,
+      "private_segment_fixed_size": 0,
+      "sgpr_count": 20,
+      "sgpr_spill_count": 0,
+      "vgpr_count": 76,
+      "vgpr_spill_count": 0,
+      "wavefront_size": 64
+     },
+     "spans": {
+      "ds_read": {
+       "count": 4,
+       "first": 613,
+       "last": 616
+      },
+      "ds_write": {
+       "count": 1,
+       "first": 604,
+       "last": 604
+      },
+      "global_load_dwordx2": {
+       "count": 6,
+       "first": 15,
+       "last": 92
+      },
+      "global_load_dwordx4": {
+       "count": 12,
+       "first": 270,
+       "last": 284
+      },
+      "s_barrier": {
+       "count": 1,
+       "first": 608,
+       "last": 608
+      },
+      "s_waitcnt": {
+       "count": 36,
+       "first": 5,
+       "last": 618
+      },
+      "v_dot4": {
+       "count": 48,
+       "first": 466,
+       "last": 540
+      },
+      "v_exp_": {
+       "count": 12,
+       "first": 84,
+       "last": 287
+      },
+      "v_rcp_": {
+       "count": 13,
+       "first": 93,
+       "last": 376
+      }
+     },
+     "symbol": "_ZN12_GLOBAL__N_16tail16ILi60ELi4ELi5ELi0EEEvNS_4TaskE",
+     "unknown": 0
+    }
+   },
+   "library": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+   "target": "hipv4-amdgcn-amd-amdhsa--gfx936"
+  }
+ },
+ "bus": 213,
+ "contract": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "record": "529231b485eb1453ad9406315284725f5b1d3a69d2852a6d95f86c49b941b041",
+ "source": "b884c5c4205454f3291bddb44ba344cd02bcf502",
+ "verified": true
+}
