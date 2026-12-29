@@ -69,9 +69,29 @@ def decode(graphs,opts=""):
                 components={k:describe(v) for k,v in nodes.items()})
 
 
-def prefill(gpu,*,positions=None):
-    tops=[i for i,v in enumerate(gpu) if "topkGatingSoftmax" in v["name"]]
-    assert len(tops)==192,len(tops)
+def anchors(gpu,expected=None):
+    """Do not mistake a missing standalone histogram for missing dispatch."""
+    legacy=[i for i,v in enumerate(gpu) if "topkGatingSoftmax" in v["name"]]
+    fused=[i for i,v in enumerate(gpu) if "select8<" in v["name"]]
+    assert (len(legacy),len(fused)) in ((192,0),(0,192)),(len(legacy),len(fused))
+    if expected is not None:
+        assert bool(fused)==expected
+    return legacy or fused,bool(fused)
+
+
+def product_signature(graphs,mode):
+    tune={160:256,164:272,168:336}[mode]
+    head="selected_mv<2,0,5,4>"
+    tail=f"tail16<60,4,5,{tune}>"
+    assert len(graphs)==127
+    for group in graphs:
+        names=[x["name"].replace(" ","") for x in group]
+        assert sum(head in k for k in names)==48 and sum(tail in k for k in names)==48
+    return dict(gate=head,tail=tail,sites_each=127*48)
+
+
+def prefill(gpu,*,positions=None,expected=None):
+    tops,fused=anchors(gpu,expected)
     totals=collections.defaultdict(list)
     chunks=[collections.Counter() for _ in range(4)]
     names=collections.Counter()
@@ -95,7 +115,11 @@ def prefill(gpu,*,positions=None):
                 "gate_swiglu":[gate],"encode":[gate+1],"down":[down],
                 "weighted_merge_and_next_norm":list(range(down+1,end+1))}
         assert sorted(j for idx in groups.values() for j in idx)==list(range(-2,end+1))
-        if "histogram" in name(1):
+        if fused:
+            assert gate==4 and all(n in name(j) for j,n in enumerate(["scan","starts","scatter"],1))
+            # The selection time also includes building the per-CTA histogram.
+            names["select8_with_histogram"]+=1
+        elif "histogram" in name(1):
             assert all(n in name(j) for j,n in enumerate(["histogram","scan","starts","scatter"],1))
         else:
             assert any("radix_sort" in name(j) for j in groups["dispatch"])
@@ -136,7 +160,13 @@ def collect(folder,pair=0):
             assert a["ffn_graph"]==r["samples"][2*pair]["audit"]["ffn_graph"]
             if j and plan["decode_pair"]!="duplicate": opts=plan["decode_pair"]
         d=decode(graphs,opts)
-        z=prefill(gpu)
+        is_new=arm.removesuffix("+cross")=="p_top8"
+        z=prefill(gpu,expected=is_new)
+        if is_new:
+            assert a["pv"]["calls"]==192 and z["counts"]["select8_with_histogram"]==192
+            z["selection_symbol"]=gpu[anchors(gpu,True)[0][0]]["name"]
+        if j and plan.get("packed_decode") in (160,164,168):
+            d["handoff"]=product_signature(graphs,plan["packed_decode"])
         assert z["counts"]["joint"]==(188 if arm.endswith("+cross") else 0)
         by[arm]=dict(file_sha=sha(raw),prefill=z,decode=d)
         del gpu,graphs

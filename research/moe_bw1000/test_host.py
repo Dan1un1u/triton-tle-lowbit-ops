@@ -1806,6 +1806,19 @@ class SegmentLayout(unittest.TestCase):
         self.assertEqual(pair_payload("merge_64"),("lane4_fraction","lane4_fraction_next","restore_mix"))
         with self.assertRaises(KeyError): pair_payload("send_unknown")
 
+    def test_prefill_trace_requires_all_calls_on_one_route(self):
+        from paired_trace import anchors,product_signature
+        base=[dict(name="void topkGatingSoftmax")] * 192
+        fused=[dict(name="void top8::select8<8,true,0>")] * 192
+        self.assertFalse(anchors(base,False)[1])
+        self.assertTrue(anchors(fused,True)[1])
+        for subset in (base,base+fused,fused[:-1],fused[:-1]+base[:1]):
+            with self.assertRaises(AssertionError): anchors(subset,True)
+        graph=[dict(name="selected_mv<2, 0, 5, 4>"),dict(name="tail16<60,4,5,272>")]*48
+        self.assertEqual(product_signature([graph]*127,164)["sites_each"],6096)
+        with self.assertRaises(AssertionError): product_signature([graph]*127,160)
+        with self.assertRaises(AssertionError): product_signature([graph]*126+[graph[:-1]],164)
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,

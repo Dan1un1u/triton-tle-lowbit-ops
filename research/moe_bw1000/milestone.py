@@ -59,6 +59,10 @@ def vendor(op,arm):
     assert all(r["vendor"]["solution"]=="13001+23001" for r in rows)
     endpoints={"gate":"adaptive","swiglu":"restore16","down":"panel16",
                "moe":arm,"routed":arm}
+    if arm=="p_top8":
+        assert set(op["selection_edge"])=={"concentrated","balanced","rotating","ties","wide"}
+        assert all(case["diff"]==[0]*8 for case in op["selection_edge"].values())
+        endpoints["scores"]=arm
     out={}
     for key,impl in endpoints.items():
         trials=t["vendor/runs/"+key]["entries"]
@@ -106,6 +110,10 @@ def replay(op,pmc,arm):
                 val["useful_TOPs"]=useful/node["us"]/1e6
     subgraphs={label:{v:q["mean_of_medians_us"] for v,q in op["timing"][label]["entries"].items()
                       if v in ("s296",arm)} for label in ("experts","from_topk") if label in op["timing"]}
+    if arm=="p_top8":
+        subgraphs["from_logits"]={v:q["mean_of_medians_us"] for v,q in
+                                   op["timing"]["from_logits"]["entries"].items()}
+        assert set(subgraphs["from_logits"])=={"p_u1","p_top8"}
     return dict(site=case,rank=0,peak_relative_l2=worst,on_device=entry,graph_us=subgraphs,
         external_fp16=vendor(op,arm),
         first_use_s={n:v.get("first_use_s") for n,v in sites.items()})
@@ -120,8 +128,21 @@ def combine(pair,trace,op,pmc,decode=None):
         assert decode["study"]==result["study"] and decode["bus"]==result["bus"]
         assert decode["index"]==op["fixture"]
         live=pair["decode_capture"]["overrides"]
-        assert live["tail"]["mode"]==decode["packed_mode"]
-        for component,library in (("gate","ffn_rank"),("tail","ffn_tail")):
+        writer="ffn_rank"
+        if decode.get("product_mode"):
+            writer="ffn_product"
+            assert live["gate"]["kernel_mode"]==decode["product_gate"]==13
+            assert live["tail"]["mode"]==decode["product_mode"]==164
+            assert decode["packed_mode"]==64 and decode["poison_checks"]==12
+            assert set(decode["projection"])>={"productgate","producttail"}
+            graph=trace["arms"][arm]
+            assert graph["decode"]["handoff"]==dict(
+                gate="selected_mv<2,0,5,4>",tail="tail16<60,4,5,272>",sites_each=6096)
+            if arm=="p_top8+cross":
+                assert graph["prefill"]["counts"]["select8_with_histogram"]==192
+        else:
+            assert live["tail"]["mode"]==decode["packed_mode"]
+        for component,library in (("gate",writer),("tail","ffn_tail")):
             assert live[component]["library"]==decode["compiled"][library]
         result["decode_lab"]=decode["projection"]
     return result
