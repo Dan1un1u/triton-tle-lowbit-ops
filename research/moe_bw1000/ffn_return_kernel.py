@@ -13,6 +13,7 @@ from ffn_ratio_device import _multiplier,_round_product
 from mix_norm import _parity_sum
 from ffn_escape import _put,_bits
 from ffn_relative import _publish,_consume
+from ffn_e4m5 import _packet10,_return10
 
 
 @triton.jit
@@ -85,7 +86,9 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
             z=_restore(A,S,W,M,N,1)
         else:
             z=_bf(_restore(A,S,W,M,N,1),True)
-        if G<=-3000:
+        if G==-4010 or G==-4014:
+            _packet10(Y,H,A,W,row,first,valid,M,N,-G-4000)
+        elif G<=-3000:
             _publish(Y,H,z,S,row,first,valid,M,N,G==-3001)
         elif G<=-2000:
             _put(Y,H,z,row,first,valid,M,N,-G-2000)
@@ -156,7 +159,9 @@ def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
 @triton.jit
 def _decode_one(A,H,row,col,G:tl.constexpr,Step=None):
     q=tl.load(A+row*2048+col)
-    if G<=-3000:
+    if G==-4010 or G==-4014:
+        v=_return10(q,H,Step,row,col,-G-4000)
+    elif G<=-3000:
         v=_consume(q,H,Step,row,col)
     elif G<=-2000:
         v=_bits(q,H,row,col,-G-2000).to(tl.bfloat16,bitcast=True).to(tl.float32)
@@ -242,13 +247,15 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
 
 def send(c,w,s,u,packet,g,info=None,fast=False,publish=64):
     escape=-2254<=g<=-2015
-    relative=g in (-3000,-3001)
+    relative=g in (-3000,-3001,-4010,-4014)
     assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204,-1304,-1404) or escape or relative)
     assert not fast or g>0
     assert publish==64 or ((g==-1204 or relative) and publish in (128,256))
     q=c.new_empty((65536,2048),dtype=torch.int8 if g and not (escape or relative) else torch.uint8)
     width=4 if g in (-404,-804,-1204,-1304,-1404) else abs(g)
-    if relative:
+    if g in (-4010,-4014):
+        h=q.new_empty((65536,512),dtype=torch.uint8)
+    elif relative:
         h=q.new_empty((65536,512),dtype=torch.int16)
     elif escape:
         h=q.new_empty((65536*3072,))

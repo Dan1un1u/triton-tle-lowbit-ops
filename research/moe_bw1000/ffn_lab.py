@@ -299,6 +299,7 @@ def main():
     parser.add_argument("--escape",action="store_true",help="M175 lossless BF16 Down exponent escape bytes")
     parser.add_argument("--relative",action="store_true",help="M177 12-bit Down messages using the pre-existing activation scale")
     parser.add_argument("--continuous",action="store_true",help="M179 compare direct encoding with a rounded BF16 bridge")
+    parser.add_argument("--e4m5",action="store_true",help="M181 read activation scales in the receiver, 10-bit messages")
     parser.add_argument("--ratio-grid",action="store_true",help="M163 verify integer codes over the BF16 exponent range")
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
     parser.add_argument("--direct-peak",action="store_true",help="M164 bitwise quotient and direct ratio pairs")
@@ -332,6 +333,7 @@ def main():
     if args.escape: assert args.transport and not (args.row_receive or args.lane_transport or args.direct_peak)
     if args.relative: assert args.transport and not (args.row_receive or args.lane_transport or args.direct_peak or args.escape)
     if args.continuous: assert args.transport and not (args.relative or args.row_receive or args.lane_transport or args.direct_peak or args.escape)
+    if args.e4m5: assert args.transport and not (args.continuous or args.relative or args.row_receive or args.lane_transport or args.direct_peak or args.escape)
     if args.direct_peak: assert args.transport
     if args.lane_transport: assert args.transport and not args.direct_peak and not args.row_receive
     if args.fractional_steps: assert args.lane_transport

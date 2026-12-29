@@ -23,6 +23,28 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_e4m5_rounding_grid(self):
+        import struct
+        def f(x):
+            return struct.unpack('!f',struct.pack('!I',x))[0]
+        def u(x):
+            return struct.unpack('!I',struct.pack('!f',x))[0]
+        for top in (10,14):
+            bias=(top-15+127)<<23
+            threshold=2.**(top-14)
+            def restore(m):
+                a=f((m<<18)+bias)
+                return min(a,a*2-threshold)
+            def encode(v):
+                return min(511,(u(max(v,v*.5+.5*threshold))-bias+131072)>>18)
+            for m in range(512):
+                exact=((m&31)+32*(m>=32))*2.**(max(1,m>>5)+top-20)
+                self.assertEqual(exact,restore(m))
+                self.assertEqual(encode(exact),m)
+                if m!=511:
+                    self.assertEqual(encode((exact+restore(m+1))*.5),m+1)
+            self.assertEqual(encode(2.**20),511)
+
     def test_product_block_contrast(self):
         from product_pairs import stats
         r=stats([[100+i,108+i,112+i,104+i] for i in range(16)])

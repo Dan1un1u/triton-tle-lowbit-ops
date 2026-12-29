@@ -74,7 +74,10 @@ def checks(d,buf,consumer,tag,sample,g):
         v,info=ffn_escape.audit(d,buf,-g-2000)
         wrong=info["wrong"]
     else:
-        if g in (-1304,-1404):
+        if g in (-4010,-4014):
+            from ffn_e4m5 import reference as e4_reference
+            ref,v,domain=e4_reference(d,-g-4000)
+        elif g in (-1304,-1404):
             import ffn_continuous
             ref,v=ffn_continuous.reference(d,g==-1404)
         elif relative:
@@ -89,7 +92,7 @@ def checks(d,buf,consumer,tag,sample,g):
     norm="next_gamma" in d
     out=consumer(tag,buf,False)[0]
     rated=consumer(tag,buf,norm)
-    if g in (-1204,-1304,-1404):
+    if g in (-1204,-1304,-1404,-4010,-4014):
         # Exact FP32 expansion has more than BF16 precision. Pass the
         # independently merged BF16 into the production postprocessing
         # with one identity route, avoiding an extra projection rounding.
@@ -118,6 +121,8 @@ def checks(d,buf,consumer,tag,sample,g):
     if relative:
         spot.update(transport="relative BF16 exponent, E5M6",scale_read_bytes=65536*4)
         assert not spot["down"]["zero_bad"] and spot["down"]["max"]<=1./129.+1.e-6
+    if g in (-4010,-4014):
+        spot.update(transport="E4M5 after applying weight scale only",scale_read_bytes=65536*4,domain=domain)
     if escape:
         spot.update(escape=info,transport="BF16 exponent window, exact")
         assert deviation["l2"]==0 and spot["down"]["l2"]==0
@@ -157,7 +162,7 @@ def one(d,report,args):
         stamp=handles[k] if probe else None
         if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
         return kernels.receive(buf,d,norm,-1204 if args.continuous else choices[k],stamp,
-                               row=k.endswith("_row") or args.lane_transport or args.escape or args.relative or args.continuous)
+                               row=k.endswith("_row") or args.lane_transport or args.escape or args.relative or args.continuous or args.e4m5)
 
     for k in choices:
         if "_direct" in k:
@@ -239,6 +244,8 @@ def one(d,report,args):
 
 def study(paths,report,args,load):
     formats=formats_for(args.direct_peak,args.row_receive,args.lane_transport)
+    if args.e4m5:
+        formats={BASE:None,"lane4_fraction":-1204,"e4m5_10":-4010,"e4m5_14":-4014}
     if args.continuous:
         from ffn_continuous import verify_inverse
         report["checked_rcp"]=verify_inverse()
