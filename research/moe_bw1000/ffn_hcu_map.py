@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False):
+def generate(tmp,lead=False,stretch=False,issue=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -82,8 +82,11 @@ def generate(tmp,lead=False,stretch=False):
     backend=make_backend(target)
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
-    assert not (lead and stretch)
-    if stretch:
+    assert sum((lead,stretch,issue))<=1
+    if issue:
+        from ffn_hcu_issue import ISSUE,edit as rotate
+        keys=tuple(ISSUE)
+    elif stretch:
         from ffn_hcu_stretch import MODE,edit as advance
         keys=tuple(MODE)
     elif lead:
@@ -101,7 +104,9 @@ def generate(tmp,lead=False,stretch=False):
             # The Down epilogue has split/join linear encodings derived from
             # the matrix layout. Change only the main MFMA grid, before the
             # layouts are propagated. Leave the small tail tile alone.
-            if lead or stretch:
+            if issue:
+                source=text
+            elif lead or stretch:
                 source=advance(text,key)
             elif key in ("original","more_a","more_b"):
                 source=early(tmp/(label+".ttir"),key,backend,opt)
@@ -115,6 +120,8 @@ def generate(tmp,lead=False,stretch=False):
             meta={}
             ll=backend.make_llir(obj.module,meta,opt)
             asm=backend.make_amdgcn(ll,meta,opt)
+            if issue:
+                asm,issue_log=rotate(asm,label,key)
             raw=backend.make_hsaco(asm,meta,opt)
             folder.with_suffix(".hsaco").write_bytes(raw)
             folder.with_suffix(".s").write_text(asm)
@@ -124,16 +131,23 @@ def generate(tmp,lead=False,stretch=False):
                 binary=sha256(raw).hexdigest(),code=code_hash(raw),shared=meta["shared"],
                 stats=stats,ops={k:asm.count(k) for k in (
                     "v_mmac_i32_16x16x32_i8","ds_read","ds_write","s_waitcnt","s_barrier","v_xor")})
+            if issue:
+                out[key]["issue"]=issue_log
+                control=out["original"]
+                assert issue_log["base"]==control["issue"]["issue"]
+                assert all(control[x]==out[key][x] for x in ("stats","ops","shared","ttgir"))
+                assert (control["code"]==out[key]["code"])==(key=="original")
             print(label,key,out[key]["code"][:10],stats["NumVgprs"],meta["shared"],stats["ScratchSize"],flush=True)
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
-    assert not (lead and stretch)
-    keys=tuple(MODE) if stretch else tuple(LEADS) if lead else MODES
+    from ffn_hcu_issue import ISSUE
+    assert sum((lead,stretch,issue))<=1
+    keys=tuple(ISSUE) if issue else tuple(MODE) if stretch else tuple(LEADS) if lead else MODES
     result={"flag":jit,**{m:{} for m in keys[1:]}}
     with tempfile.TemporaryDirectory(dir="/dev/shm") as work:
         tmp=Path(work)
@@ -144,7 +158,7 @@ def reproduce(jit,cert,lead=False,stretch=False):
             (tmp/(label+".ttgir")).write_text(h.asm["ttgir"])
             (tmp/(label+".ttir")).write_text(h.asm["ttir"])
         (tmp/"inputs.json").write_text(json.dumps(options))
-        flag=["stretch"] if stretch else ["lead"] if lead else []
+        flag=["issue"] if issue else ["stretch"] if stretch else ["lead"] if lead else []
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -167,8 +181,9 @@ def reproduce(jit,cert,lead=False,stretch=False):
                     metadata=SimpleNamespace(shared=v["shared"],num_warps=h.metadata.num_warps))
         cert.update(jit={k:binary_id(v) for k,v in jit.items()},objects=parsed,options=options,
             work={k:proxy(128,256,64,*w) for k,w in zip(MODES[:3],((2,4),(1,8),(4,2)))})
-        if lead or stretch:
+        if lead or stretch or issue:
             cert["work"]={k:proxy(128,256,64,2,4) for k in keys}
+            if issue: cert["issue_schedule"]=ISSUE
             if stretch: cert["dot_repeats"]=MODE
             if lead: cert["vgpr_lookahead"]=LEADS
     return result
@@ -196,4 +211,4 @@ def controls(record,d,report):
 
 
 if __name__=="__main__":
-    generate(Path(sys.argv[1]),sys.argv[2:]==["lead"],sys.argv[2:]==["stretch"])
+    generate(Path(sys.argv[1]),sys.argv[2:]==["lead"],sys.argv[2:]==["stretch"],sys.argv[2:]==["issue"])

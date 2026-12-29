@@ -511,6 +511,20 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(exponent(0x3fff),122)
         with self.assertRaises(ValueError): exponent(0x7f80)
 
+    def test_issue_ir(self):
+        from ffn_hcu_issue import ISSUE, order, registers, edit
+        self.assertEqual(registers("ds_write_b64 v72, v[90:91] offset:16384"),{72,90,91})
+        for name,n in (("gate",67),("down",66)):
+            for key,(first,delay,at) in ISSUE.items():
+                x=order(name,key)
+                self.assertEqual(sorted(x),list(range(n)))
+                self.assertEqual(x.index(6),4 if first else 6)
+                self.assertEqual(x[-1],n-1)
+                self.assertEqual(x.index(59),59-delay)
+                self.assertEqual(x.index(4)+1,x.index(5))
+                self.assertEqual([v for v in x if 58<=v<n-1],list(range(58,n-1)))
+                with self.assertRaises(ValueError): edit("no matched loop",name,key)
+
     def test_stretch_ir(self):
         from ffn_hcu_stretch import edit, MODE
         q="    %out = tt.dot %x0, %w1, %a_1#0 : tensor<64x64xi8, #i> * tensor<64x256xi8, #w> -> tensor<64x256xi32, #o>\n"
