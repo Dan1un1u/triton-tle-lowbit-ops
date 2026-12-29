@@ -1,0 +1,1870 @@
+{
+  "n": 32,
+  "checks": {
+    "same_slot_runs": 128,
+    "ids_changed": 0,
+    "correct_changed": 0,
+    "initial_flips": 15,
+    "confirms_all": 12,
+    "confirms_most": 13,
+    "reversed": 0
+  },
+  "cases": {
+    "248": {
+      "original": {
+        "task": "lookup",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "285": {
+      "original": {
+        "task": "squad",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "50": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "123": {
+      "original": {
+        "task": "lookup",
+        "first": 7,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "232": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "145": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "358": {
+      "original": {
+        "task": "hotpot",
+        "first": 3,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 3,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 3,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": -1,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 3,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": -1,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        0,
+        -1,
+        0
+      ]
+    },
+    "331": {
+      "original": {
+        "task": "squad",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "348": {
+      "original": {
+        "task": "lookup",
+        "first": 21,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 21,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 21,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 74,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 21,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 63,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        0,
+        -1,
+        0
+      ]
+    },
+    "5": {
+      "original": {
+        "task": "squad",
+        "first": 31,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 31,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 31,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 20,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 31,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 20,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "378": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "215": {
+      "original": {
+        "task": "lookup",
+        "first": 1,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 1,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 1,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 57,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 1,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 87,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "264": {
+      "original": {
+        "task": "lookup",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        0,
+        -1,
+        -1
+      ]
+    },
+    "137": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "234": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "127": {
+      "original": {
+        "task": "lookup",
+        "first": 35,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 35,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 35,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 63,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 35,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 35,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "332": {
+      "original": {
+        "task": "lookup",
+        "first": 7,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "61": {
+      "original": {
+        "task": "squad",
+        "first": 8,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 8,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 8,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 57,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 8,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 57,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "98": {
+      "original": {
+        "task": "lookup",
+        "first": 2,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 2,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 2,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 2,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 2,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 2,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "103": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "32": {
+      "original": {
+        "task": "squad",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 1,
+        "e": 1,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 1,
+          "e": 1,
+          "f": 0
+        }
+      },
+      "directions": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "353": {
+      "original": {
+        "task": "squad",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "230": {
+      "original": {
+        "task": "lookup",
+        "first": 49,
+        "pre_eos": true,
+        "benefit_E": -1,
+        "e": 0,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 49,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 49,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 49,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 49,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 49,
+          "pre_eos": true,
+          "benefit_E": -1,
+          "e": 0,
+          "f": 1
+        }
+      },
+      "directions": [
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "227": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "192": {
+      "original": {
+        "task": "hotpot",
+        "first": 19,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 19,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 19,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 19,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 19,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 19,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "213": {
+      "original": {
+        "task": "hotpot",
+        "first": 5,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 6,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "366": {
+      "original": {
+        "task": "hotpot",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 1,
+        "f": 1
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 1,
+          "f": 1
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "175": {
+      "original": {
+        "task": "squad",
+        "first": 6,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 6,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 6,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 19,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 25,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 27,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "200": {
+      "original": {
+        "task": "lookup",
+        "first": 40,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 40,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 40,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": 40,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 65,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 40,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "225": {
+      "original": {
+        "task": "squad",
+        "first": 0,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "squad",
+          "first": 0,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "254": {
+      "original": {
+        "task": "hotpot",
+        "first": 5,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "hotpot",
+          "first": -1,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "hotpot",
+          "first": 5,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "47": {
+      "original": {
+        "task": "lookup",
+        "first": 7,
+        "pre_eos": true,
+        "benefit_E": 0,
+        "e": 0,
+        "f": 0
+      },
+      "reruns": {
+        "main": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "repeat": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rotate": {
+          "task": "lookup",
+          "first": -1,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot2": {
+          "task": "lookup",
+          "first": 7,
+          "pre_eos": true,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        },
+        "rot3": {
+          "task": "lookup",
+          "first": 75,
+          "pre_eos": false,
+          "benefit_E": 0,
+          "e": 0,
+          "f": 0
+        }
+      },
+      "directions": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

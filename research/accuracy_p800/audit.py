@@ -85,6 +85,54 @@ def verify_release(folder):
     print("fixed trajectory",round(f["speedup"]["bf16"]["wall_s"],5),"x")
 
 
+def verify_page_cases(source, folder):
+    scans=as_rows(folder/"requests.csv")
+    book=load(folder/"observations.json")
+    assert book["n"]==32 and len(scans)==320
+    assert load(folder/"runs.json")["same_physical_device"]
+    data=decompose.load(source)
+    chosen=[int(i) for i in book["cases"]]
+    assert {i for i in data["E"] if data["E"][i]["correct"]!=data["F"][i]["correct"]}<=set(chosen)
+    record={(int(r["case"]),r["phase"],r["arm"]):r for r in scans}
+    assert len(record)==len(scans)
+    checks=Counter({"correct_changed":0,"ids_changed":0,"reversed":0})
+    map_slot={}
+    phases=("main","rotate","rot2","rot3")
+    diffs=0
+    for i in chosen:
+        saved=book["cases"][str(i)]
+        for arm in "EF":
+            old=data[arm][i]
+            for off,key in enumerate((*phases,"repeat")):
+                row=record[i,key,arm]
+                slot=int(row["slot"])
+                assert (i-off)%4==slot and row["page"]==map_slot.setdefault(slot,row["page"])
+                assert row["input_sha256"]==old["input_sha256"] and int(row["replays"])==127
+                assert int(row["correct"])==saved["reruns"][key][arm.lower()]
+                if key in ("main","repeat"):
+                    assert old["page"]==row["page"]
+                    checks["same_slot_runs"]+=1
+                    checks["correct_changed"]+=int(row["correct"]!=old["correct"])
+                    checks["ids_changed"]+=int(row["output_sha256"]!=old["output_sha256"])
+                else:
+                    diffs+=int(row["correct"]!=record[i,"main",arm]["correct"])
+        signed=int(data["E"][i]["correct"])-int(data["F"][i]["correct"])
+        dirs=[int(record[i,k,"E"]["correct"])-int(record[i,k,"F"]["correct"]) for k in phases]
+        assert dirs==saved["directions"] and signed==saved["original"]["benefit_E"]
+        if signed:
+            checks["initial_flips"]+=1
+            checks["confirms_all"]+=int(dirs==[signed]*4)
+            checks["confirms_most"]+=int(dirs.count(signed)>=3)
+            checks["reversed"]+=int(-signed in dirs)
+    assert len(set(map_slot.values()))==4
+    assert dict(checks)==book["checks"]
+    forks=[v for v in as_rows(folder/"forks.csv") if v["left"] in ("E","F")
+           and v["right"].startswith(v["left"]+".rot")]
+    assert len(forks)==192 and not any(int(v["first"])==0 for v in forks)
+    assert all(v["page_equal"]=="False" for v in forks)
+    print("rotations",len(forks),sum(int(v["by_eos"]) for v in forks),diffs)
+
+
 def verify_panel(folder):
     meta=load(folder/"runs.json")
     assert meta["same_physical_device"]
@@ -144,6 +192,7 @@ if __name__=="__main__":
     if not args.release_only:
         diag,validation=BASE/"diagnosis",BASE/"confirmation"
         verify_panel(diag)
+        verify_page_cases(diag,BASE/"pages")
         equivalent(load(diag/"resolution.json"),resolution.plan(load(diag/"decision.json")))
         verify_panel(validation)
         for root,fresh,name in ((diag,False,"DIAGNOSIS.md"),(validation,True,"CONFIRMATION.md")):

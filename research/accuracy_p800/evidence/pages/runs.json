@@ -1,0 +1,111 @@
+{
+  "same_physical_device": true,
+  "runs": {
+    "pages": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 320,
+      "config": {
+        "all_pages": true,
+        "arms": "EF",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_run.py": "5a1d30b57c55aa36804ed637781255856c47c2c8f46a870688aed20b710aec51",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          248,
+          285,
+          50,
+          123,
+          232,
+          145,
+          358,
+          331,
+          348,
+          5,
+          378,
+          215,
+          264,
+          137,
+          234,
+          127,
+          332,
+          61,
+          98,
+          103,
+          32,
+          353,
+          230,
+          227,
+          192,
+          213,
+          366,
+          175,
+          200,
+          225,
+          254,
+          47
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 8,
+        "rotate": 8,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "1c6d8cb04c0a485c4762e099aef8d32d8f82ddd34ff7c74552d91981593643eb"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "E",
+          13.725372283999604
+        ],
+        [
+          "F",
+          4.939008711997303
+        ],
+        [
+          "E",
+          4.424580597999011
+        ],
+        [
+          "F",
+          4.410254147998785
+        ],
+        [
+          "F",
+          4.397038379000151
+        ],
+        [
+          "E",
+          4.416914012002962
+        ],
+        [
+          "F",
+          4.392759643000318
+        ],
+        [
+          "E",
+          4.405217826999433
+        ]
+      ],
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    }
+  }
+}
