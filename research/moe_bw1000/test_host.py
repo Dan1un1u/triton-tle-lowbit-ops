@@ -9,6 +9,7 @@ import flow
 import tally
 import opportunity
 import summary
+import screening
 
 
 def load():
@@ -16,6 +17,14 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_order_blocks(self):
+        z=screening.by_order([4,-2]*8,repeats=80)
+        self.assertEqual(z["by_order_ms"],[4,-2])
+        self.assertEqual(z["ci95_block_ms"],[1,1])
+        self.assertEqual(z["positive_blocks"],8)
+        with self.assertRaises(AssertionError):
+            screening.by_order([1]*5)
+
     def test_mutual_tile_ownership(self):
         import random
         rng=random.Random(296)

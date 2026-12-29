@@ -85,6 +85,7 @@ cli m21 --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-solutio
 cli m21b --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-solution 13000+23001 --burst 3
 lab m22 15 --rounding --burst 3
 lab m23 15 --epilogue --burst 3
+lab m25 15 --sink --burst 3
 python3 -B "$m/opportunity.py" "$root/time.json" "$root/budget.json" \
    --lab "$root/jobs/m01/ffn-lab.json" --roof "$root/jobs/m08/ffn-roof.json"
 python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
@@ -102,7 +103,7 @@ python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
 ~~~bash
 cli trial --arms s296 bucket_maps --op-proof "$root/jobs/m05" --rounds 16 fixed
 cli boundary --arms s296 s296+cross --op-proof "$root/jobs/m13" --rounds 16 fixed
-cli combined --arms s296 bucket_maps+cross --op-proof "$root/jobs/m19" --rounds 16 fixed
+cli m19ab --arms s296 bucket_maps+cross --op-proof "$root/jobs/m19" --rounds 16 --profile-pair fixed
 python3 -B "$m/tally.py" "$root/jobs/trial" "$root/trial.json"
 cli first --arms s296 bucket_maps --op-proof "$root/jobs/m05" --limit 12 natural
 python3 -B "$m/tally.py" "$root/jobs/first" "$root/first.json"
@@ -130,3 +131,13 @@ python3 -B "$m/tally.py" "$root/jobs/first" "$root/first.json"
 ## 附加计数和双臂时间线
 
 在 `fixed` 前加 `--profile-pair` 会在所有计时完成后分别重放两次独立的请求，生成 `ffn-0.trace.json`、`ffn-1.trace.json` 和 `paired-profiles.json`。每臂一次，分析只使用设备事件和核派发序列，不再给模块绑定另一层 wrapper。带时间线的请求不得进入速度统计。正常计时必须在原交接校验通过并生成 `ffn-receipt.json` 后才可接受。M24 仅在镜像内用 CPU 读权重和 ID，运行 `python3 -B weight_traffic.py /cases results.json`，将私有采集目录只读挂载到 `/cases`，不导出原始数据。
+
+对已经完成的附加双臂时间线，使用以下命令核对帧、192 处 Prefill 和两侧全部 127 次图调用。
+
+~~~bash
+python3 -B "$m/tally.py" "$root/jobs/m19ab" "$root/m19ab.json"
+python3 -B "$m/paired_trace.py" "$root/jobs/m19ab" "$root/m19ab-timing.json"
+python3 -B "$m/screening.py" "$root/m19ab.json"
+~~~
+
+`screening.py` 汇总同一引擎内、偶数轮交替配对的均值，按连续的 AB、BA 重采样。固定轨迹只能验证执行和性能。384 题改用按任务分层的成对抽样。
