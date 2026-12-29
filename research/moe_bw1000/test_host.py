@@ -1525,6 +1525,15 @@ class SegmentLayout(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tr.infer(bad)
 
+    def test_host_interval_is_subset_of_all_admissible_stage_intervals(self):
+        from sensor_panel import interior
+        p,d=70,30
+        for slack in (0,1,10):
+            (a,b),(c,k)=interior(2,2+slack+p+d,p,d,2)
+            for s in range(2,3+slack):
+                self.assertTrue(s<a<b<s+p<c<k<s+p+d)
+        with self.assertRaises(AssertionError):interior(0,99,p,d,0)
+
     def test_final_code_verifies_isa_length_order_and_words(self):
         from hip_decode_isa import analyze
         fields={"wavefront_size":64,"sgpr_count":20,"vgpr_count":76,
