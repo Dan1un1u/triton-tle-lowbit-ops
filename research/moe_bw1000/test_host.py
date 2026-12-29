@@ -451,6 +451,26 @@ class AuditTest(unittest.TestCase):
             s["comparisons"][some]={t:{"pairs_ms":[v]*4} for t in screening.TIMES}
         self.assertEqual(screening.ablation(s)["wall"]["ci95_block_ms"],[3.,3.])
 
+    def test_expert_wave_exchange(self):
+        # In each wave the low bit selects the column, bits [3,5]
+        # identify one of the eight experts. Reductions have to start
+        # with experts 0+2 and 1+3 to preserve S296 rounding.
+        lanes=[(i//8,i%2) for i in range(64)]
+        for mask in (16,8,32):
+            lanes=[(v,lanes[i^mask]) for i,v in enumerate(lanes)]
+        for col in (0,1):
+            e=[(i,col) for i in range(8)]
+            self.assertEqual(lanes[col],
+               (((e[0],e[2]),(e[1],e[3])),((e[4],e[6]),(e[5],e[7]))))
+        for waves in (4,8):
+            write=[(b*waves+w)*2+i for b in range(1024//waves)
+                   for w in range(waves) for i in (0,1)]
+            self.assertEqual(write,list(range(2048)))
+            self.assertEqual(sorted(w+a for w in range(waves) for a in range(0,8,waves)),
+                             list(range(8)))
+        self.assertEqual(sorted(k*32+4*s+p for s in range(8) for k in range(6) for p in range(4)),
+                         list(range(192)))
+
     def test_tail_ownership(self):
         # Decode reads each (output channel, 16-byte word) exactly once per
         # expert. Reordering words must keep the reduction within an owner.

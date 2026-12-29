@@ -125,7 +125,9 @@ def decode(cases,paths,plan,r,args):
     toks=[(l,step) for step in (0,43,86,126) for l in (0,12,24,47)]
     sector=getattr(args,"sectors",False)
     modes=[31,18,19,20,21,*range(40,52)] if sector else [31,*LAYOUTS]
-    r["sector_map"]={mode:(19+(mode-40)%3 if mode>=40 else mode) for mode in modes}
+    cohort=getattr(args,"cohort",False)
+    if cohort: modes=[31,18,*range(52,58)]
+    r["sector_map"]={m:(18 if m>=52 else 19+(m-40)%3 if m>=40 else m) for m in modes}
     weights={}
     table={}
     for mode in modes:
@@ -163,4 +165,5 @@ def decode(cases,paths,plan,r,args):
         r["times"][name]=t
         print("M85",name,t["us_per_layer"],flush=True)
     r["verified"]=True
-    Path("ffn-sectors.json" if sector else "ffn-shared-decode.json").write_text(json.dumps(r,allow_nan=False)+"\n")
+    path="ffn-cohort.json" if cohort else "ffn-sectors.json" if sector else "ffn-shared-decode.json"
+    Path(path).write_text(json.dumps(r,allow_nan=False)+"\n")

@@ -207,6 +207,7 @@ def main():
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
     parser.add_argument("--sectors",action="store_true",help="Match tail lanes to a Prefill 128-byte panel")
+    parser.add_argument("--cohort",action="store_true",help="Change owners between peak reduction and GEMV")
     parser.add_argument("--known-scale",action="store_true",help="Ineligible projection with a recorded future row scale")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
@@ -239,6 +240,7 @@ def main():
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
     if args.sectors: assert args.decode and args.shared_dw
+    if args.cohort: assert args.decode and args.shared_dw and not args.sectors
     if args.materialized: assert args.vendor_solution
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)

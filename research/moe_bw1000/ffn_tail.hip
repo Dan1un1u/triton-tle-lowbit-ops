@@ -172,6 +172,100 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     }
     return;
 }
+
+// M105. Producer waves still see entire 768-channel rows. Across the
+// barrier, give each consumer wave two columns from all eight experts.
+// This moves the block barrier from after the last weight read to the
+// activation handoff. Each expert contributes a contiguous 128-byte
+// sector on a fetch. Use the exact S296 FP32 sum tree in the final wave.
+template<int Waves,int Pad,bool ReadFirst>
+__global__ __launch_bounds__(64*Waves) void cohort(Task t) {
+    using V=unsigned __attribute__((ext_vector_type(4)));
+    using Four=uint16_t __attribute__((ext_vector_type(4)));
+    static_assert(Waves==4 || Waves==8);
+    constexpr int Pitch=192+Pad;
+    __shared__ V tile[8][Pitch/4];
+    __shared__ float steps[8];
+    const int wave=threadIdx.x/64, lane=threadIdx.x%64;
+    const int expertSlot=lane/8, sub=lane%8;
+    const int col=blockIdx.x*(Waves*2)+wave*2;
+    const int expert=t.ids[expertSlot];
+    const V* w=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
+    V weight[2][6];
+    float ws=t.step[expert*2048+col+(sub&1)],prob=t.prob[expertSlot];
+    auto read=[&](){
+        #pragma unroll
+        for(int i=0;i<2;i++)
+            #pragma unroll
+            for(int k=0;k<6;k++) weight[i][k]=w[i*48+k*8];
+    };
+    if constexpr(ReadFirst) read();
+    #pragma unroll
+    for(int a=0;a<8;a+=Waves) {
+        int r=wave+a;
+        auto src=reinterpret_cast<const Four*>(t.gate)+r*384+lane;
+        float peak=0.f,val[3][4];
+        #pragma unroll
+        for(int k=0;k<3;k++) {
+            auto x=src[k*64],u=src[192+k*64];
+            #pragma unroll
+            for(int p=0;p<4;p++) {
+                val[k][p]=activation<7>(x[p],u[p]);
+                peak=fmaxf(peak,fabsf(val[k][p]));
+            }
+        }
+        if constexpr(!ReadFirst) if(!a) read();
+        float scale=rowmax<18>(peak)*(1.f/127.f);
+        if(!lane) {
+            steps[r]=scale;
+            if(!blockIdx.x && t.log_scale) t.log_scale[r]=scale;
+        }
+        float d=scale>0?scale:1.f;
+        if(d<0x1p-119f) {
+            d*=0x1p24f;
+            #pragma unroll
+            for(int i=0;i<3;i++)
+                #pragma unroll
+                for(int j=0;j<4;j++) val[i][j]*=0x1p24f;
+        }
+        float inv=__builtin_amdgcn_rcpf(d);
+        #pragma unroll
+        for(int k=0;k<3;k++) {
+            unsigned z=0;
+            #pragma unroll
+            for(int p=0;p<4;p++) {
+                float v=val[k][p],q=v*inv;
+                q=__builtin_fmaf(__builtin_fmaf(-d,q,v),inv,q);
+                z|=(__float_as_uint(q+12582912.f)&255u)<<(8*p);
+            }
+            reinterpret_cast<unsigned*>(tile[r])[k*64+lane]=z;
+            if(!blockIdx.x && t.log_code) t.log_code[r*192+k*64+lane]=z;
+        }
+    }
+    __syncthreads();
+    int dotval[2]={};
+    #pragma unroll
+    for(int k=0;k<6;k++) {
+        auto a=tile[expertSlot][k*8+sub];
+        #pragma unroll
+        for(int p=0;p<4;p++)
+            #pragma unroll
+            for(int i=0;i<2;i++) dotval[i]=dot(a[p],weight[i][k][p],dotval[i]);
+    }
+    #pragma unroll
+    for(int i=0;i<2;i++) {
+        int a=dotval[i];
+        a+=__builtin_amdgcn_ds_swizzle(a,(4<<10)|31);
+        a+=__builtin_amdgcn_mov_dpp(a,0x4e,15,15,false);
+        a+=__builtin_amdgcn_mov_dpp(a,0xb1,15,15,false);
+        dotval[i]=a;
+    }
+    float f=f32(bf((float(dotval[sub&1])*steps[expertSlot])*ws))*prob;
+    f+=__uint_as_float(__builtin_amdgcn_ds_swizzle(__float_as_uint(f),(16<<10)|31));
+    f+=__uint_as_float(__builtin_amdgcn_ds_swizzle(__float_as_uint(f),(8<<10)|31));
+    f+=__shfl_xor(f,32,64);
+    if(lane<2) t.y[col+lane]=bf(f*t.factor);
+}
 }
 
 extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* scale,
@@ -196,6 +290,11 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         THREE(46,2,3); THREE(49,2,4);
         #undef THREE
         #undef S
+        #define COHORT(I,N,P,F) case I: cohort<N,P,F><<<1024/N,64*N,0,stream>>>(t);break
+        COHORT(52,8,0,true);COHORT(53,8,4,true);
+        COHORT(54,8,0,false);COHORT(55,8,4,false);
+        COHORT(56,4,0,false);COHORT(57,4,4,false);
+        #undef COHORT
         default:return hipErrorInvalidValue;
     }
     return int(hipGetLastError());
