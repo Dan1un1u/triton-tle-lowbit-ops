@@ -219,6 +219,7 @@ def main():
     parser.add_argument("--lead-ir",action="store_true",help="Advance reads in registers, holding LDS depth fixed")
     parser.add_argument("--stretch-ir",action="store_true",help="Repeat MMAC in the same projection, compensating static scales")
     parser.add_argument("--issue-ir",action="store_true",help="Shift the overlap of LDS traffic and the last 8 MMACs within the main K64 loop")
+    parser.add_argument("--bank-ir",action="store_true",help="M178. Prefetch a second K64 panel with explicit register budgets")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -336,6 +337,7 @@ def main():
     if args.message_pmc: assert args.pmc and not (args.edge_pmc or args.transport or args.decode or args.map_ir)
     if args.stretch_ir: assert args.map_ir and args.compiler_pair and not args.lead_ir
     if args.issue_ir: assert args.map_ir and args.compiler_pair and not (args.lead_ir or args.stretch_ir)
+    if args.bank_ir: assert args.map_ir and args.compiler_pair and not (args.lead_ir or args.stretch_ir or args.issue_ir)
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode
         if args.compiler_pair: assert args.compiler_arm=="p_u1"

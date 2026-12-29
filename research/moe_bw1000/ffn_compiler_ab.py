@@ -185,13 +185,14 @@ def study(paths,r,args,load,oracle,check):
         if not i:
             if args.map_ir:
                 from ffn_hcu_map import reproduce as variations
-                actor=variations(jit,r["compilers"],lead=args.lead_ir,stretch=args.stretch_ir,issue=args.issue_ir)
+                actor=variations(jit,r["compilers"],lead=args.lead_ir,stretch=args.stretch_ir,
+                                 issue=args.issue_ir,bank=args.bank_ir)
             else:
                 actor=reproduce(jit,r["compilers"],args.exchange_ir)
             modules=[]
             gates={k:bind(t["gate"],639*6,k+"_gate",768) for k,t in actor.items()}
             downs={k:bind(t["down"],639*8,k+"_down",2048) for k,t in actor.items()}
-            if args.exchange_ir or (args.map_ir and not (args.lead_ir or args.stretch_ir or args.issue_ir)):
+            if args.exchange_ir or (args.map_ir and not (args.lead_ir or args.stretch_ir or args.issue_ir or args.bank_ir)):
                 for k,t in actor.items():
                     if t["down"].metadata.shared<65536:
                         downs[k+"_64k"]=bind(t["down"],639*8,k+"_64k_down",2048,65536)

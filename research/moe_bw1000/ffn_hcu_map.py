@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False,issue=False):
+def generate(tmp,lead=False,stretch=False,issue=False,bank=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -82,8 +82,11 @@ def generate(tmp,lead=False,stretch=False,issue=False):
     backend=make_backend(target)
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
-    assert sum((lead,stretch,issue))<=1
-    if issue:
+    assert sum((lead,stretch,issue,bank))<=1
+    if bank:
+        from ffn_hcu_banks import BANKS,edit as schedule
+        keys=tuple(BANKS)
+    elif issue:
         from ffn_hcu_issue import ISSUE,edit as rotate
         keys=tuple(ISSUE)
     elif stretch:
@@ -104,7 +107,7 @@ def generate(tmp,lead=False,stretch=False,issue=False):
             # The Down epilogue has split/join linear encodings derived from
             # the matrix layout. Change only the main MFMA grid, before the
             # layouts are propagated. Leave the small tail tile alone.
-            if issue:
+            if issue or bank:
                 source=text
             elif lead or stretch:
                 source=advance(text,key)
@@ -122,6 +125,8 @@ def generate(tmp,lead=False,stretch=False,issue=False):
             asm=backend.make_amdgcn(ll,meta,opt)
             if issue:
                 asm,issue_log=rotate(asm,label,key)
+            if bank:
+                asm,bank_log=schedule(asm,label,key)
             raw=backend.make_hsaco(asm,meta,opt)
             folder.with_suffix(".hsaco").write_bytes(raw)
             folder.with_suffix(".s").write_text(asm)
@@ -137,17 +142,24 @@ def generate(tmp,lead=False,stretch=False,issue=False):
                 assert issue_log["base"]==control["issue"]["issue"]
                 assert all(control[x]==out[key][x] for x in ("stats","ops","shared","ttgir"))
                 assert (control["code"]==out[key]["code"])==(key=="original")
+            if bank:
+                out[key]["banks"]=bank_log
+                control=out["original"]
+                assert out[key]["ttgir"]==control["ttgir"] and out[key]["shared"]==control["shared"]
+                assert stats["NumVgprs"]-control["stats"]["NumVgprs"]==bank_log["extra_registers"]
+                assert (control["code"]==out[key]["code"])==(key=="original")
             print(label,key,out[key]["code"][:10],stats["NumVgprs"],meta["shared"],stats["ScratchSize"],flush=True)
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False,issue=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
     from ffn_hcu_issue import ISSUE
-    assert sum((lead,stretch,issue))<=1
-    keys=tuple(ISSUE) if issue else tuple(MODE) if stretch else tuple(LEADS) if lead else MODES
+    from ffn_hcu_banks import BANKS
+    assert sum((lead,stretch,issue,bank))<=1
+    keys=tuple(BANKS) if bank else tuple(ISSUE) if issue else tuple(MODE) if stretch else tuple(LEADS) if lead else MODES
     result={"flag":jit,**{m:{} for m in keys[1:]}}
     with tempfile.TemporaryDirectory(dir="/dev/shm") as work:
         tmp=Path(work)
@@ -158,7 +170,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False):
             (tmp/(label+".ttgir")).write_text(h.asm["ttgir"])
             (tmp/(label+".ttir")).write_text(h.asm["ttir"])
         (tmp/"inputs.json").write_text(json.dumps(options))
-        flag=["issue"] if issue else ["stretch"] if stretch else ["lead"] if lead else []
+        flag=["bank"] if bank else ["issue"] if issue else ["stretch"] if stretch else ["lead"] if lead else []
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -168,6 +180,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False):
                 assert v["name"]==h.name and v["stats"]["ScratchSize"]==0
                 # Peeling the last panel adds exactly 32 **static** MMACs.
                 mmac=112*MODE[k] if stretch else 144 if lead and k!="original" else 112
+                if bank and k!="original": mmac+=64
                 assert v["ops"]["v_mmac_i32_16x16x32_i8"]==mmac
                 assert 0<v["shared"]<=65536
                 if k=="original":
@@ -181,8 +194,9 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False):
                     metadata=SimpleNamespace(shared=v["shared"],num_warps=h.metadata.num_warps))
         cert.update(jit={k:binary_id(v) for k,v in jit.items()},objects=parsed,options=options,
             work={k:proxy(128,256,64,*w) for k,w in zip(MODES[:3],((2,4),(1,8),(4,2)))})
-        if lead or stretch or issue:
+        if lead or stretch or issue or bank:
             cert["work"]={k:proxy(128,256,64,2,4) for k in keys}
+            if bank: cert["bank_schedule"]=BANKS
             if issue: cert["issue_schedule"]=ISSUE
             if stretch: cert["dot_repeats"]=MODE
             if lead: cert["vgpr_lookahead"]=LEADS
@@ -211,4 +225,4 @@ def controls(record,d,report):
 
 
 if __name__=="__main__":
-    generate(Path(sys.argv[1]),sys.argv[2:]==["lead"],sys.argv[2:]==["stretch"],sys.argv[2:]==["issue"])
+    generate(Path(sys.argv[1]),sys.argv[2:]==["lead"],sys.argv[2:]==["stretch"],sys.argv[2:]==["issue"],sys.argv[2:]==["bank"])
