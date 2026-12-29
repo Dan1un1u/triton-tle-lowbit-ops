@@ -1059,19 +1059,26 @@ class SegmentLayout(unittest.TestCase):
         from pathlib import Path
         a=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
             cases=Path("primary"),reference=Path("ref_result"),inputs=None,
-            print_only=True,candidate="pd16",tail=64,panel=Path("registered"))
+            print_only=True,candidate="p_u1",tail=64,panel=Path("registered"),prefix="case-")
         plans={}
         for a.stage in STAGES:
             plans[a.stage]=list(commands(a))
         self.assertEqual(len(plans["proof"]),3)
+        self.assertEqual(Path(plans["proof"][0][plans["proof"][0].index("--out")+1]).name,"case-op")
         self.assertIn("--profile-pair",plans["fixed"][0])
+        import launch
+        for stage,steps in plans.items():
+            for cmd in steps:
+                if cmd[2].endswith("launch.py") and stage!="independent":
+                    launch.parse(cmd[3:])
+        self.assertNotIn("--packed-decode",plans["isolate"][0])
         self.assertIn("--release-row-control",plans["single"][0])
         self.assertNotIn("--panel",plans["primary"][0])
         for stage in ("primary","independent"):
             jobs=plans[stage]
             self.assertEqual(len(jobs),4)
             self.assertIn("assess",jobs[-1])
-            self.assertIn("pd16+cross",jobs[1])
+            self.assertIn("p_u1+cross",jobs[1])
             for cmd in jobs[:3]:
                 self.assertNotIn("--limit",cmd)
                 self.assertEqual("--panel" in cmd,stage=="independent")

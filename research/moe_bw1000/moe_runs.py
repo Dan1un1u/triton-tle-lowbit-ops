@@ -6,36 +6,45 @@ driver only wires together the evidence and pins the experimental controls.
 import argparse
 import json
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
 
 LAB=Path(__file__).resolve().parent
-STAGES=("capture","proof","counters","fixed","screen","single","lock","primary","independent")
+STAGES=("capture","proof","counters","fixed","isolate","screen","single","lock","primary","independent")
+
+
+def artifact(a,name):
+    if not re.fullmatch("[a-zA-Z0-9_-]{0,48}",a.prefix):
+        raise ValueError("use a short file prefix without separators")
+    return a.workspace.resolve()/(a.prefix+name)
 
 
 def commands(a):
     from ffn_recipe import physical
-    root=a.workspace.resolve()
-    jobs=root/"jobs"
+    def path(name):
+        item=artifact(a,name)
+        return item.parent/"jobs"/item.name
     name=a.candidate
     mode=str(a.tail)
     physical(["s296",name+"+cross"],a.tail)
-    cap=a.inputs.resolve() if a.inputs else jobs/"capture"/"moe-input"
+    cap=a.inputs.resolve() if a.inputs else path("capture")/"moe-input"
     prefix=[sys.executable,"-B"]
     def tool(filename,*args):
         return prefix+[str(LAB/filename)]+list(map(str,args))
     def launch(job,*args):
         return tool("launch.py","--ref-src",a.ref_src.resolve(),"--root",a.reference.resolve(),
-                    "--gpu",a.gpu,"--cases",a.cases.resolve(),"--out",jobs/job,*args)
+                    "--gpu",a.gpu,"--cases",a.cases.resolve(),"--out",path(job),*args)
     def lab(job,n,*args,arms=()):
-        return launch(job,"--inputs",cap,"--rounds",n,
-                      *(("--arms",*arms) if arms else ()),"lab",*args)
-    arms=["s296","tier61",name]
-    proof=("--op-proof",jobs/"op","--decode-proof",jobs/"dec",
-           "--packed-decode",mode,"--compact-proof",jobs/"co")
+        return launch(job,"--inputs",cap,*(("--arms",*arms) if arms else ()),
+                      "--rounds",n,"lab",*args)
+    isolate=name!="pd16" and a.tail%4==0
+    arms=["s296","tier61"]+(["pd16"] if isolate else [])+[name]
+    proof=("--op-proof",path("op"),"--decode-proof",path("dec"),
+           "--packed-decode",mode,"--compact-proof",path("co"))
     pairs=("--telemetry","--arms","s296",name+"+cross","--decode-pair","rgt",*proof)
-    registry=root/"selection.json"
+    registry=artifact(a,"selection.json")
     if a.stage=="capture":
         yield launch("capture","--trace-decode","--trace-post","capture")
     elif a.stage=="proof":
@@ -48,18 +57,25 @@ def commands(a):
         yield lab("dpmc",57,"--decode","--pmc","--tail-pmc",mode,"--burst",4)
     elif a.stage=="fixed":
         yield launch("ab",*pairs,"--rounds",16,"--verify-projection","--profile-pair","fixed")
+    elif a.stage=="isolate":
+        if not isolate:
+            raise ValueError("requires a P16 K64 candidate different from pd16")
+        # The two experimental arms must share exactly the same row-major
+        # Decode graph. Do not quote this as the single-layout speedup.
+        yield launch("abc","--telemetry","--arms","s296","pd16+cross",name+"+cross",
+                     "--decode-pair","rgt",*proof[:4],"--rounds",14,"--verify-projection","fixed")
     elif a.stage=="screen":
         yield launch("bf","--telemetry","--limit",16,"bf16")
         yield launch("nat",*pairs,"--limit",16,"--audit-dev","natural")
-        yield tool("devpanel.py",jobs/"bf",root/"dev.json","--model",jobs/"nat")
+        yield tool("devpanel.py",path("bf"),artifact(a,"dev.json"),"--model",path("nat"))
     elif a.stage=="single":
         one=("--telemetry","--arms",name+"+cross","--solo-decode","rgt",
              "--release-row-control","--pack-per-layer",*proof)
         yield launch("one",*one,"--rounds",12,"--verify-projection","fixed")
         yield launch("onenat",*one,"--limit",16,"--audit-dev","natural")
-        yield tool("devpanel.py",jobs/"nat",root/"single.json","--single-copy",jobs/"onenat")
+        yield tool("devpanel.py",path("nat"),artifact(a,"single.json"),"--single-copy",path("onenat"))
     elif a.stage=="lock":
-        yield tool("study_protocol.py","lock",jobs/"ab",jobs/"nat",registry)
+        yield tool("study_protocol.py","lock",path("ab"),path("nat"),registry)
     elif a.stage in ("primary","independent"):
         held=a.stage=="independent"
         if held and not a.panel:
@@ -76,8 +92,8 @@ def commands(a):
         for task in order:
             v=(*pairs,"natural") if task=="pair" else ("--telemetry",task)
             yield launch(stem+task,*flags,*v)
-        yield tool("study_protocol.py","assess",registry,jobs/(stem+"pair"),
-                   jobs/(stem+"bf16"),jobs/(stem+"native"),root/(stem+"-aggregate"))
+        yield tool("study_protocol.py","assess",registry,path(stem+"pair"),
+                   path(stem+"bf16"),path(stem+"native"),artifact(a,stem+"-aggregate"))
 
 
 def main():
@@ -86,6 +102,7 @@ def main():
     for key in ("ref-src","reference","workspace","cases"):
         p.add_argument("--"+key,type=Path,required=True)
     p.add_argument("--inputs",type=Path,help="Only to reuse an audited S296 router capture")
+    p.add_argument("--prefix",default="",help="Optional file prefix shared by all study stages")
     p.add_argument("--gpu",required=True)
     p.add_argument("--candidate",required=True,help="Prefill Down panel recipe without +cross")
     p.add_argument("--tail",type=int,default=64)
@@ -99,7 +116,7 @@ def main():
         if a.workspace.stat().st_mode&0o077:
             p.error("Use a private workspace")
         (a.workspace/"jobs").mkdir(mode=0o700,exist_ok=True)
-        if a.stage=="lock" and (a.workspace/"selection.json").exists():
+        if a.stage=="lock" and artifact(a,"selection.json").exists():
             p.error("Selection already sealed")
     for cmd in commands(a):
         print(shlex.join(cmd),flush=True)
