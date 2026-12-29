@@ -23,7 +23,7 @@ def load():
 class AuditTest(unittest.TestCase):
     def test_two_graphs(self):
         import hashlib
-        c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured")}
+        c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures")}
         seal=dict(mode="duplicate",counters=c,second_counters=c,distinct_pool=True)
         seal["id"]=hashlib.sha256(json.dumps(seal,sort_keys=True).encode()).hexdigest()
         def request(i):
@@ -40,6 +40,19 @@ class AuditTest(unittest.TestCase):
                 tally.check_graphs(r,plan)
         with self.assertRaises(AssertionError):
             tally.check_graphs(rows,{})
+
+    def test_xpanel_addresses(self):
+        # Verify the producer and the indirect consumer agree on both ends
+        # of every slice, including a 64-byte gap after the last token.
+        for r in (0,1,16,128,8192):
+            for token in {0,1,8191,min(r,8191),max(0,r-1)}:
+                for k in range(0,2048,64):
+                    v=token*2048+k
+                    prod=(v//(2048*r)*(2048*r)+v%2048//64*(64*r)+v//2048%r*64+v%64
+                          if r else v//2048*2112+v%2048)
+                    cons=((token//r)*(2048*r)+(token%r)*64+k*r if r else token*2112+k)
+                    self.assertEqual(prod,cons)
+                    self.assertLess(prod+63,8192*(2048 if r else 2112))
 
     def test_ingress_lanes(self):
         for wide in (False,True):

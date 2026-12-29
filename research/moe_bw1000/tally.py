@@ -58,7 +58,7 @@ def check_graphs(raw,plan):
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
     assert x["distinct_pool"] and x["mode"]==mode
     assert x["counters"]==x["second_counters"]
-    for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured"):
+    for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures"):
         assert x["counters"][k]==48
     if mode!="duplicate":
         d=plan["decode_checked"]

@@ -20,15 +20,17 @@ from backends.hygon_bw1000.graph_gemv import shared
 
 def _counters(w):
     # Each key identifies a capture-local observer. Do not duplicate weights,
-    # data tensors, raw pointers or any of the per-request measurements.
+    # tensors or any per-request measurements. Panel owners are shared. Only
+    # the empty, per-graph set of visited panels needs a fresh instance.
     slots={}
     def add(owner, obj, *names):
         for name in names:
             value=getattr(obj,name)
-            assert type(value) in (list,int,Counter)
+            assert type(value) in (list,int,Counter) or (owner=="panel" and type(value) is set)
             slots[owner+"."+name]=(obj,name)
     add("rank",w._projections.ranked,"count")
     add("mv",w._projections,"hits")
+    add("panel",w._projections.panels,"captures")
     add("tail",w._tail,"calls")
     add("norm",w._router_norm,"sequence")
     add("hidden",w._hidden,"order")
@@ -61,6 +63,11 @@ def _bind(slots,values):
     assert slots.keys()==values.keys()
     for k,(obj,attr) in slots.items():
         setattr(obj,attr,values[k])
+
+
+def _public(counts):
+    # No pointer values in proof files or log output.
+    return {k:len(v) if k=="panel.captures" else v for k,v in counts.items()}
 
 
 def signature(s):
@@ -169,13 +176,15 @@ class Pair:
         self.key=f.batch_descriptor
         slots=_counters(self.w)
         empty=copy.deepcopy(_state(slots))
-        assert not any(empty.values()),empty
+        assert not any(empty.values()),_public(empty)
         init=f.moe_layer_index
         base=call()
         self.tables.append(box.concrete_cudagraph_entries)
         after=f.moe_layer_index
         baseline=_state(slots)
         assert baseline["rank.count"]==baseline["tail.calls"]==baseline["pages.count"]==48
+        assert baseline["panel.captures"]==self.w._projections.panels.owners
+        assert len(baseline["panel.captures"])==48
         assert not shared._NORM_CODES
         oldpool=box.graph_pool
         self.pool=torch.cuda.graph_pool_handle()
@@ -193,8 +202,8 @@ class Pair:
             assert f.moe_layer_index==after and not shared._NORM_CODES
             observed=_state(slots)
             diffs={k:(v,observed[k]) for k,v in baseline.items() if v!=observed[k]}
-            assert not diffs,diffs
-            self.proof.update(counters=baseline,second_counters=observed,
+            assert not diffs,sorted(diffs)
+            self.proof.update(counters=_public(baseline),second_counters=_public(observed),
                               after_moe_index=after,distinct_pool=True,
                               extra_reserved=torch.cuda.memory_reserved()-before,
                               extra_capture_seconds=time.perf_counter()-begin)

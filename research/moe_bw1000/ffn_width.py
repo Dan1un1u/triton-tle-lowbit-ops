@@ -17,7 +17,8 @@ import ffn_ops as ops
 
 
 @triton.jit
-def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.constexpr):
+def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.constexpr,
+          R:tl.constexpr=1):
     n=(t>>23) if M!=256 else 256
     e=(t>>16)&127
     r=tl.arange(0,M)
@@ -30,11 +31,17 @@ def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.cons
             col=j*256+b
         else:
             col=(j//2)*256+(j%2)*64+b//64*128+b%64
-        x=X+ix[:,None]*2048+k[None,:]
+        if R==1:
+            x=X+ix[:,None]*2048+k[None,:]
+        elif R==0:
+            x=X+ix[:,None]*2112+k[None,:]
+        else:
+            base=(ix//R)*(2048*R)+(ix%R)*64
+            x=X+base[:,None]+k[None,:]
         w=W+e*1536*2048+((col//16)*32768+(col%16)*64)[None,:]+k[:,None]
         a=tl.zeros((M,N),tl.int32)
         for p in range(0,2048,64):
-            a=tl.dot(tl.load(x+p),tl.load(w+p*16),a,out_dtype=tl.int32)
+            a=tl.dot(tl.load(x+p*(R if R>1 else 1)),tl.load(w+p*16),a,out_dtype=tl.int32)
         sx=tl.load(S+ix)
         sw=tl.load(U+e*1536+col)
         v=_bf(a.to(tl.float32)*sx[:,None]*sw[None,:],True).to(tl.float32)
@@ -57,7 +64,7 @@ def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.cons
 
 @triton.jit
 def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr,
-          THIRD:tl.constexpr=False):
+          THIRD:tl.constexpr=False,R:tl.constexpr=1):
     count:tl.constexpr=12 if G else 16
     parts:tl.constexpr=count if PAIR else count//2
     tile=tl.program_id(0)//parts
@@ -77,11 +84,11 @@ def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr,
                 _block(X,W,S,U,O,Y,t,part,G,tiny,8 if G else 9,0)
         else:
             if n>tiny:
-                _body(X,W,S,U,O,Y,t,part,G,128,256,K)
+                _body(X,W,S,U,O,Y,t,part,G,128,256,K,R)
             elif THIRD and n<=32:
-                _body(X,W,S,U,O,Y,t,part,G,32,256,K)
+                _body(X,W,S,U,O,Y,t,part,G,32,256,K,R)
             else:
-                _body(X,W,S,U,O,Y,t,part,G,tiny,256,K)
+                _body(X,W,S,U,O,Y,t,part,G,tiny,256,K,R)
 
 
 def full_gate(d,meta,key,ptr=None):
