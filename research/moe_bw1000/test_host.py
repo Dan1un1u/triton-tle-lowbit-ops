@@ -475,6 +475,17 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             ls.check_inverse(0,struct.unpack("I",struct.pack("f",1./float(ls.step(0))))[0])
 
+    def test_gate_owners_preserve_every_channel_pair(self):
+        from ffn_recipe import DOWN_PAIR,OWNER_GATE
+        self.assertEqual(set(OWNER_GATE.values()),set(range(4)))
+        for key in OWNER_GATE:self.assertEqual(DOWN_PAIR[key],DOWN_PAIR["p_u1"])
+        for j in range(6):
+            cols=[j*256+c//8*4+c%4+(c//4)%2*128 for c in range(256)]
+            self.assertEqual(sorted(cols),list(range(j*256,(j+1)*256)))
+            for r in range(128):
+                first=r//4*8+r%4
+                self.assertEqual((cols[first],cols[first+4]),(j*256+r,j*256+r+128))
+
     def test_rebuild_gate_exception_at_each_phase(self):
         from rebuild_check import operator_stats
         record=dict(ok=True,exact=True,product_l2=0.,down_l2=0.,output_l2=1e-4,gate_bits=65536*768)

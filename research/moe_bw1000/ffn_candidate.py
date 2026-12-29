@@ -6,7 +6,7 @@ import triton.language as tl
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
 from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH,DW
-from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,OWNER_BF
+from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,OWNER_BF,OWNER_GATE
 
 
 @triton.jit
@@ -80,6 +80,9 @@ def view(meta,arm,gate):
 def project(d,meta,arm,store=None):
     from ffn_recipe import WIDE,SIBLING
     assert d["x"].shape==(8192,2048) and d["x"].stride()==(PITCH.get(arm,2048),1)
+    if arm in OWNER_GATE:
+        from ffn_owner_gate import gate
+        return gate(d,meta[2],OWNER_GATE[arm],store)
     if arm in GATE_PAIR:
         from ffn_scaled import gate
         return gate(d,meta[2],GATE_PAIR[arm],store)
