@@ -134,7 +134,8 @@ class Ring:
                 dg=hashlib.sha256()
                 for buf in iter(lambda:f.read(1<<20),b""):
                     dg.update(buf)
-            info["hidden"]=dict(layers=47,steps=127,bytes=dest.stat().st_size,sha256=dg.hexdigest())
+            info["hidden"]=dict(layers=47,steps=127,bytes=dest.stat().st_size,sha256=dg.hexdigest(),
+                                production=dict(self.worker._hidden.info))
         return info
 
 
