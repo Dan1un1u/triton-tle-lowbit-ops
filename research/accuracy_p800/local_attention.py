@@ -236,11 +236,16 @@ def local(a,e,f,layer,cascade,oracle):
         assert torch.equal(s[k],t[k]), (layer,k)
     assert torch.equal(s["factors"][:8],t["factors"][:8])
     mask,mask2 = guard(s),guard(t)
-    effect = relative(s["output"],t["output"])
+    # Flatten before equality to compare [Q,H,D] with the live [Q,H*D] view.
+    # An FP32 vector_norm loses visible precision over 33,554,432 terms.
+    for folder, state in ((e,s),(f,t)):
+        y = open_trace(folder/f"out-{layer:02d}-4.pt")["context"]
+        assert torch.equal(state["output"].reshape(-1), y.reshape(-1))
+    effect = math.sqrt(sq(s["output"].float()-t["output"].float()) / sq(s["output"]))
     record = dict(layer=layer,cascade=cascade,pv_tail_vs_E=effect,
                   identical_qkv_and_center=True,guard=[int(mask.sum()),int(mask2.sum())],
                   guard_xor=int((mask!=mask2).sum()),device=observed)
-    assert abs(effect-observed["chunks"][4]["context"]) < 1e-5
+    assert abs(effect-observed["chunks"][4]["context"]) < 1e-12
     if not cascade:
         cache,metrics = compare_cache(a,e,layer)
         record.update(cache=metrics,softmax=compare_rows(cache,s))
