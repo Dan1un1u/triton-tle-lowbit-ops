@@ -43,6 +43,35 @@ def proxy(m,n,k,wr,wc):
     return dict(a=a,b=b,payload=a+b,accumulators=m*n//512)
 
 
+def early(path,key,backend,opt):
+    """Run the installed passes inside this child. Stop just after MFMA selection."""
+    from triton._C.libtriton import ir
+    from triton.compiler.compiler import IRSource
+    import textwrap,inspect
+    orig=type(backend).make_ttgir
+    spec=textwrap.dedent(inspect.getsource(orig))
+    if sha256(spec.encode()).hexdigest()!="c23b9b2fa6a48c9b3fc696a0662a4a5dee56d14009958d8c65323b8cc97bb862":
+        raise RuntimeError("diagnostic tied to the reviewed HCU pass pipeline")
+    def rewrite(mod,pm):
+        pm.run(mod,"selected_mma")
+        text=str(mod)
+        transform=edit(text,key)
+        file=path.with_name(path.stem+"_"+key+"_early.ttgir")
+        file.write_text(transform)
+        obj=IRSource(str(file),mod.context,backend)
+        obj.module.context=mod.context
+        return obj.module
+    stop="options.mmac_layout_force)"
+    assert spec.count(stop)>=1
+    spec=spec.replace(stop,stop+"\n    mod = rewrite(mod,pm)\n    pm = ir.pass_manager(mod.context)\n    pm.enable_debug()",1)
+    scope=dict(orig.__globals__,rewrite=rewrite)
+    exec(spec,scope)
+    ctx=ir.context()
+    obj=IRSource(str(path),ctx,backend)
+    obj.module.context=ctx
+    return str(scope["make_ttgir"](obj.module,{},opt))
+
+
 def generate(tmp):
     import triton
     from triton._C.libtriton import ir
@@ -60,7 +89,13 @@ def generate(tmp):
         out=details[label]={}
         for key in MODES:
             folder=tmp/(label+"_"+key)
-            source=edit(text,key)
+            # The Down epilogue has split/join linear encodings derived from
+            # the matrix layout. Change only the main MFMA grid, before the
+            # layouts are propagated. Leave the small tail tile alone.
+            if key in ("original","more_a","more_b"):
+                source=early(tmp/(label+".ttir"),key,backend,opt)
+            else:
+                source=edit(text,key)
             path=folder.with_suffix(".ttgir")
             path.write_text(source)
             ctx=ir.context()
@@ -92,6 +127,7 @@ def reproduce(jit,cert):
             options[label]={k:getattr(h.metadata,k) for k in
                 ("num_warps","num_stages","num_ctas","kpack","sched_latency","enable_fp_fusion")}
             (tmp/(label+".ttgir")).write_text(h.asm["ttgir"])
+            (tmp/(label+".ttir")).write_text(h.asm["ttir"])
         (tmp/"inputs.json").write_text(json.dumps(options))
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work],check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
