@@ -123,6 +123,9 @@ def decode(cases,paths,plan,r,args):
         errs.append((i,l2(y,z),l2(q.float()*s[:,None],m)))
     r["reference"]={k:max(errs,key=lambda q:q[j]) for j,k in ((1,"out"),(2,"encoded"))}
     assert max(max(x[1:]) for x in errs)<.01
+    if getattr(args,"decode_capacity",False):
+        from ffn_capacity import probe
+        return probe(rows,old,fused,tail,r,args)
     toks=[(l,step) for step in (0,43,86,126) for l in (0,12,24,47)]
     sector=getattr(args,"sectors",False)
     modes=[31,18,19,20,21,*range(40,52)] if sector else [31,*range(18,26)]
