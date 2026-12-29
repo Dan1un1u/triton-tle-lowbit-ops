@@ -19,14 +19,23 @@ import ffn_ops as ops
 
 
 @triton.jit
-def _gate_split(X,W,SX,SW,Ends,TileEnds,Owner,Order,Z):
+def _gate_split(X,W,SX,SW,Ends,TileEnds,Owner,Order,Z,PACKED:tl.constexpr=False):
     tile,col=tl.program_id(0)//12,tl.program_id(0)%12
-    e=tl.load(Owner+tile)
+    word=tl.load(Owner+tile)
+    if PACKED:
+        e=tl.where(word!=0,(word>>16)&127,128)
+    else:
+        e=word
     if e<128:
-        start=tl.load(Ends+e-1,e>0,0)
-        stop=tl.load(Ends+e)
-        first=tl.load(TileEnds+e-1,e>0,0)
-        r=start+(tile-first)*128+tl.arange(0,128)
+        if PACKED:
+            start=word&65535
+            stop=start+(word>>23)
+            r=start+tl.arange(0,128)
+        else:
+            start=tl.load(Ends+e-1,e>0,0)
+            stop=tl.load(Ends+e)
+            first=tl.load(TileEnds+e-1,e>0,0)
+            r=start+(tile-first)*128+tl.arange(0,128)
         target=tl.load(Order+r,r<stop,0).to(tl.int32)
         src=target//8
         n=col*128+tl.arange(0,128)
@@ -55,6 +64,47 @@ def _dyn_gather(Y,Order,C,S):
     code=(q+12582912.).to(tl.int32,bitcast=True)-0x4B400000
     tl.store(C+row[:,None]*768+c[None,:],code.to(tl.int8),c[None,:]<768)
     tl.store(S+row,s)
+
+
+@triton.jit
+def _unfold_down(X,W,SX,SW,Packet,Order,Out):
+    pos=tl.program_id(0)
+    word=tl.load(Packet+pos//16)
+    if word>0:
+        n=word>>23
+        e=(word>>16)&127
+        first=word&65535
+        i=tl.arange(0,128)
+        target=tl.load(Order+first+i,i<n,0).to(tl.int32)
+        src=first+tl.where(i<n,i,0)
+        col=pos%16*128+i
+        p=X+src[:,None]*768+i[None,:]
+        q=W+e*2048*768+i[:,None]+col[None,:]*768
+        acc=tl.zeros((128,128),tl.int32)
+        for j in range(0,768,128):
+            acc=tl.dot(tl.load(p+j),tl.load(q+j),acc,out_dtype=tl.int32)
+        sx=tl.load(SX+src)
+        sw=tl.load(SW+e*2048+col)
+        fp=acc.to(tl.float32)*sx[:,None]*sw[None,:]
+        tl.store(Out+target[:,None]*2048+col[None,:],fp,i[:,None]<n)
+
+
+@triton.jit
+def _sw_restored(Gate,Y,ROWS:tl.constexpr):
+    # Return the same external dtype as the official isolated pointwise op.
+    # Actual INT8 codes and their row step remain local to the program.
+    i=tl.program_id(0)*ROWS+tl.arange(0,ROWS)
+    j=tl.arange(0,1024)
+    ix=i[:,None]*1536+j[None,:]
+    m=j[None,:]<768
+    g=tl.load(Gate+ix,m,0.).to(tl.float32)
+    u=tl.load(Gate+ix+768,m,0.).to(tl.float32)
+    v=(g*tl.sigmoid(g)*u).to(tl.float16).to(tl.float32)
+    step=tl.max(tl.abs(v),1)*(1./127.)
+    div=tl.where(step>0.,step,1.)
+    q=tl.maximum(-127.,tl.minimum(127.,v/div[:,None]))
+    code=(q+12582912.).to(tl.int32,bitcast=True).to(tl.int8)
+    tl.store(Y+i[:,None]*768+j[None,:],code.to(tl.float32)*step[:,None],m)
 
 
 def encode(x):
@@ -164,6 +214,8 @@ def compare(d,n,burst,arms=("s296",),tuned=None):
         return asm.fused_experts_asm_impl(x,w1k,w2k,w,ids,x.dtype,activation="silu",is_gated=True,
                 global_num_experts=128,use_shuffle=sh,solution_id=sol,routed_scaling_factor=d["factor"])
     meta=ops.maps(d["counts"])
+    from ffn_candidate import mapped
+    pkt=mapped(meta,"px27")
     ap=dict(num_warps=4,num_stages=2,enable_fp_fusion=False)
     def qgate():
         c,s=encode(x)
@@ -183,6 +235,23 @@ def compare(d,n,burst,arms=("s296",),tuned=None):
         s=torch.empty(65536,device=x.device,dtype=torch.float32)
         swiglu_rows[(16384,)](g,v,s,65536,768,4,1024,False,num_warps=4,enable_fp_fusion=False)
         return v
+    def packet_gate():
+        c,s=encode(x)
+        z=torch.empty_like(g)
+        _gate_split[(ops.TILES*12,)](c,d["w"],s,d["ws"],*pkt,d["order"],z,True,**ap)
+        return z
+    def packet_down():
+        c=torch.empty_like(h,dtype=torch.int8)
+        s=torch.empty(65536,device=h.device,dtype=torch.float32)
+        _dyn_gather[(8192,)](h,d["order"],c,s,num_warps=4,enable_fp_fusion=False)
+        z=torch.empty((65536,2048),device=x.device,dtype=x.dtype)
+        _unfold_down[(ops.TILES*16,)](c,d["dw"],s,d["dws"],pkt[-1],d["order"],z,
+                        num_warps=8,num_stages=2,enable_fp_fusion=False,sched_latency="mmac5-ds6")
+        return z
+    def restored():
+        z=torch.empty_like(h)
+        _sw_restored[(16384,)](g,z,4,num_warps=4,enable_fp_fusion=False)
+        return z
     def all_moe(arm="s296"):
         c,s=encode(x)
         return ops.full(dict(d,x=c,xs=s),arm,ids).half()
@@ -199,6 +268,16 @@ def compare(d,n,burst,arms=("s296",),tuned=None):
     vendor_gate()
     vendor_sw()
     val=validate_float(d,x,w1,w2,g,h,vendor_down(),vendor_all(),(qgate(),qdown(),qsw()))
+    assert torch.equal(qgate().view(torch.int16),packet_gate().view(torch.int16))
+    assert torch.equal(qdown().view(torch.int16),packet_down().view(torch.int16))
+    gate,up=g.float().chunk(2,dim=1)
+    sw=(torch.nn.functional.silu(gate)*up).half().float()
+    scale=sw.abs().amax(1,keepdim=True)*(1./127.)
+    q=(sw/torch.where(scale>0.,scale,1.)).round().clamp(-127,127)
+    val["same_restored"]=l2(restored(),(q*scale).half())
+    val["alg_restored"]=l2(restored(),sw.half())
+    assert val["same_restored"]<.01
+    del sw,gate,up,q,scale
     logits,mass,route=dispatch(x,router)
     assert torch.isfinite(logits).all() and torch.allclose(mass.sum(1),torch.ones_like(mass[:,0]),atol=1e-5)
     assert torch.allclose(mass,logits.gather(1,route.long()).float().softmax(1),atol=1e-5)
@@ -213,6 +292,9 @@ def compare(d,n,burst,arms=("s296",),tuned=None):
     report=dict(solution=sol,config=dict(cfg,use_shuffle=sh),l2=val,runs={})
     for k,(f1,f2) in methods.items():
         fns={"fp16":f1,"custom":f2}
+        if k=="gate": fns["packet"]=packet_gate
+        if k=="down": fns["packet"]=packet_down
+        if k=="swiglu": fns["w8_restored"]=restored
         if k in ("moe","routed"):
             fns.update({v:lambda v=v,fn=f2:fn(v) for v in arms if v!="s296"})
         run,_=paired(fns,rounds=n,burst=burst)

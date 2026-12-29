@@ -1,0 +1,118 @@
+{
+ "source": {
+  "bf16_ms": 6122.981,
+  "s296_ms": 3051.179,
+  "label": "archived 384 holdout mean"
+ },
+ "required_ms": 135.47376190476234,
+ "target_ms": 2915.7052380952377,
+ "note": "Sensitivity against one profiled S296 request. Overlapping scopes. No sum of savings.",
+ "isolated": {
+  "gate_swiglu": {
+   "time_ms": 241.75435999999996,
+   "required_fraction": 0.5603777400530123,
+   "multiplier": 2.2746800858550387
+  },
+  "down": {
+   "time_ms": 176.38321399999998,
+   "required_fraction": 0.7680649356166191,
+   "multiplier": 4.3115516088892605
+  },
+  "dynamic_encoding": {
+   "time_ms": 25.829400000000025,
+   "required_fraction": 5.244944207173307,
+   "multiplier": null
+  },
+  "permute": {
+   "time_ms": 22.811250000000012,
+   "required_fraction": 5.938901283566761,
+   "multiplier": null
+  },
+  "mix_norm": {
+   "time_ms": 73.96273600000002,
+   "required_fraction": 1.8316488711932222,
+   "multiplier": null
+  },
+  "encode_plus_gate": {
+   "time_ms": 267.58376,
+   "required_fraction": 0.5062854408831177,
+   "multiplier": 2.025461841329373
+  },
+  "both_gemms": {
+   "time_ms": 418.137574,
+   "required_fraction": 0.32399327477028494,
+   "multiplier": 1.4792752241631741
+  },
+  "decode_experts": {
+   "time_ms": 221.3414379999976,
+   "required_fraction": 0.6120578375602846,
+   "multiplier": 2.5777038353117803
+  },
+  "router_norm": {
+   "time_ms": 32.681075999996345,
+   "required_fraction": 4.145327464272519,
+   "multiplier": null
+  },
+  "moe": {
+   "time_ms": 786.704078453119,
+   "required_fraction": 0.17220421962365032,
+   "multiplier": 1.208027418967223
+  }
+ },
+ "prefill": {
+  "gate_swiglu": {
+   "GOP_per_call": 412.316860416,
+   "device_ms": 241.75435999999996,
+   "useful_TOPs": 327.4598116860106,
+   "padded_TOPs": 367.9592392321721,
+   "padded_mmac_fraction": 0.38884870064646226,
+   "if_perfect_mmac_ms": 94.00586876161705,
+   "if_no_pad_same_mmac_rate_ms": 215.14567038747785
+  },
+  "down": {
+   "GOP_per_call": 206.158430208,
+   "device_ms": 176.38321399999998,
+   "useful_TOPs": 224.41148282929012,
+   "padded_TOPs": 252.16614543224236,
+   "padded_mmac_fraction": 0.26648190218831447,
+   "if_perfect_mmac_ms": 47.002934380808526,
+   "if_no_pad_same_mmac_rate_ms": 156.96959848470973
+  }
+ },
+ "decode": {
+  "topk_gate": {
+   "device_ms": 136.23494999999758,
+   "weight_only_MiB_per_call": 24.0,
+   "weight_only_GBs": 1126.0756737092995,
+   "fraction_of_stream_read": 1.1261949854898092,
+   "if_stream_like_ms": 153.42711753845217
+  },
+  "tail": {
+   "device_ms": 85.10648800000001,
+   "weight_only_MiB_per_call": 12.0,
+   "weight_only_GBs": 901.2877085469675,
+   "fraction_of_stream_read": 0.9013832032315334,
+   "if_stream_like_ms": 76.71355876922607
+  }
+ },
+ "padded_row_utilization": 0.8899350166320801,
+ "reference_rates": {
+  "register_mmac_TOPs": 946.2786904532242,
+  "stream_8to1_input_GBs": 999.8940576169784,
+  "stream_copy_GBs": 1123.8390108645006
+ },
+ "transition": {
+  "encode": {
+   "device_ms": 25.829400000000025,
+   "logical_per_call_MiB": 144.25,
+   "logical_GBs": 1124.3529039002055,
+   "if_stream_copy_ms": 25.841210898756984
+  },
+  "mix": {
+   "device_ms": 51.40983600000002,
+   "logical_per_call_MiB": 288.5,
+   "logical_GBs": 1129.7978424206601,
+   "if_stream_copy_ms": 51.68242179751397
+  }
+ }
+}
