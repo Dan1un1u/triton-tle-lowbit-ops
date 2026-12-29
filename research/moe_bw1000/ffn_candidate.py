@@ -6,7 +6,7 @@ import triton.language as tl
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
 from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH,DW
-from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR
+from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,OWNER_BF
 
 
 @triton.jit
@@ -113,6 +113,9 @@ def restore(c,s,w,ws,meta,arm,store=None):
     if arm in DOWN_PAIR:
         from ffn_scaled import down as paired_down
         return paired_down(c,w,s,ws,meta[2],DOWN_PAIR[arm],store)
+    if arm in OWNER_BF:
+        from ffn_owner_dw import run
+        return run(c,w,s,ws,meta[2],OWNER_BF[arm],store)
     if arm in DW:
         from ffn_quarter_dw import run
         return run(c,w,s,ws,meta[2],DW[arm],store)
@@ -262,6 +265,9 @@ class Live:
         elif self.variant in DOWN_PAIR:
             import ffn_scaled
             self.down=Stamp(ffn_scaled,"_store4_pair")
+        elif self.variant in OWNER_BF:
+            import ffn_owner_dw
+            self.down=Stamp(ffn_owner_dw,"_owner_bf")
         elif self.variant in DW:
             import ffn_quarter_dw
             self.down=Stamp(ffn_quarter_dw,"_store4")

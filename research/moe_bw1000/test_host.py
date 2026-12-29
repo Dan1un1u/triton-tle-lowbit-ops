@@ -1440,8 +1440,8 @@ class SegmentLayout(unittest.TestCase):
         self.assertNotIn("mean_waves",invalid)
 
     def test_projected_vector_rewrites_preserve_the_slot(self):
-        from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,PITCH,EXACT,physical
-        for arm in (*GROUPED,*GATE_PAIR,*DOWN_PAIR):
+        from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,PITCH,EXACT,physical,OWNER_BF
+        for arm in (*GROUPED,*GATE_PAIR,*DOWN_PAIR,*OWNER_BF):
             self.assertEqual(EXACT[arm],EXACT["pd16"])
             self.assertEqual(PITCH[arm],2112)
             self.assertEqual(physical(["s296",arm+"+cross"],64),60)
