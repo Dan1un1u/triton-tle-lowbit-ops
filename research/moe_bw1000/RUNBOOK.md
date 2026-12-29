@@ -477,3 +477,12 @@ docker run --rm --pull never --network none --cap-drop ALL --read-only \
 ~~~
 
 可换成 M171 或 M172 的任务目录，并分别用 `schedule` 与 `handoff`。两个诊断命令都使用 `--lab-compact-control` 指向独立复跑通过的 `trial-co`。如需证明模型加载身份，还应将 `library` 与实际模型的 `ffn-plan.json` 和推理前检查的加载结果对齐。
+
+## 复核两套自然请求的置信区间
+
+在当前研究检出执行。生成器读取已脱敏汇总，先核对锁定版本、两组题目摘要、得分、时延和每 16 题的分块，再画图。直接采用各引擎原始请求均值。在单份部署复跑完成后加 `--replica` 可将对应的时延和一致性写入同一页。
+
+~~~bash
+python3 -B "$m/panel_figure.py" "$m/evidence" "$root/BW1000-M140-panels.pdf" \
+    --font "$REGULAR_TTF" --bold "$BOLD_TTF"
+~~~
