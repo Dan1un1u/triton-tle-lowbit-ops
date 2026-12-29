@@ -400,3 +400,14 @@ python3 -B "$m/evidence_review.py" independent "$root/trial-selection.json" \
 ## 末端量化的负载预算
 
 在当前研究工具目录用 `python3 -B "$m/load_budget.py" "$root/jobs/trial-capture" "$root/jobs/trial-ab" "$root/padding.json"`。支持常规 S296 配对 pd16+cross 或 p_u1+cross。只允许两次都使用固定请求，先核对同卡、同形状、封存派发配置、时间线中的每个层块和 127 次重放。脚本只读取有版本检查的路由计数张量，汇总后不输出单层路由。独立侧另有 `--bracket p_u1` 校验 LDS 占用扰动和 `--fanout-cost` 做相同稠密乘加下的权重地址对照。后两者都是诊断，不得作为整模成绩。
+
+## 从汇总重画固定轨迹的对照图
+
+在有 ReportLab 和含中文字形的 TrueType 字体的本机执行。参数 `REGULAR_TTF`、`BOLD_TTF` 是用户传入的常规与粗体字体文件路径。无需连接设备或读取原题。
+
+~~~bash
+python3 -B "$m/profile_figure.py" "$m/evidence" m140 "$root/BW1000-M140-profile.pdf" \
+    --font "$REGULAR_TTF" --bold "$BOLD_TTF"
+~~~
+
+生成器按提交号和实测请求记录核对时延，重算同卡配对区间、时间线和厂商单算子比。上方为交替轨迹均值，下方为计时外的另一轮时间线和四组真实投影回放。自然题数据单独核对。
