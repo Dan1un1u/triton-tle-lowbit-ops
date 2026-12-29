@@ -193,6 +193,9 @@ def cases(d,x,g,h,pkt,base_gate,base_down,restored,val,batches=None):
             p,k=LAYOUTS[DW[arm]]
             assert k==64 and batch["dw"]._ffn_panel_mode==DW[arm]
             models["down"]["panel"+str(p)]=lambda w=batch["dw"],p=p:panel_down(w,p)
+    if "p_u1" in (batches or {}):
+        from ffn_external import register
+        register(models,d,batches["p_u1"],x,h,pkt,save,encode,encode3,ops.TILES)
     for bucket,reference in (("gate",base_gate),("down",base_down),("swiglu",restored)):
         target=reference()
         for key,fn in models[bucket].items():

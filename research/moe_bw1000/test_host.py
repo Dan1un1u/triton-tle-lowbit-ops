@@ -1204,6 +1204,17 @@ class SegmentLayout(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.validate_quality(tasks)
 
+    def test_external_gate_output_is_two_logical_halves(self):
+        # 6 groups of (128 Gate,128 Up) restore to logical [768|768].
+        cols=[]
+        for j in range(6):
+            for start in range(0,256,64):
+                for v in range(64):
+                    to=j*128+(start%128)+(start//128)*768+v
+                    self.assertEqual((to//768,to%768),((start+v)//128,j*128+(start+v)%128))
+                    cols.append(to)
+        self.assertEqual(sorted(cols),list(range(1536)))
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,
