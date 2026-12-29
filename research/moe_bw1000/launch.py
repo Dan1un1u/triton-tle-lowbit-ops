@@ -50,11 +50,17 @@ def parse(argv=None):
     p.add_argument("--decode-proof",type=Path,help="M59 lab with both HIP libraries and graph validation")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
+    p.add_argument("--pool-pairs",type=int,choices=(1,4),default=1,
+                   help="Repeat fixed A/B in independent graph pools. Diagnostic only.")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
     if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
+    if a.pool_pairs>1 and (a.task!="fixed" or len(a.arms)!=2 or not a.decode_pair or
+                           a.solo_decode or a.candidate_first or a.timeline or a.verify_projection or
+                           a.rounds<4*a.pool_pairs or a.rounds%(2*a.pool_pairs)):
+        p.error("pool sensitivity requires a balanced fixed run of two arms")
     if (a.trace_decode or a.trace_post) and a.task!="capture": p.error("instrument only the untimed capture")
     if a.solo_decode:
         if (a.task not in ("fixed","natural") or a.timeline or a.candidate_first or
@@ -141,6 +147,7 @@ class Study:
         self.plan["decode_pair"]=a.decode_pair
         self.plan["candidate_first"]=a.candidate_first
         self.plan["standalone"]=bool(a.solo_decode)
+        self.plan["pool_pairs"]=a.pool_pairs
         self.plan["telemetry"]=a.telemetry
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)

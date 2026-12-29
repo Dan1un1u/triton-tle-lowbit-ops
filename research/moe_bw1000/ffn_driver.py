@@ -154,10 +154,12 @@ def trial(engine,report,args,plan):
                 proof=actual,input_hash=test["input_hash"],output_hash=test["output_hash"],
                 replays=test["audit"]["graph_replays"])
         print("untimed comparison",actual["verified"],flush=True)
-    for i in range(-2,len(cases)):
+    pools=plan.get("pool_pairs",1)
+    for i in range(-2*pools,len(cases)):
         for arm in (arms if i%2==0 else reversed(arms)):
             if plan.get("decode_pair"):
                 slot=1 if plan.get("standalone") else (i%2 if len(arms)==1 else int(arm!="s296"))
+                slot+=2*((i//2)%pools)
                 expected_graph=rpc(engine,"graph",slot)
                 assert expected_graph==dict(mode=plan["decode_pair"],slot=slot,
                                            proof=report["ffn_graphs"]["id"])
@@ -210,7 +212,7 @@ def profile_pair(engine,report,plan):
     import system_study
     assert report["complete"] and not report["natural"]
     proof=[]
-    for j,arm in enumerate(plan["arms"]):
+    for j,arm in enumerate(plan["arms"]*plan.get("pool_pairs",1)):
         if plan.get("decode_pair"):
             selected=rpc(engine,"graph",j)
         if "ffn_norm_proof" in report:

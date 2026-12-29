@@ -112,14 +112,17 @@ def prefill(gpu):
     return dict(counts=names,chunk_ms=chunks,components={k:describe(v) for k,v in totals.items()})
 
 
-def collect(folder):
+def collect(folder,pair=0):
     runs,plan=split(folder/"requests.json")
     samples=read(folder/"paired-profiles.json")
-    assert samples["separate"] and len(samples["runs"])==len(runs)==2
+    count=plan.get("pool_pairs",1)
+    assert samples["separate"] and len(samples["runs"])==2*count and len(runs)==2
+    assert 0<=pair<count
     by={}
     for j,(arm,r) in enumerate(runs.items()):
-        x=samples["runs"][j]
-        assert x["arm"]==arm and x["file"]==f"ffn-{j}.trace.json"
+        slot=2*pair+j
+        x=samples["runs"][slot]
+        assert x["arm"]==arm and x["file"]==f"ffn-{slot}.trace.json"
         a=x["profiled"]["audit"]
         assert a["graph_replays"]==127 and a["pv"]["calls"]==192
         assert all(a[k]==r["samples"][0]["audit"][k] for k in
@@ -128,7 +131,7 @@ def collect(folder):
         gpu,graphs=visits(raw)
         opts=""
         if plan.get("decode_pair"):
-            assert a["ffn_graph"]==r["samples"][0]["audit"]["ffn_graph"]
+            assert a["ffn_graph"]==r["samples"][2*pair]["audit"]["ffn_graph"]
             if j and plan["decode_pair"]!="duplicate": opts=plan["decode_pair"]
         d=decode(graphs,opts)
         z=prefill(gpu)

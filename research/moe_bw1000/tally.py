@@ -51,6 +51,11 @@ def check_graphs(raw,plan):
     """Validate both full captures before accepting any replay selection."""
     mode=plan.get("decode_pair")
     solo=plan.get("standalone",False)
+    count=plan.get("pool_pairs",1)
+    assert count in (1,4)
+    if count!=1:
+        assert not solo and len(raw["arms"])==2 and mode
+        assert plan["task"]=="fixed" and not plan.get("candidate_first")
     if not mode:
         assert "ffn_graphs" not in raw and not solo
         return
@@ -58,7 +63,17 @@ def check_graphs(raw,plan):
     body={k:v for k,v in x.items() if k!="id"}
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
     assert x["mode"]==mode and x.get("standalone",False)==solo
-    if solo:
+    if count>1:
+        assert x["capture_slots"]==[0,1,3,2,4,5,7,6]
+        assert x["distinct_pool"] and x["pairs"]==count
+        assert [r["slot"] for r in x["replicas"]]==x["capture_slots"][1:]
+        for r in x["replicas"]:
+            assert r["counters"]==x["counters"]
+            if mode!="duplicate" and r["slot"]%2:
+                assert r["counts"]==x["counts"] and r["overrides"]==x["overrides"]
+            else:
+                assert set(r)=={"counters","slot"}
+    elif solo:
         assert not plan.get("candidate_first") and mode!="duplicate"
         assert x["capture_slots"]==[1] and not x["distinct_pool"] and "second_counters" not in x
         assert x["extra_reserved"]==x["extra_capture_seconds"]==0
@@ -85,6 +100,7 @@ def check_graphs(raw,plan):
         assert x["overrides"]==raw["decode_graph_override"]==expected
     for r in raw["warmup"]+raw["samples"]:
         i=1 if solo else r["pair"]%2 if len(raw["arms"])==1 else int(r["arm"]!="s296")
+        i+=2*((r["pair"]//2)%count)
         assert r["audit"]["ffn_graph"]==dict(slot=i,mode=mode,proof=x["id"])
 
 
@@ -140,13 +156,15 @@ def split(src):
     assert raw["order"]==("standalone" if plan.get("standalone") else "alternating")
     assert len(raw["samples"])%len(arms)==0
     size=len(raw["samples"])//len(arms)
-    assert len(raw["warmup"])==len(arms)*2 and size>0
+    pools=plan.get("pool_pairs",1)
+    if pools>1: assert size==plan["rounds"] and size>=4*pools and size%(2*pools)==0
+    assert len(raw["warmup"])==len(arms)*2*pools and size>0
     pairs=raw["warmup"]+raw["samples"]
     assert all(raw["options"][k]==v for k,v in stage.CHECKS.items())
     assert raw["binary"]=="741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236"
     fields=["input_hash","shard","index","domain"] if raw["natural"] else []
-    for i in range(-2,size):
-        j=(i+2)*len(arms)
+    for i in range(-2*pools,size):
+        j=(i+2*pools)*len(arms)
         group=pairs[j:j+len(arms)]
         assert [r["arm"] for r in group]==(arms[::-1] if i%2 else arms)
         if i>=0: assert all(len({r[k] for r in group})==1 for k in fields)
@@ -218,6 +236,16 @@ def screen(src):
         if arm=="s296" or plan.get("standalone"): continue
         pairs=list(zip(base["samples"],vals))
         v=out["comparisons"][arm]=dict(identical_sequences=sum(a[h]==b[h] for a,b in pairs))
+        pools=plan.get("pool_pairs",1)
+        if pools>1:
+            out["pool_sensitivity"]=[]
+            for i in range(pools):
+                chosen=[p for p in pairs if p[0]["pair"]//2%pools==i]
+                means={a:{t:st.fmean(1000*p[j][t] for p in chosen) for t in T}
+                       for j,a in enumerate(("s296",arm))}
+                out["pool_sensitivity"].append(dict(pair=i,measured=len(chosen),
+                    first_captured=arm if i%2 else "s296",means_ms=means,
+                    saved_ms={t:means["s296"][t]-means[arm][t] for t in T}))
         for t in T:
             delta=[(a[t]-b[t])*1000 for a,b in pairs]
             v[t]=dict(mean_saved_ms=st.fmean(delta),median_saved_ms=st.median(delta),

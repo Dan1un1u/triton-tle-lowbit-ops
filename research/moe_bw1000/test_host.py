@@ -159,7 +159,7 @@ class AuditTest(unittest.TestCase):
         body=dict(mode="t",counters=c,counts={"t":48},capture_slots=[1],decode_validation="op",
                   standalone=True,distinct_pool=False,extra_reserved=0,extra_capture_seconds=0.,overrides=override)
         dig=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
-        sample=dict(audit=dict(ffn_graph=dict(slot=1,mode="t",proof=dig)))
+        sample=dict(pair=0,audit=dict(ffn_graph=dict(slot=1,mode="t",proof=dig)))
         r=dict(arms=x.arms,warmup=[],samples=[sample],ffn_graphs=dict(body,id=dig),
                decode_graph_override=override)
         tally.check_graphs(r,plan)
@@ -167,6 +167,28 @@ class AuditTest(unittest.TestCase):
             with self.assertRaises(AssertionError): tally.check_graphs(r,bad)
         sample["audit"]["ffn_graph"]["slot"]=0
         with self.assertRaises(AssertionError): tally.check_graphs(r,plan)
+
+    def test_rotation(self):
+        import hashlib
+        import launch
+        opts="--gpu render --ref-src ref --root proof --cases qa --out result".split()
+        a=launch.parse(opts+"--arms s296 tier61+cross --op-proof pf --pool-pairs 4 --decode-pair duplicate --rounds 16 fixed".split())
+        self.assertEqual(a.pool_pairs,4)
+        c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures")}
+        slots=[0,1,3,2,4,5,7,6]
+        b=dict(mode="duplicate",capture_slots=slots,counters=c,pairs=4,distinct_pool=True,
+               replicas=[dict(slot=i,counters=c) for i in slots[1:]])
+        dig=hashlib.sha256(json.dumps(b,sort_keys=True).encode()).hexdigest()
+        def sample(j,slot):
+            return dict(pair=j,arm=a.arms[slot%2],audit=dict(ffn_graph=dict(slot=slot,mode="duplicate",proof=dig)))
+        samples=[sample(i,sl) for i in range(-8,16) for sl in
+                 (slots[(i%8)//2*2:(i%8)//2*2+2])]
+        rec=dict(ffn_graphs=dict(b,id=dig),arms=a.arms,samples=samples[16:],warmup=samples[:16])
+        plan=dict(pool_pairs=a.pool_pairs,task=a.task,decode_pair=a.decode_pair)
+        tally.check_graphs(rec,plan)
+        samples[2]["audit"]["ffn_graph"]["slot"]=4
+        with self.assertRaises(AssertionError):
+            tally.check_graphs(rec,plan)
 
     def test_capture_order_parser(self):
         import launch

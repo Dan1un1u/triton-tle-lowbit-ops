@@ -79,22 +79,26 @@ def summarize(graphs,opts):
                 between_ms=d["intervals"]["between"]["sum_ms"])
 
 
-def extract(folder):
+def extract(folder,pair=0):
     runs,plan=split(folder/"requests.json")
     assert len(runs)==2 and not plan.get("standalone")
     profile=read(folder/"paired-profiles.json")
-    assert len(profile["runs"])==2 and profile["separate"]
+    count=plan.get("pool_pairs",1)
+    assert len(profile["runs"])==2*count and profile["separate"]
+    assert 0<=pair<count
     tests={}
     edits=plan.get("decode_pair") or ""
     for i,(arm,run) in enumerate(runs.items()):
-        attach=profile["runs"][i]
+        slot=pair*2+i
+        attach=profile["runs"][slot]
         p=folder/attach["file"]
-        assert attach["arm"]==arm and attach["file"]==f"ffn-{i}.trace.json"
+        assert attach["arm"]==arm and attach["file"]==f"ffn-{slot}.trace.json"
         assert attach["profiled"]["audit"]["graph_replays"]==127
-        if edits: assert attach["profiled"]["audit"]["ffn_graph"]==run["samples"][0]["audit"]["ffn_graph"]
+        chosen=[x for x in run["samples"] if x["pair"]//2%count==pair]
+        if edits: assert attach["profiled"]["audit"]["ffn_graph"]==chosen[0]["audit"]["ffn_graph"]
         gpu,graphs=visits(p)
         stats=summarize(graphs,edits if i and edits!="duplicate" else "")
-        stats.update(file=sha(p),timed_ms=1000*st.fmean(x["decode_s"] for x in run["samples"]))
+        stats.update(file=sha(p),timed_ms=1000*st.fmean(x["decode_s"] for x in chosen))
         tests[arm]=stats
         del gpu,graphs
     a,b=tests.values()
@@ -102,9 +106,10 @@ def extract(folder):
     modified=[v for k,v in (("r","router"),("g","gate"),("t","tail")) if edits!="duplicate" and k in edits]
     deltas={k:v["ms"]-b["components"][k]["ms"] for k,v in a["components"].items()}
     first,second=runs.values()
-    q=[1000*(x["decode_s"]-y["decode_s"]) for x,y in zip(first["samples"],second["samples"],strict=True)]
+    q=[1000*(x["decode_s"]-y["decode_s"]) for x,y in zip(first["samples"],second["samples"],strict=True)
+       if x["pair"]//2%count==pair]
     return dict(study=plan["study"]["source"],requests=sha(folder/"requests.json"),
-                timing=by_order(q),reverse=plan.get("candidate_first",False),edits=edits,
+                timing=by_order(q),reverse=bool(pair%2 or plan.get("candidate_first")),edits=edits,
                 trace_saved_ms={**deltas,"span":a["span_ms"]-b["span_ms"],
                                 "between":a["between_ms"]-b["between_ms"]},
                 edited_sum_ms=sum(deltas[k] for k in modified),
@@ -119,7 +124,10 @@ if __name__=="__main__":
     assert len({f.name for f in args.folders})==len(args.folders)
     out={}
     for d in args.folders:
-        r=out[d.name]=extract(d)
-        print(d.name,r["edits"],[round(z,3) for z in (r["timing"]["saved_ms"],r["edited_sum_ms"],
-              r["untouched_sum_ms"],r["trace_saved_ms"]["span"],r["trace_saved_ms"]["between"])],flush=True)
+        n=read(d/"ffn-plan.json").get("pool_pairs",1)
+        for pair in range(n):
+            key=d.name if n==1 else f"{d.name}.{pair}"
+            r=out[key]=extract(d,pair)
+            print(key,r["edits"],[round(z,3) for z in (r["timing"]["saved_ms"],r["edited_sum_ms"],
+                  r["untouched_sum_ms"],r["trace_saved_ms"]["span"],r["trace_saved_ms"]["between"])],flush=True)
     save(args.output,out)

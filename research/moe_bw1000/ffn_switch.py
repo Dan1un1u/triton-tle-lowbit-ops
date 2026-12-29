@@ -83,9 +83,13 @@ class Pair:
         self.mode=plan["decode_pair"]
         self.reverse=plan.get("candidate_first",False)
         self.standalone=bool(plan.get("standalone"))
+        self.pairs=plan.get("pool_pairs",1)
         self.tables=[]
         self.proof={"mode":self.mode,"capture_slots":[1,0] if self.reverse else [0,1]}
         self.selected=0
+        if self.pairs>1:
+            assert self.pairs==4 and not self.reverse and not self.standalone
+            self.proof.update(capture_slots=[0,1,3,2,4,5,7,6],pairs=self.pairs)
         if self.standalone:
             assert self.mode!="duplicate" and not self.reverse
             self.selected=1
@@ -121,6 +125,8 @@ class Pair:
                      if self.standalone else
                      "Inherited dispatch stamps describe slot 0. Slot 1 overrides the listed kernels."),
             overrides={},counts={})
+        if self.pairs>1:
+            self.proof["meaning"]="Even slots inherit S296. Each odd slot overrides the listed kernels."
 
     def alternate(self,call):
         if self.mode=="duplicate": return call()
@@ -204,6 +210,8 @@ class Pair:
             self.check()
             print("FFN standalone capture",self.mode,self.proof["id"],flush=True)
             return base
+        if self.pairs>1:
+            return self.replicate(box,f,call,slots,empty,init,base,after,baseline)
         oldpool=box.graph_pool
         self.pool=torch.cuda.graph_pool_handle()
         assert self.pool!=oldpool
@@ -244,6 +252,54 @@ class Pair:
         # entry. Slot zero always holds S296, even on reversed captures.
         return second if self.reverse else base
 
+    def replicate(self,box,f,call,slots,empty,init,base,after,baseline):
+        """Measure address/capture dependence. Each capture owns its tensors."""
+        oldpool=box.graph_pool
+        order=self.proof["capture_slots"]
+        self.pools=[oldpool]
+        proofs=[]
+        self.tables.extend([None]*(2*self.pairs-1))
+        before=torch.cuda.memory_reserved()
+        start=time.perf_counter()
+        try:
+            for i in order[1:]:
+                _bind(slots,copy.deepcopy(empty))
+                f.moe_layer_index=init
+                pool=torch.cuda.graph_pool_handle()
+                assert pool not in self.pools and self.tables[i] is None
+                self.pools.append(pool)
+                box.concrete_cudagraph_entries={}
+                box.graph_pool=pool
+                out=self.alternate(call) if i%2 else call()
+                assert type(out) is type(base)
+                assert f.moe_layer_index==after and not shared._NORM_CODES
+                assert _state(slots)==baseline
+                self.tables[i]=box.concrete_cudagraph_entries
+                proof=dict(slot=i,counters=_public(_state(slots)))
+                if i%2 and self.mode!="duplicate":
+                    proof.update(counts=dict(self.proof["counts"]),
+                                 overrides=copy.deepcopy(self.proof["overrides"]))
+                proofs.append(proof)
+                del out
+        finally:
+            _bind(slots,baseline)
+            f.moe_layer_index=after
+            box.concrete_cudagraph_entries=self.tables[0]
+            box.graph_pool=oldpool
+            if oldpool is not None:
+                from vllm.distributed.device_communicators.pynccl_allocator import set_graph_pool_id
+                set_graph_pool_id(oldpool)
+        self.graphs=[t[self.key].cudagraph for t in self.tables]
+        assert all(g is not None for g in self.graphs)
+        assert len({id(g) for g in self.graphs})==len(order)
+        assert all(t[self.key].input_addresses==self.tables[0][self.key].input_addresses for t in self.tables)
+        self.proof.update(counters=_public(baseline),replicas=proofs,after_moe_index=after,distinct_pool=True,
+                          extra_reserved=torch.cuda.memory_reserved()-before,
+                          extra_capture_seconds=time.perf_counter()-start)
+        self.proof["id"]=signature(self.proof)
+        print("FFN replicated capture",self.mode,self.proof["id"],self.proof["extra_reserved"],flush=True)
+        return base
+
     def check(self):
         table=self.box.concrete_cudagraph_entries
         assert table is self.tables[self.selected] and len(table)==1
@@ -252,7 +308,7 @@ class Pair:
         return dict(slot=self.selected,mode=self.mode,proof=self.proof["id"])
 
     def select(self,index):
-        assert index in (0,1) and not self.w._bw1000_active and not shared._COUNT_CAPTURE
+        assert index in range(self.pairs*2) and not self.w._bw1000_active and not shared._COUNT_CAPTURE
         if self.standalone: assert index==1
         self.check()
         self.selected=index
