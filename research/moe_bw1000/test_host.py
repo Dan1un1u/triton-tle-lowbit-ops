@@ -188,6 +188,15 @@ class AuditTest(unittest.TestCase):
                         self.assertTrue(s in names or hasattr(builtins,s) or s in {"__file__","__name__"},
                                         (file.name,block.get_name(),s))
 
+    def test_bracket(self):
+        from ffn_intervals import population
+        v=population([1,1,3,3],[3,4,5,5],[1<<23,0],2,8,2,2)
+        self.assertTrue(v["valid"])
+        self.assertEqual((v["peak_cta"],v["mean_equivalent_waves"],v["work_equivalent_waves"]),(3,9,5))
+        self.assertEqual((v["p10"],v["p90"]),(8,12))
+        self.assertFalse(population([1,2],[3,4],[1,1],1,8,1,1)["valid"])
+        self.assertFalse(population([9],[7],[1],1,8,1,1)["valid"])
+
     def test_window_is_bijection(self):
         for n in (6,8):
             goal={(i,j) for i in range(639) for j in range(n)}

@@ -194,6 +194,7 @@ def main():
     parser.add_argument("--stagger",action="store_true")
     parser.add_argument("--locality",action="store_true",help="Diagnostic address permutations only")
     parser.add_argument("--residency",action="store_true",help="Limit workgroups using unused dynamic LDS")
+    parser.add_argument("--bracket",help="Profile CTA time intervals and perturb the same-code LDS budget")
     parser.add_argument("--packets",action="store_true",help="Packed expert owner, base row and tail extent")
     parser.add_argument("--rounding",action="store_true",help="Evaluate finite BF16 and reciprocal lowering")
     parser.add_argument("--repair",action="store_true",help="Also validate subnormal reciprocals")
@@ -435,6 +436,10 @@ def main():
     if args.roof:
         import ffn_roof
         ffn_roof.run(report,args)
+        return
+    if args.bracket:
+        from ffn_observe import study
+        study(paths,report,args,load)
         return
     if args.residency:
         import ffn_residency
