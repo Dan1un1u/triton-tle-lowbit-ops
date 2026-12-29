@@ -1,0 +1,1195 @@
+{
+ "sha256": "8404f77d0bbf93d6e325016235978a760c800744731ec7b3243c1ff44faeb266",
+ "unit": "us",
+ "study": "ea4b216dd7e26e90bc12cfb0018094a854e74032",
+ "fixture": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "bus": 213,
+ "diagnostic": true,
+ "reference": {
+  "encode": {
+   "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+   "size": 11112,
+   "vgprs": 131,
+   "spills": 0
+  },
+  "down": {
+   "sha256": "8c8a166aae356962243b95d8d2ebc2f0cefa5230bd3b0bc79541e440acf079ad",
+   "size": 10576,
+   "vgprs": 80,
+   "spills": 0
+  },
+  "gate": {
+   "sha256": "6422da803bf3610625441074253b48d6275fac9807ea81ec368fe65340d40219",
+   "size": 18312,
+   "vgprs": 140,
+   "spills": 0
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "vgprs": 50,
+   "spills": 0
+  }
+ },
+ "binaries": {
+  "p_u1_down": {
+   "sha256": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+   "size": 22096,
+   "vgprs": 123,
+   "spills": 0
+  },
+  "p_u1_mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "vgprs": 50,
+   "spills": 0
+  },
+  "p_u1_next": {
+   "sha256": "fb00ee92c7c0a70197b9ed57d83fc586476b6d34b1130fc8f0ed50992e04a14c",
+   "size": 11320,
+   "vgprs": 76,
+   "spills": 0
+  },
+  "lane4_fraction_send": {
+   "sha256": "d46b9732a89e9326d546d1efa7a8343a68d0761f23b6bded80aa7071f5e531de",
+   "size": 41880,
+   "vgprs": 129,
+   "spills": 0
+  },
+  "lane4_fraction_mix": {
+   "sha256": "5441c0847e9d16250f6ab4db24d6b831a4f9a89d7addf117f79ed5779608b2a7",
+   "size": 9224,
+   "vgprs": 26,
+   "spills": 0
+  },
+  "lane4_fraction_next": {
+   "sha256": "c04a161bbf78e8cd1f5afd3130618fb173c842b460ca7890c32c9f73a0fb83c1",
+   "size": 14960,
+   "vgprs": 41,
+   "spills": 0
+  },
+  "bf_even_send": {
+   "sha256": "f7c60ffca3d392fdc216d726ab557e9c30b9f99d20f38ee1188d58185c08ed39",
+   "size": 40752,
+   "vgprs": 129,
+   "spills": 0
+  },
+  "bf_even_mix": {
+   "sha256": "5441c0847e9d16250f6ab4db24d6b831a4f9a89d7addf117f79ed5779608b2a7",
+   "size": 9224,
+   "vgprs": 26,
+   "spills": 0
+  },
+  "bf_even_next": {
+   "sha256": "c04a161bbf78e8cd1f5afd3130618fb173c842b460ca7890c32c9f73a0fb83c1",
+   "size": 14960,
+   "vgprs": 41,
+   "spills": 0
+  },
+  "raw_even_send": {
+   "sha256": "d38f89779cf917f16e195de75b21d4a2b5958681247eaae42afeec17c1555a9b",
+   "size": 30432,
+   "vgprs": 129,
+   "spills": 0
+  },
+  "raw_even_mix": {
+   "sha256": "5441c0847e9d16250f6ab4db24d6b831a4f9a89d7addf117f79ed5779608b2a7",
+   "size": 9224,
+   "vgprs": 26,
+   "spills": 0
+  },
+  "raw_even_next": {
+   "sha256": "c04a161bbf78e8cd1f5afd3130618fb173c842b460ca7890c32c9f73a0fb83c1",
+   "size": 14960,
+   "vgprs": 41,
+   "spills": 0
+  }
+ },
+ "libraries": {},
+ "model_load": {
+  "distribution": {
+   "minimum": 0,
+   "maximum": 8192,
+   "median": 45,
+   "mean": 512.0,
+   "p95": 2874.25,
+   "max_expert_share": 0.125
+  },
+  "32": {
+   "util": 0.973453938961029,
+   "rows": 12926048,
+   "empty": 5286,
+   "underfilled": 18810,
+   "half_or_less": 11454
+  },
+  "64": {
+   "util": 0.9453262090682983,
+   "rows": 13310656,
+   "empty": 5286,
+   "underfilled": 19052,
+   "half_or_less": 12019
+  },
+  "128": {
+   "util": 0.8899350166320801,
+   "rows": 14139136,
+   "empty": 5286,
+   "underfilled": 19183,
+   "half_or_less": 12945
+  }
+ },
+ "site_checks": {
+  "0": {
+   "checks": {
+    "p_u1": {
+     "message_mismatch": [
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "message_bytes": 268435456,
+     "down": {
+      "l2": 0.0,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "transport": "BF16",
+     "next_residual": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true
+    },
+    "lane4_fraction": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0038356794443242925,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.003792584640905261,
+      "p99": 0.004480550531297922,
+      "max": 0.005327473860234022,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004086754543211696,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.004063562490046024,
+      "p99": 0.004587570205330849,
+      "max": 0.005637345369905233,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 scale, FP32 reconstructed, nearest ties away",
+     "next_residual": {
+      "l2": 0.002577847410224037,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.002472230466082692,
+      "p99": 0.003675567451864481,
+      "max": 0.0052244095131754875,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true
+    },
+    "bf_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.003818986762882928,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0037779996637254953,
+      "p99": 0.004459501709789038,
+      "max": 0.005315148271620274,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004086754543211696,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.004063562490046024,
+      "p99": 0.004587570205330849,
+      "max": 0.005637345369905233,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "next_residual": {
+      "l2": 0.002566573004570926,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0024581854231655598,
+      "p99": 0.0037100843619555235,
+      "max": 0.005095236003398895,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true,
+     "input": "BF16"
+    },
+    "raw_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004035573941561512,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.003992859274148941,
+      "p99": 0.004711647052317858,
+      "max": 0.006132976152002811,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.0044117207527569,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.004387150052934885,
+      "p99": 0.0049687335267663,
+      "max": 0.006630606018006802,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "next_residual": {
+      "l2": 0.0027021605889703706,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0025840681046247482,
+      "p99": 0.0038614138029515743,
+      "max": 0.00544712645933032,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true,
+     "input": "FP32"
+    }
+   }
+  },
+  "60": {
+   "checks": {
+    "p_u1": {
+     "message_mismatch": [
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "message_bytes": 268435456,
+     "down": {
+      "l2": 0.0,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "transport": "BF16",
+     "next_residual": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true
+    },
+    "lane4_fraction": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004401640282090469,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0044066524133086205,
+      "p99": 0.004697017837315798,
+      "max": 0.004860054235905409,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.003976899597383565,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.003969552926719189,
+      "p99": 0.004121274221688509,
+      "max": 0.004308249801397324,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 scale, FP32 reconstructed, nearest ties away",
+     "next_residual": {
+      "l2": 0.0008579720870903655,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0007997683715075254,
+      "p99": 0.00133106904104352,
+      "max": 0.00323572289198637,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true
+    },
+    "bf_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004396954309549371,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.004400874022394419,
+      "p99": 0.0046915700659155846,
+      "max": 0.004836839623749256,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.003976899597383565,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.003969552926719189,
+      "p99": 0.004121274221688509,
+      "max": 0.004308249801397324,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "next_residual": {
+      "l2": 0.000856954426955887,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0007986652199178934,
+      "p99": 0.0013245478039607406,
+      "max": 0.0032452833838760853,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true,
+     "input": "BF16"
+    },
+    "raw_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004673375957532414,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.004680346231907606,
+      "p99": 0.0049851806834340096,
+      "max": 0.005137572064995766,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004310019272145916,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0043028718791902065,
+      "p99": 0.004477829672396183,
+      "max": 0.004644992761313915,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "next_residual": {
+      "l2": 0.0008910757860841568,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0008325123344548047,
+      "p99": 0.0013559312792494893,
+      "max": 0.003211449598893523,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true,
+     "input": "FP32"
+    }
+   }
+  },
+  "120": {
+   "checks": {
+    "p_u1": {
+     "message_mismatch": [
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "message_bytes": 268435456,
+     "down": {
+      "l2": 0.0,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "transport": "BF16",
+     "next_residual": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true
+    },
+    "lane4_fraction": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004116173129530193,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.004085376858711243,
+      "p99": 0.004934417549520731,
+      "max": 0.005626788828521967,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004040283998663846,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0039966595359146595,
+      "p99": 0.0043942551128566265,
+      "max": 0.004951534327119589,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 scale, FP32 reconstructed, nearest ties away",
+     "next_residual": {
+      "l2": 0.0010054987742075185,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0008801698568277061,
+      "p99": 0.00389714352786541,
+      "max": 0.004602779168635607,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true
+    },
+    "bf_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004101672765772934,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0040726144798099995,
+      "p99": 0.00488261878490448,
+      "max": 0.0057017626240849495,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004040283998663846,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0039966595359146595,
+      "p99": 0.0043942551128566265,
+      "max": 0.004951534327119589,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "next_residual": {
+      "l2": 0.0009992718668663558,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0008783704834058881,
+      "p99": 0.003860791912302375,
+      "max": 0.004563178867101669,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true,
+     "input": "BF16"
+    },
+    "raw_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0,
+      0,
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.004355991789873997,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.004332568496465683,
+      "p99": 0.005163786467164755,
+      "max": 0.005844390485435724,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004367744737491179,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.004327632486820221,
+      "p99": 0.00478568347170949,
+      "max": 0.005967289675027132,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "next_residual": {
+      "l2": 0.0010344250348756471,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0009127345401793718,
+      "p99": 0.003797616343945265,
+      "max": 0.004512899089604616,
+      "above_1pct": 0
+     },
+     "exact": true,
+     "ok": true,
+     "input": "FP32"
+    }
+   }
+  },
+  "191": {
+   "checks": {
+    "p_u1": {
+     "message_mismatch": [
+      0
+     ],
+     "post_mismatch": [
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "message_bytes": 268435456,
+     "down": {
+      "l2": 0.0,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "transport": "BF16",
+     "exact": true,
+     "ok": true
+    },
+    "lane4_fraction": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0028297932244276745,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.002693919464945793,
+      "p99": 0.004361474886536598,
+      "max": 0.00595213333144784,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004758490905685445,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.004744648467749357,
+      "p99": 0.005659834947437048,
+      "max": 0.0069585442543029785,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 scale, FP32 reconstructed, nearest ties away",
+     "exact": true,
+     "ok": true
+    },
+    "bf_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0027718547929597866,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.00263024540618062,
+      "p99": 0.004281217698007822,
+      "max": 0.005942658521234989,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.004758490905685445,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.004744648467749357,
+      "p99": 0.005659834947437048,
+      "max": 0.0069585442543029785,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "exact": true,
+     "ok": true,
+     "input": "BF16"
+    },
+    "raw_even": {
+     "message_mismatch": [
+      0,
+      0
+     ],
+     "post_mismatch": [
+      0
+     ],
+     "merge_mismatch": 0,
+     "implementation": {
+      "l2": 0.0,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0,
+      "above_1pct": 0
+     },
+     "algorithm": {
+      "l2": 0.0029200088621331604,
+      "rows": 8192,
+      "zero_bad": 0,
+      "p50": 0.002789785386994481,
+      "p99": 0.004437518306076527,
+      "max": 0.00595273869112134,
+      "above_1pct": 0
+     },
+     "message_bytes": 167772160,
+     "down": {
+      "l2": 0.005051689712187742,
+      "rows": 65536,
+      "zero_bad": 0,
+      "p50": 0.005017586052417755,
+      "p99": 0.006203240714967251,
+      "max": 0.007892140187323093,
+      "above_1pct": 0
+     },
+     "transport": "4x int8, 6+2 step, truncated reciprocal, ties even",
+     "exact": true,
+     "ok": true,
+     "input": "FP32"
+    }
+   }
+  }
+ },
+ "timing": {
+  "down": {
+   "control": "p_u1",
+   "rounds": [
+    23,
+    23,
+    23,
+    23
+   ],
+   "sites": 4,
+   "entries": {
+    "p_u1": {
+     "median_us": [
+      634.6663236618042,
+      622.506340344747,
+      624.4263251622518,
+      607.4663400650024
+     ],
+     "mean_of_medians_us": 622.2663323084514
+    },
+    "lane4_fraction": {
+     "median_us": [
+      714.9863243103027,
+      710.2929751078287,
+      703.19930712382,
+      699.3060111999512
+     ],
+     "mean_of_medians_us": 706.9461544354756,
+     "pair_median_saved_us": [
+      -79.89370822906494,
+      -87.62633800506592,
+      -78.93331845601404,
+      -91.03965759277344
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -83.46668879191077,
+      -84.23999945322669
+     ]
+    },
+    "bf_even": {
+     "median_us": [
+      718.3460394541422,
+      712.6929759979248,
+      705.3326765696207,
+      701.4930248260498
+     ],
+     "mean_of_medians_us": 709.4661792119343,
+     "pair_median_saved_us": [
+      -83.46664905548096,
+      -90.3463761011759,
+      -81.12001419067383,
+      -93.81302197774244
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -86.45315965016687,
+      -86.37336889902747
+     ]
+    },
+    "raw_even": {
+     "median_us": [
+      663.7860139211019,
+      657.1729977925619,
+      650.3463188807169,
+      645.4396645228068
+     ],
+     "mean_of_medians_us": 654.1862487792969,
+     "pair_median_saved_us": [
+      -29.119690259297727,
+      -34.560322761535645,
+      -26.613314946492437,
+      -37.92031606038415
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -31.733493010203063,
+      -31.333148479461727
+     ]
+    }
+   }
+  },
+  "restore_mix": {
+   "control": "p_u1",
+   "rounds": [
+    23,
+    23,
+    23,
+    23
+   ],
+   "sites": 4,
+   "entries": {
+    "p_u1": {
+     "median_us": [
+      334.506352742513,
+      333.9196840922038,
+      330.87966839472455,
+      266.9866681098938
+     ],
+     "mean_of_medians_us": 316.5730933348338
+    },
+    "lane4_fraction": {
+     "median_us": [
+      276.9596576690674,
+      285.1196726163228,
+      273.01299571990967,
+      230.61333100001016
+     ],
+     "mean_of_medians_us": 266.4264142513275,
+     "pair_median_saved_us": [
+      58.23965867360437,
+      57.60000149408978,
+      58.93333752950036,
+      36.53333584467569
+     ],
+     "positive_pairs": 92,
+     "order_saved_us": [
+      56.88016613324487,
+      56.42668406168619
+     ]
+    },
+    "bf_even": {
+     "median_us": [
+      286.07966502507526,
+      285.2796713511149,
+      281.9730043411255,
+      230.77332973480225
+     ],
+     "mean_of_medians_us": 271.0264176130295,
+     "pair_median_saved_us": [
+      57.440022627512576,
+      58.02631378173828,
+      56.800325711568235,
+      36.64000829060873
+     ],
+     "positive_pairs": 92,
+     "order_saved_us": [
+      48.1864909331004,
+      48.90650510787964
+     ]
+    },
+    "raw_even": {
+     "median_us": [
+      286.24000151952106,
+      275.4129966100057,
+      282.3466658592224,
+      230.29333353042603
+     ],
+     "mean_of_medians_us": 268.57324937979377,
+     "pair_median_saved_us": [
+      57.12034304936725,
+      58.453341325124086,
+      47.89334535598755,
+      36.79966926574707
+     ],
+     "positive_pairs": 92,
+     "order_saved_us": [
+      46.79998755455017,
+      49.91999268531799
+     ]
+    }
+   }
+  },
+  "down_to_next": {
+   "control": "p_u1",
+   "rounds": [
+    23,
+    23,
+    23,
+    23
+   ],
+   "sites": 4,
+   "entries": {
+    "p_u1": {
+     "median_us": [
+      975.9993553161621,
+      962.5059763590494,
+      961.7060025533041,
+      873.0660279591879
+     ],
+     "mean_of_medians_us": 943.3193405469259
+    },
+    "lane4_fraction": {
+     "median_us": [
+      997.1726735432943,
+      991.839329401652,
+      980.9593359629313,
+      922.5060145060221
+     ],
+     "mean_of_medians_us": 973.1193383534749,
+     "pair_median_saved_us": [
+      -15.946706136067746,
+      -29.226700464884516,
+      -19.839684168497683,
+      -49.70661799112952
+     ],
+     "positive_pairs": 5,
+     "order_saved_us": [
+      -24.506648381551145,
+      -25.86662769317627
+     ]
+    },
+    "bf_even": {
+     "median_us": [
+      1002.2393067677816,
+      993.6526616414388,
+      984.3193689982096,
+      924.5859781901041
+     ],
+     "mean_of_medians_us": 976.1993288993835,
+     "pair_median_saved_us": [
+      -26.773293813069586,
+      -30.560016632080078,
+      -22.5067138671875,
+      -50.34661293029785
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -31.413356463114383,
+      -27.333339055379213
+     ]
+    },
+    "raw_even": {
+     "median_us": [
+      947.0393657684326,
+      939.1459623972574,
+      929.17267481486,
+      868.159294128418
+     ],
+     "mean_of_medians_us": 920.879324277242,
+     "pair_median_saved_us": [
+      28.959989547729492,
+      24.372975031534793,
+      33.226648966471316,
+      5.0133864084880315
+     ],
+     "positive_pairs": 88,
+     "order_saved_us": [
+      26.58665180206299,
+      24.58667755126953
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,258 @@
+{
+ "checked": true,
+ "measured": "ea4b216dd7e26e90bc12cfb0018094a854e74032",
+ "graph": "ea4b216dd7e26e90bc12cfb0018094a854e74032",
+ "bus": 213,
+ "case": 120,
+ "fixture": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "copy_128MiB": {
+  "SQ_WAVES": 32768.0,
+  "SQ_INSTS_VMEM_RD": 131072.0,
+  "SQ_INSTS_VMEM_WR": 131072.0,
+  "SQ_INSTS_LDS": 0.0,
+  "SQ_WAIT_INST_LDS": 0.0,
+  "SQ_LDS_BANK_CONFLICT": 0.0,
+  "GRBM_GUI_ACTIVE": 335246.0,
+  "FetchSize": 131073.90625,
+  "WriteSize": 131072.0,
+  "TCC_HIT_sum": 928.5,
+  "TCC_MISS_sum": 3145757.5,
+  "SQ_INSTS_VALU": 131072.0,
+  "SQ_INSTS_SALU": 229376.0
+ },
+ "observations": {
+  "send_bf16": {
+   "binary": "p_u1_down",
+   "code": {
+    "sha256": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+    "size": 22096,
+    "vgprs": 123,
+    "spills": 0
+   },
+   "samples": 6,
+   "us": 624.4263251622518,
+   "grid": 5112,
+   "threads": 512,
+   "lds": 32768,
+   "effective_GBs": 756.6865600633129,
+   "reported": {
+    "lds": 32768,
+    "scr": 0,
+    "arch_vgpr": 124,
+    "accum_vgpr": 0,
+    "sgpr": 32
+   },
+   "waves": 40896.0,
+   "read_raw": 199276.90625,
+   "read_MiB": 194.60635375976562,
+   "write_raw": 262144.0,
+   "write_MiB": 256.0,
+   "tcc_hit_fraction": 0.6487322201783191,
+   "per_wave": {
+    "SQ_INSTS_VMEM_RD": 48.715179968701094,
+    "SQ_INSTS_VMEM_WR": 6.754303599374022,
+    "SQ_INSTS_LDS": 137.79655712050078,
+    "SQ_WAIT_INST_LDS": 883.0754230242567,
+    "SQ_LDS_BANK_CONFLICT": 109.8716744913928,
+    "SQ_INSTS_VALU": 771.8622848200313,
+    "SQ_INSTS_SALU": 87.89514866979655
+   }
+  },
+  "merge_bf16": {
+   "binary": "p_u1_next",
+   "code": {
+    "sha256": "fb00ee92c7c0a70197b9ed57d83fc586476b6d34b1130fc8f0ed50992e04a14c",
+    "size": 11320,
+    "vgprs": 76,
+    "spills": 0
+   },
+   "samples": 6,
+   "us": 330.87966839472455,
+   "grid": 8192,
+   "threads": 256,
+   "lds": 16,
+   "effective_GBs": 1066.5982159380899,
+   "reported": {
+    "lds": 512,
+    "scr": 0,
+    "arch_vgpr": 76,
+    "accum_vgpr": 0,
+    "sgpr": 32
+   },
+   "waves": 32768.0,
+   "read_raw": 295458.25,
+   "read_MiB": 288.533447265625,
+   "write_raw": 49185.953125,
+   "write_MiB": 48.03315734863281,
+   "tcc_hit_fraction": 0.06281989377829669,
+   "per_wave": {
+    "SQ_INSTS_VMEM_RD": 14.0,
+    "SQ_INSTS_VMEM_WR": 2.25,
+    "SQ_INSTS_LDS": 5.0,
+    "SQ_WAIT_INST_LDS": 0.466644287109375,
+    "SQ_LDS_BANK_CONFLICT": 0.0,
+    "SQ_INSTS_VALU": 497.25,
+    "SQ_INSTS_SALU": 46.75
+   }
+  },
+  "send_64": {
+   "binary": "lane4_fraction_send",
+   "code": {
+    "sha256": "d46b9732a89e9326d546d1efa7a8343a68d0761f23b6bded80aa7071f5e531de",
+    "size": 41880,
+    "vgprs": 129,
+    "spills": 0
+   },
+   "samples": 6,
+   "us": 703.19930712382,
+   "grid": 5112,
+   "threads": 512,
+   "lds": 24576,
+   "effective_GBs": 515.5914522767861,
+   "reported": {
+    "lds": 24576,
+    "scr": 0,
+    "arch_vgpr": 132,
+    "accum_vgpr": 0,
+    "sgpr": 32
+   },
+   "waves": 40896.0,
+   "read_raw": 185439.375,
+   "read_MiB": 181.0931396484375,
+   "write_raw": 168626.59375,
+   "write_MiB": 164.67440795898438,
+   "tcc_hit_fraction": 0.744572391917202,
+   "per_wave": {
+    "SQ_INSTS_VMEM_RD": 49.85133020344288,
+    "SQ_INSTS_VMEM_WR": 7.161189358372457,
+    "SQ_INSTS_LDS": 153.64006259780908,
+    "SQ_WAIT_INST_LDS": 935.3338712832551,
+    "SQ_LDS_BANK_CONFLICT": 91.5054773082942,
+    "SQ_INSTS_VALU": 1160.906103286385,
+    "SQ_INSTS_SALU": 93.03129890453835
+   }
+  },
+  "merge_64": {
+   "binary": "lane4_fraction_next",
+   "code": {
+    "sha256": "c04a161bbf78e8cd1f5afd3130618fb173c842b460ca7890c32c9f73a0fb83c1",
+    "size": 14960,
+    "vgprs": 41,
+    "spills": 0
+   },
+   "samples": 6,
+   "us": 273.01299571990967,
+   "grid": 8192,
+   "threads": 256,
+   "lds": 16,
+   "effective_GBs": 923.8800641518541,
+   "reported": {
+    "lds": 512,
+    "scr": 0,
+    "arch_vgpr": 44,
+    "accum_vgpr": 0,
+    "sgpr": 48
+   },
+   "waves": 32768.0,
+   "read_raw": 197135.4375,
+   "read_MiB": 192.51507568359375,
+   "write_raw": 49184.15625,
+   "write_MiB": 48.031402587890625,
+   "tcc_hit_fraction": 0.04822708117688726,
+   "per_wave": {
+    "SQ_INSTS_VMEM_RD": 26.0,
+    "SQ_INSTS_VMEM_WR": 2.25,
+    "SQ_INSTS_LDS": 5.0,
+    "SQ_WAIT_INST_LDS": 0.4351806640625,
+    "SQ_LDS_BANK_CONFLICT": 0.0,
+    "SQ_INSTS_VALU": 767.25,
+    "SQ_INSTS_SALU": 60.75
+   }
+  },
+  "send_bf_even": {
+   "binary": "bf_even_send",
+   "code": {
+    "sha256": "f7c60ffca3d392fdc216d726ab557e9c30b9f99d20f38ee1188d58185c08ed39",
+    "size": 40752,
+    "vgprs": 129,
+    "spills": 0
+   },
+   "samples": 6,
+   "us": 705.3326765696207,
+   "grid": 5112,
+   "threads": 512,
+   "lds": 24576,
+   "effective_GBs": 513.3164704077942,
+   "reported": {
+    "lds": 24576,
+    "scr": 0,
+    "arch_vgpr": 132,
+    "accum_vgpr": 0,
+    "sgpr": 32
+   },
+   "waves": 40896.0,
+   "read_raw": 185558.375,
+   "read_MiB": 181.2093505859375,
+   "write_raw": 168014.75,
+   "write_MiB": 164.076904296875,
+   "tcc_hit_fraction": 0.7445023133552876,
+   "per_wave": {
+    "SQ_INSTS_VMEM_RD": 49.85133020344288,
+    "SQ_INSTS_VMEM_WR": 7.161189358372457,
+    "SQ_INSTS_LDS": 153.64006259780908,
+    "SQ_WAIT_INST_LDS": 930.2729117762128,
+    "SQ_LDS_BANK_CONFLICT": 91.5054773082942,
+    "SQ_INSTS_VALU": 1160.906103286385,
+    "SQ_INSTS_SALU": 93.03129890453835
+   }
+  },
+  "send_raw_even": {
+   "binary": "raw_even_send",
+   "code": {
+    "sha256": "d38f89779cf917f16e195de75b21d4a2b5958681247eaae42afeec17c1555a9b",
+    "size": 30432,
+    "vgprs": 129,
+    "spills": 0
+   },
+   "samples": 6,
+   "us": 650.3463188807169,
+   "grid": 5112,
+   "threads": 512,
+   "lds": 32768,
+   "effective_GBs": 556.5138534541051,
+   "reported": {
+    "lds": 32768,
+    "scr": 0,
+    "arch_vgpr": 132,
+    "accum_vgpr": 0,
+    "sgpr": 32
+   },
+   "waves": 40896.0,
+   "read_raw": 186410.28125,
+   "read_MiB": 182.04129028320312,
+   "write_raw": 167033.796875,
+   "write_MiB": 163.1189422607422,
+   "tcc_hit_fraction": 0.7441557693640827,
+   "per_wave": {
+    "SQ_INSTS_VMEM_RD": 49.82316118935837,
+    "SQ_INSTS_VMEM_WR": 7.161189358372457,
+    "SQ_INSTS_LDS": 153.07668231611893,
+    "SQ_WAIT_INST_LDS": 929.2417229068858,
+    "SQ_LDS_BANK_CONFLICT": 90.82942097026604,
+    "SQ_INSTS_VALU": 974.5805946791862,
+    "SQ_INSTS_SALU": 92.16431924882629
+   }
+  }
+ },
+ "chain_us": {
+  "p_u1": 961.7060025533041,
+  "lane4_fraction": 980.9593359629313,
+  "bf_even": 984.3193689982096,
+  "raw_even": 929.17267481486
+ },
+ "receipts": {
+  "counters": "36954ac747b1fff97c30a14176eb789ef6ee53849258c7bf8856075e645490a7",
+  "graphs": "8404f77d0bbf93d6e325016235978a760c800744731ec7b3243c1ff44faeb266",
+  "calibration": "c838e18871d474473250a05c4df5b7c3ae466adbe6b34181f59f6fd7bf1ac787"
+ }
+}
