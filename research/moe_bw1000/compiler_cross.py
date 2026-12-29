@@ -66,6 +66,14 @@ def child(base,kind,step):
                     from triton._C.libtriton import ir
                     ctx=ir.context()
                     path=base/(task+early+".ttgir")
+                    if early!=kind:
+                        old,new=("amdg.","hcug.") if early=="dtk" else ("hcug.","amdg.")
+                        raw_ir=path.read_text()
+                        allowed={old+x for x in ("buffer_load","buffer_store")}
+                        found=set(re.findall(re.escape(old)+r"\w+",raw_ir))
+                        assert found==allowed,found
+                        path=base/(task+early+"-for-"+kind+".ttgir")
+                        path.write_text(raw_ir.replace(old,new))
                     obj=IRSource(str(path),ctx,b)
                     obj.module.context=ctx
                     src=b.make_llir(obj.module,meta,opts)
@@ -115,11 +123,14 @@ def experiment(cache,report,temp):
     # removed. Never use it to claim two different executable objects match.
     from collections import Counter
     for task in options:
+        def canonical(k):
+            return (tmp/(task+k+".ttgir")).read_text().replace("hcug.","amdg.")
         def ops(k):
-            s=(tmp/(task+k+".ttgir")).read_text()
-            return Counter(re.findall(r"\b(?:ttg?|amdg|arith|scf|math)\.[\w.]+",s))
+            return Counter(re.findall(r"\b(?:ttg?|amdg|arith|scf|math)\.[\w.]+",canonical(k)))
         a,c=map(ops,BACKENDS)
-        data.setdefault("ttgir_difference",{})[task]={"flag":dict(a-c),"dtk":dict(c-a)}
+        data.setdefault("ttgir_difference",{})[task]=dict(flag=dict(a-c),dtk=dict(c-a),
+            dialect_aliases=["buffer_load","buffer_store"],
+            identical_after_aliases=canonical("flag")==canonical("dtk"))
     return data
 
 
