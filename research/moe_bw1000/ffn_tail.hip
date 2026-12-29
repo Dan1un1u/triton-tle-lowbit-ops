@@ -27,8 +27,8 @@ __device__ __forceinline__ float rowmax(float x) {
 
 // One 16-lane group per N columns. If 4*N does not divide 2048,
 // shift the last panel left but suppress all overlapping stores.
-template<int kind,int N=4,int Sector=0,int Tune=0>
-__global__ __launch_bounds__(512) void tail16(Task t) {
+template<int kind,int N,int Sector,int Tune>
+__device__ __forceinline__ void tail_body(Task t, int tile) {
     using V=unsigned __attribute__((ext_vector_type(4)));
     using Four=uint16_t __attribute__((ext_vector_type(4)));
     int tid=threadIdx.x, lane=tid%64, route=tid/64;
@@ -51,10 +51,11 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     constexpr bool Single=Sector==7;
     constexpr bool Stripe=Sector==1 || Sector==2 || (Sector>=4 && Sector<=9);
     constexpr int Groups=Single?16:(Eight?8:4);
-    static_assert(N==4 || (kind==18 && N>0 && N<=16) || (Eight && N==2) || (Single && N==1));
-    static_assert(!Sector || (((kind>=19 && kind<=21) || Compact) && N*Groups==16));
+    constexpr bool Partial=kind==60 && Sector==5 && (N==2 || N==3);
+    static_assert(N==4 || (kind==18 && N>0 && N<=16) || (Eight && N==2) || (Single && N==1) || Partial);
+    static_assert(!Sector || (((kind>=19 && kind<=21) || Compact) && N*Groups==16) || Partial);
     constexpr int Width=Groups*N;
-    int expert=t.ids[route],base=blockIdx.x*Width,first=base;
+    int expert=t.ids[route],base=tile*Width,first=base;
     if constexpr(2048%Width) first=min(base,2048-Width);
     constexpr bool Quad=kind==16 || kind==17 || Sector>=8;
     constexpr bool Early=kind==17 || kind>=18;
@@ -82,7 +83,13 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
             if constexpr(P==1) v[i][k]=weight[i*48+k*16];
             else {
                 int word=k*(Single?4:(Eight?8:16))+(sub^(kphase<<2));
-                int offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+(i^cphase)*Step)*Q+word%Q;
+                int offset;
+                if constexpr(Partial && N==3) {
+                    int c=col+i*Step;
+                    offset=(c/P)*(P*48)+(word/Q)*(P*Q)+(c%P)*Q+word%Q;
+                } else {
+                    offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+(i^cphase)*Step)*Q+word%Q;
+                }
                 v[i][k]=weight[offset];
             }
         }
@@ -219,6 +226,21 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     return;
 }
 
+template<int kind,int N=4,int Sector=0,int Tune=0>
+__global__ __launch_bounds__(512) void tail16(Task t) {
+    tail_body<kind,N,Sector,Tune>(t,blockIdx.x);
+}
+
+// M154. 96 full panels and 32 panels in halves. 160 workgroups
+// correspond to two per CU on the reference board. No grid sync.
+// Change launch order without changing the mathematical partition.
+__global__ __launch_bounds__(512) void balanced_tail(Task t, int order) {
+    int i=blockIdx.x;
+    int slot=order==0 ? i : order==1 ? (i+96)%160 : (i%5)*32+i/5;
+    if(slot<96) tail_body<60,4,5,0>(t,slot);
+    else tail_body<60,2,5,0>(t,192+slot-96);
+}
+
 // M105. Producer waves still see entire 768-channel rows. Across the
 // barrier, give each consumer wave two columns from all eight experts.
 // This moves the block barrier from after the last weight read to the
@@ -349,6 +371,11 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         case 108:tail16<60,4,5,4><<<128,512,0,stream>>>(t);break;
         case 112:tail16<60,4,5,8><<<128,512,0,stream>>>(t);break;
         case 116:tail16<60,4,5,12><<<128,512,0,stream>>>(t);break;
+        case 120:tail16<60,2,5,0><<<256,512,0,stream>>>(t);break;
+        case 124:tail16<60,3,5,0><<<171,512,0,stream>>>(t);break;
+        case 128:balanced_tail<<<160,512,0,stream>>>(t,0);break;
+        case 132:balanced_tail<<<160,512,0,stream>>>(t,1);break;
+        case 136:balanced_tail<<<160,512,0,stream>>>(t,2);break;
         #undef FOUR
         #undef S
         #define COHORT(I,N,P,F) case I: cohort<N,P,F><<<1024/N,64*N,0,stream>>>(t);break

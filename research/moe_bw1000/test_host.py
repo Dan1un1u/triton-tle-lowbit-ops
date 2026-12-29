@@ -23,6 +23,28 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_balanced_compact_coverage(self):
+        # Per CTA assign widths 16/12/8. A shifted last tile may read
+        # overlapping values but may never write one output twice.
+        def grid(n):
+            return [(j*n,n) for j in range((2048+n-1)//n)]
+        mix=grid(16)[:96]+grid(8)[192:]
+        layouts=[grid(n) for n in (16,12,8)]+[
+            mix,mix[96:]+mix[:96],[mix[(j%5)*32+j//5] for j in range(160)]]
+        for trial in layouts:
+            writes=[]
+            for base,width in trial:
+                first=min(base,2048-width)
+                for group in range(4):
+                    for i in range(width//4):
+                        c=first+group+4*i
+                        self.assertLess(c,2048)
+                        if c>=base:
+                            writes.append(c)
+                        if width!=12:
+                            self.assertEqual(c//16,(first+group)//16)
+            self.assertEqual(sorted(writes),list(range(2048)))
+
     def test_packed_wave_mirror(self):
         # At the N16 K64 address verify activation correspondence for
         # every DOT4 and prove that each logical byte is consumed once.
