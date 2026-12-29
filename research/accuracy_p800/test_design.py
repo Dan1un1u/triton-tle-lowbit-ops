@@ -41,6 +41,17 @@ class TestStudy(unittest.TestCase):
             ref=sum(abs(sum(x*y for x,y in zip(s,active)))>=abs_stat(d) for s in combos)/len(combos)
             self.assertEqual(decision.swap_test(labels,np.array(d)),ref)
 
+    def test_field_counts_are_not_em(self):
+        import lookup_effect
+        def cell(bits,n,correct):
+            return dict(page="p",response_order=list(range(8)),em=correct,ordered=bits,found=bits,outputs=n)
+        a={0:cell([1]*8,8,1),1:cell([1]*7+[0],8,0)}
+        b={0:cell([1]*7+[0],8,0),1:cell([1]*8,9,0)}
+        r=lookup_effect.compare(a,b)
+        self.assertEqual(r["lost"]["wrong_fields"][1],1)
+        self.assertEqual(r["delta_fields"]["change"],0)
+        self.assertEqual(r["delta_em"]["change"],-.5)
+
     def test_grid(self):
         import variant as v
         for kind in ("reverse", "shift"):

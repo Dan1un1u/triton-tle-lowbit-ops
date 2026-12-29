@@ -104,6 +104,13 @@ def export(out, paths, anchor, strict=True):
             audits = 0
         if cfg["pages"]:
             assert len(set(data["pages"].values())) == 4
+        if cfg["panel"]=="unseen":
+            lock=load(Path(__file__).parent/"lock.json")
+            assert cfg["arms"] in lock["runs"] and cfg["dataset"]==lock["manifest"]
+            assert cfg["pages"] and cfg["preheat"] and len(data["preheat"])==8
+            assert all(data["preheat"][j][0]==cfg["arms"][(j+j//4)%len(cfg["arms"])] for j in range(8))
+            assert all(lock["instrumentation"][f]==sig for f,sig in cfg["drivers"].items() if f!="lock.json")
+            assert cfg["drivers"]["lock.json"]==sha256((Path(__file__).parent/"lock.json").read_bytes()).hexdigest()
         metadata[src.name] = dict(graph=data["graph"], vllm=data["vllm"],
                                   binaries=data["binaries"], signatures=data["signatures"],
                                   n=len(data["samples"]), config=cfg, audited_layers=audits,

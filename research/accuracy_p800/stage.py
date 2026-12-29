@@ -71,7 +71,13 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
                     ("value_tile), p.to(tl.bfloat16)", "value_tile), p.to(tl.float16)"))
     if dataset != "diagnostic":
         files.update(("unseen.py", "lock.json"))
-        assert sha(panel / "manifest.json") == json.loads((HERE / "lock.json").read_bytes())["manifest"]
+        lock=json.loads((HERE / "lock.json").read_bytes())
+        assert sha(panel / "manifest.json")==lock["manifest"]
+        assert arms in lock["runs"] and preheat and pages and not (repeat or rotate or all_pages)
+        assert sha(preheat / "manifest.json")==lock["preheat_manifest"]
+        assert indices==list(range(576))
+        for name,checksum in lock["instrumentation"].items():
+            assert sha(HERE/name)==checksum,name
     for f in files:
         shutil.copyfile(HERE / f, out / "evaluation" / f)
     cfg = dict(arms=arms, indices=indices, repeat=repeat, rotate=rotate, pages=pages,
@@ -114,6 +120,7 @@ def main():
     a = p.parse_args()
     end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
+    assert a.dataset=="diagnostic" or not (a.teacher or a.page_probe or a.match or a.detail or a.rotated_trace)
     make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
          a.repeat, a.rotate, not a.no_pages, a.dataset, a.preheat, a.all_pages)
     assert not a.rotated_trace or a.page_probe
