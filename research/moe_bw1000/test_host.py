@@ -710,6 +710,26 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(sorted(k*32+4*s+p for s in range(8) for k in range(6) for p in range(4)),
                          list(range(192)))
 
+    def test_scatter_tail_ownership(self):
+        source=[(l&48)+4*(l&3)+(l>>2&3) for l in range(64)]
+        self.assertEqual(sorted(source),list(range(64)))
+        for l in range(64):
+            sub=(l&3)+4*(l>>4)
+            self.assertEqual([source[(l&51)|(p<<2)] for p in range(4)],
+                             [4*sub+p for p in range(4)])
+        # Linearity over int32 within the proved range. Every weight
+        # contributes a unique bit, exposing omissions and duplications.
+        r=[[1<<(4*l+i) for i in range(4)] for l in range(64)]
+        for mask in (1,2):
+            r=[[a[i+bool(l&mask)]+r[l^mask][i+bool(l&mask)]
+                for i in range(0,len(a),2)] for l,a in enumerate(r)]
+        q=[t[0] for t in r]
+        for mask in (16,32):
+            q=[x+q[l^mask] for l,x in enumerate(q)]
+        for l in range(16):
+            self.assertEqual(q[l],sum(1<<(4*t+(l&3)) for t in range(64)
+                                      if t&12==l&12))
+
     def test_quad_tail_ownership(self):
         for width in (16,32,128,2048):
             for step in (1,4):

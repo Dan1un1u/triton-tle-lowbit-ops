@@ -236,6 +236,7 @@ def main():
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--packet64",action="store_true")
     parser.add_argument("--compact-tail",action="store_true")
+    parser.add_argument("--scatter-tail",action="store_true")
     parser.add_argument("--quad-tail",type=int,choices=range(60,64),
                         help="Ablate four-lane broadcast at fixed K64 panel layout")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
@@ -278,6 +279,7 @@ def main():
     if args.cohort: assert args.decode and args.shared_dw and not args.sectors
     if args.compact_tail: assert args.decode and args.shared_dw and not (args.sectors or args.cohort)
     if args.quad_tail: assert args.compact_tail
+    if args.scatter_tail: assert args.compact_tail and not args.quad_tail
     if args.materialized: assert args.vendor_solution
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)

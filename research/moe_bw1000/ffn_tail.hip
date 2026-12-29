@@ -27,11 +27,15 @@ __device__ __forceinline__ float rowmax(float x) {
 
 // One 16-lane group per N columns. If 4*N does not divide 2048,
 // shift the last panel left but suppress all overlapping stores.
-template<int kind,int N=4,int Sector=0>
+template<int kind,int N=4,int Sector=0,int Tune=0>
 __global__ __launch_bounds__(512) void tail16(Task t) {
     using V=unsigned __attribute__((ext_vector_type(4)));
     using Four=uint16_t __attribute__((ext_vector_type(4)));
     int tid=threadIdx.x, lane=tid%64, route=tid/64;
+    static_assert(!Tune || (kind==60 && Sector==5 && N==4));
+    // M134. Keep the 64-byte strip of the weight stationary. Transpose
+    // the four activation words and their four consumers within each row.
+    const int source=(Tune&1)?(lane&48)+4*(lane&3)+((lane>>2)&3):lane;
     constexpr bool Compact=kind>=60;
     constexpr bool Eight=Sector==3 || Sector==4 || Sector==6;
     constexpr bool Single=Sector==7;
@@ -79,7 +83,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         #pragma unroll
         for(int k=0;k<3;k++) z[k]=t.codes[route*192+lane+k*64];
     } else {
-        auto src=reinterpret_cast<const Four*>(t.gate)+route*384+lane;
+        auto src=reinterpret_cast<const Four*>(t.gate)+route*384+source;
         float peak=0.f,val[3][4];
         #pragma unroll
         for(int k=0;k<3;k++){
@@ -113,7 +117,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         }
         if(!blockIdx.x && t.log_code){
             #pragma unroll
-            for(int k=0;k<3;k++) t.log_code[route*192+lane+k*64]=z[k];
+            for(int k=0;k<3;k++) t.log_code[route*192+source+k*64]=z[k];
             if(!lane) t.log_scale[route]=scale;
         }
     }
@@ -123,7 +127,12 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         #pragma unroll
         for(int p=0;p<4;p++) {
             unsigned a;
-            if constexpr(Quad && Sector!=9 && Sector!=11) {
+            if constexpr(Tune&1) {
+                if(p==0) a=__builtin_amdgcn_ds_swizzle(z[k],19);
+                else if(p==1) a=__builtin_amdgcn_ds_swizzle(z[k],19|(1<<7));
+                else if(p==2) a=__builtin_amdgcn_ds_swizzle(z[k],19|(2<<7));
+                else a=__builtin_amdgcn_ds_swizzle(z[k],19|(3<<7));
+            } else if constexpr(Quad && Sector!=9 && Sector!=11) {
                 if(p==0) a=quad<0>(z[k]);
                 else if(p==1) a=quad<1>(z[k]);
                 else if(p==2) a=quad<2>(z[k]);
@@ -135,6 +144,20 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
             for(int i=0;i<N;i++) acc[i]=dot(a,v[i][k][p],acc[i]);
         }
     }
+    if constexpr(Tune&2) {
+        // Integer dot sums fit in int32. Only sub=0..3 need results,
+        // each for its own column. Discard the other columns as we go.
+        int r[2];
+        #pragma unroll
+        for(int b=0;b<2;b++) {
+            int mine=(lane&1)?acc[2*b+1]:acc[2*b];
+            int send=(lane&1)?acc[2*b]:acc[2*b+1];
+            r[b]=mine+__builtin_amdgcn_ds_swizzle(send,(1<<10)|31);
+        }
+        int q=((lane&2)?r[1]:r[0])+__builtin_amdgcn_ds_swizzle((lane&2)?r[0]:r[1],(2<<10)|31);
+        q+=__builtin_amdgcn_ds_swizzle(q,(16<<10)|31);
+        acc[0]=q+__shfl_xor(q,32,64);
+    } else {
     #pragma unroll
     for(int i=0;i<N;i++) {
         int a=acc[i];
@@ -164,12 +187,15 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         }
         acc[i]=a;
     }
+    }
     __shared__ float values[8][Width];
     if(sub<N){
         if constexpr(!Early) step=t.step[expert*2048+col+sub];
         int dotval=acc[0];
-        #pragma unroll
-        for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
+        if constexpr(!(Tune&2)) {
+            #pragma unroll
+            for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
+        }
         values[route][col-first+Step*sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
     }
     __syncthreads();
@@ -307,6 +333,9 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         // one packed activation word per lane. Vary only DPP vs bpermute
         // and whether the four column owners are adjacent.
         FOUR(80,4,8); FOUR(84,4,9); FOUR(88,4,10); FOUR(92,4,11);
+        case 96: tail16<60,4,5,1><<<128,512,0,stream>>>(t);break;
+        case 100:tail16<60,4,5,2><<<128,512,0,stream>>>(t);break;
+        case 104:tail16<60,4,5,3><<<128,512,0,stream>>>(t);break;
         #undef FOUR
         #undef S
         #define COHORT(I,N,P,F) case I: cohort<N,P,F><<<1024/N,64*N,0,stream>>>(t);break
