@@ -187,7 +187,14 @@ def trial(engine,report,args,plan):
             assert released["bytes_released"]==report["ffn_graphs"]["packing"]["bytes"]
         print("Down memory after releasing the control",released,flush=True)
     pools=plan.get("pool_pairs",1)
+    observing=plan.get("value_audit",False)
+    if observing:
+        assert natural and len(cases)==16 and arms==["s296","p_top8+cross"]
+        report.update(timing_ineligible=True,value_pairs=[])
     for i in range(-2*pools,len(cases)):
+        if observing and i>=0:
+            assert rpc(engine,"observe_begin")
+            observed_sequences=[]
         for arm in (arms if i%2==0 else reversed(arms)):
             if plan.get("decode_pair"):
                 slot=1 if plan.get("standalone") else (i%2 if len(arms)==1 else int(arm!="s296"))
@@ -203,6 +210,8 @@ def trial(engine,report,args,plan):
             if natural:
                 item=cases[i][2] if i>=0 else None
                 row,ids=common.natural_request(engine,params,item[1] if item else prompt)
+                if observing and i>=0:
+                    observed_sequences.append(tuple(ids))
                 if plan.get("telemetry"): row["ffn_clock"]=[sample_begin,time.time_ns()]
                 if item:
                     row.update(shard=cases[i][0],index=cases[i][1],domain=item[0],score=grade(item,ids))
@@ -230,12 +239,22 @@ def trial(engine,report,args,plan):
             validate(row)
             report["warmup" if i<0 else "samples"].append(row)
             print(arm,i,*(round(row[k],6) for k in ("prefill_s","decode_s","wall_s")),flush=True)
+        if observing and i>=0:
+            prior,after=observed_sequences
+            outcome=rpc(engine,"observe_compare")
+            outcome.update(pair=i,domain=cases[i][2][0],same_sequence=prior==after)
+            report["value_pairs"].append(outcome)
+            common.publish(Path("ffn-value-rows.json"),report["value_pairs"])
         if i<4 or i%8==7: common.publish(Path("requests.json"),report)
         if natural and i==15:
             for arm in arms:
                 taken=[r["score"]["response_tokens"] for r in report["samples"] if r["arm"]==arm]
                 if all(n==128 for n in taken):
                     raise RuntimeError("Check EOS handling before continuing natural generation")
+    if observing:
+        from ffn_witness import verify
+        report["value_summary"]=verify(report["value_pairs"])
+        common.publish(Path("ffn-value-summary.json"),report["value_summary"])
     report["median"]={a:{k:statistics.median(s[k] for s in report["samples"] if s["arm"]==a)
                          for k in ("prefill_s","decode_s","wall_s")} for a in arms}
     report["complete"]=True

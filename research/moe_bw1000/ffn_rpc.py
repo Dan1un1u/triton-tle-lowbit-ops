@@ -4,6 +4,10 @@ from decode_bridge import PageAudit as Base
 
 class PageAudit(Base):
     def research_experts(self,what,arm):
+        if what in ("observe_begin","observe_compare"):
+            audit=self._ffn_pair.observer
+            assert not self._bw1000_active and audit is not None
+            return audit.begin() if what=="observe_begin" else audit.compare()
         if what=="graphs":
             self._ffn_pair.check()
             return self._ffn_pair.proof

@@ -119,6 +119,12 @@ class Pair:
             self.proof.update(capture_slots=[1],standalone=True)
         if self.mode!="duplicate":
             self.prepare(plan["decode_checked"])
+        self.observer=None
+        if plan.get("value_audit"):
+            from ffn_witness import Observer
+            assert self.product and self.packed==164 and self.mode=="rgt"
+            assert not (self.mirror or self.reverse or self.standalone) and self.pairs==1
+            self.observer=Observer(plan)
 
     def prepare(self,reference):
         from ffn_dec_pair import build
@@ -243,6 +249,9 @@ class Pair:
         assert not torch.cuda.is_current_stream_capturing()
         self.box=box
         self.key=f.batch_descriptor
+        if self.observer is not None:
+            # Run after alternate installs the actual candidate hooks.
+            call=self.observer.wrap(self,call)
         if self.stage:
             from ffn_dw_live import StreamBank
             self.bank=StreamBank(self.w,self.stage)

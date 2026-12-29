@@ -41,6 +41,7 @@ def parse(argv=None):
     p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
     p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
     p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
+    p.add_argument("--value-audit",action="store_true",help="M191. Instrument both actual Decode graphs on 16 development prompts. Discard all timings")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
     p.add_argument("--trace-hidden",action="store_true",help="Also record the 47 MoE to next RMSNorm boundaries")
     p.add_argument("--trace-post",action="store_true",help="Save both pre-add inputs to the untimed post-Attention norm capture")
@@ -179,6 +180,9 @@ def parse(argv=None):
     if a.audit_dev and (not natural_check or len(a.arms)!=(1 if a.solo_decode else 2) or
                         EXACT.get(a.arms[-1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("use --audit-dev only on the development subset with both optimized projections")
+    if a.value_audit:
+        from ffn_witness import permitted
+        if not permitted(a): p.error("Decode value checks require the two matched 16-prompt M183 development captures")
     return a
 
 
@@ -247,6 +251,7 @@ class Study:
         self.plan["trace_hidden"]=a.trace_hidden
         self.plan["trace_post"]=a.trace_post
         self.plan["audit_dev"]=a.audit_dev
+        if a.value_audit: self.plan["value_audit"]=True
         self.plan["decode_pair"]=a.decode_pair
         if a.packed_decode: self.plan["packed_decode"]=a.packed_decode
         if a.release_row_control: self.plan["release_row_control"]=True

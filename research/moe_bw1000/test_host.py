@@ -1785,6 +1785,20 @@ class SegmentLayout(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 decode_shapes(dict(proof,**change))
 
+    def test_no_timing_or_partial_decodes_in_value_proof(self):
+        import ffn_witness as w
+        import study_protocol
+        rows=[dict(pair=i,domain=("lookup","hotpot","squad")[i%3],
+                   observer="fixed",layers=48,replays=127,same_sequence=True,
+                   steps=[6096,6096],diff_words=dict.fromkeys(w.LENGTHS,0)) for i in range(16)]
+        self.assertEqual(w.verify(rows)["comparisons"],97536)
+        for change in [dict(diff_words={"out":0}),dict(steps=[6095,6096]),
+                       dict(diff_words=dict(rows[0]["diff_words"],product=1)),dict(same_sequence=False)]:
+            with self.assertRaises(AssertionError):
+                w.verify([dict(rows[0],**change)]+rows[1:])
+        with self.assertRaises(AssertionError):
+            study_protocol.identity(dict(value_audit=True),{})
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,
