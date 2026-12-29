@@ -24,7 +24,7 @@ def _advance(k,step:tl.constexpr,B:tl.constexpr):
 
 @triton.jit
 def _steps(X,W,SX,SW,Head,Order,Y,GATE:tl.constexpr,B:tl.constexpr,LOOP:tl.constexpr,
-           EARLY:tl.constexpr,INV:tl.constexpr=9):
+           EARLY:tl.constexpr,INV:tl.constexpr=9,ALIGNED:tl.constexpr=0):
     N:tl.constexpr=1536 if GATE else 2048
     K:tl.constexpr=2048 if GATE else 768
     step:tl.constexpr=16 if GATE else 1
@@ -70,16 +70,31 @@ def _steps(X,W,SX,SW,Head,Order,Y,GATE:tl.constexpr,B:tl.constexpr,LOOP:tl.const
             w=tl.load(q)
             for k in range(2*B,K,2*B):
                 hx=tl.load(p+k-B)
-                hw=tl.load(q+_advance(k-B,step,B))
+                if ALIGNED==2:
+                    tl.static_assert(GATE and B==32)
+                    hw=tl.load(q+k*16-992)
+                elif ALIGNED==1:
+                    hw=tl.load(q+tl.multiple_of(_advance(k-B,step,B),32))
+                else:
+                    hw=tl.load(q+_advance(k-B,step,B))
                 a=tl.dot(x,w,a,out_dtype=tl.int32)
                 x=tl.load(p+k)
-                w=tl.load(q+_advance(k,step,B))
+                if ALIGNED==2:
+                    w=tl.load(q+k*16)
+                elif ALIGNED==1:
+                    w=tl.load(q+tl.multiple_of(_advance(k,step,B),32))
+                else:
+                    w=tl.load(q+_advance(k,step,B))
                 a=tl.dot(hx,hw,a,out_dtype=tl.int32)
             a=tl.dot(x,w,a,out_dtype=tl.int32)
             a=tl.dot(tl.load(p+(K-B)),tl.load(q+_advance(K-B,step,B)),a,out_dtype=tl.int32)
         else:
             for k in tl.range(0,K,B,loop_unroll_factor=LOOP):
-                a=tl.dot(tl.load(p+k),tl.load(q+_advance(k,step,B)),a,out_dtype=tl.int32)
+                if ALIGNED:
+                    offset=tl.multiple_of(_advance(k,step,B),32)
+                    a=tl.dot(tl.load(p+k),tl.load(q+offset),a,out_dtype=tl.int32)
+                else:
+                    a=tl.dot(tl.load(p+k),tl.load(q+_advance(k,step,B)),a,out_dtype=tl.int32)
         if not EARLY:
             xs=tl.load(SX+src)
             ws=tl.load(SW+expert*N+col)
@@ -111,6 +126,9 @@ def cases(gate):
     else:
         d["compact"]=32,w,1,3,False
         d["pair"]=32,w,-3,1,False
+        d["aligned"]=d["compact"]
+        d["pair_hint"]=d["pair"]
+        d["pair_affine"]=d["pair"]
     return d
 
 
@@ -119,7 +137,8 @@ def run(c,w,s,ws,pkt,order,gate,option,handles=None):
     kw={} if gate else {"sched_latency":"mmac5-ds6"}
     bk,warps,unroll,stages,early=cases(gate)[option]
     out=torch.empty((65536,768 if gate else 2048),device=c.device,dtype=torch.bfloat16)
-    k=_steps[(ops.TILES*(12 if gate else 16),)](c,w,s,ws,pkt,order,out,gate,bk,unroll,early,9,
+    align={"aligned":1,"pair_hint":1,"pair_affine":2}.get(option,0)
+    k=_steps[(ops.TILES*(12 if gate else 16),)](c,w,s,ws,pkt,order,out,gate,bk,unroll,early,9,align,
                     num_warps=warps,num_stages=stages,enable_fp_fusion=False,**kw)
     if handles is not None: handles[kind]=k
     return out

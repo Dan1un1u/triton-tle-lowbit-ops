@@ -149,7 +149,7 @@ def one(d,report,args):
         print("parts",name,stats["parts"]["median_us"],flush=True)
     if args.vendor or args.vendor_solution:
         from ffn_vendor import compare
-        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution)
+        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution,args.materialized)
     if args.boundary:
         from ffn_boundary import trial
         trial(d,report,stats,args)
@@ -201,6 +201,7 @@ def main():
     parser.add_argument("--retire",action="store_true",help="Whole-row encode by last completing producer")
     parser.add_argument("--stages",action="store_true",help="Matched register, LDS and cache MMAC diagnostic")
     parser.add_argument("--width",action="store_true",help="Coalesce full rows without increasing padding")
+    parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
@@ -208,6 +209,7 @@ def main():
     parser.add_argument("--graph-ops",action="store_true",help="Check isolated reversible HIP graph kernel selection")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
+    if args.materialized: assert args.vendor_solution
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
     plan=json.loads(Path("ffn-plan.json").read_bytes())

@@ -68,7 +68,7 @@ def extract(f):
                     checks[i][name]={n:v[n] for n in ("limits","occupancy_in_asm","exact")}
             if "vendor" in row:
                 obj=row["vendor"]
-                checks[i]["vendor"]={k:obj[k] for k in ("solution","config","l2")}
+                checks[i]["vendor"]={k:obj[k] for k in ("solution","config","l2","boundary_binaries") if k in obj}
             if "norm_boundary" in row:
                 o=row["norm_boundary"]
                 checks[i]["norm"]=dict(restored_l2=o["restored_l2"],exact=o["exact"])

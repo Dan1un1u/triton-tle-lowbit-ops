@@ -65,6 +65,22 @@ class AuditTest(unittest.TestCase):
         for arm in ffn_recipe.SHORT:
             self.assertEqual(ffn_recipe.layout(arm,True),2)
 
+    def test_wrapped_rows(self):
+        # Occupancy of the final row group is unrelated to expert order.
+        # Redirect only invalid lanes. They cannot contribute to live dots.
+        for h in (32,64,128):
+            for n in range(1,h+1):
+                for first in (0,32769,65536-n):
+                    reads=[(first+i)&65535 for i in range(h)]
+                    self.assertEqual(reads[:n],list(range(first,first+n)))
+                    self.assertTrue(all(0<=i<65536 for i in reads))
+        for k,(gate,_) in ffn_recipe.WRAP.items():
+            self.assertEqual(ffn_recipe.SHORT[k][0],64)
+            self.assertIn(ffn_recipe.SHORT[k][1],(32,96))
+            self.assertTrue(ffn_recipe.load_priority(k,True))
+            self.assertTrue(ffn_recipe.load_priority(k,False))
+            self.assertEqual(ffn_recipe.EXACT[k],ffn_recipe.EXACT["seed45p"])
+
     def test_telemetry(self):
         with self.assertRaises(ValueError):
             device_stats.sensors("gpu7")

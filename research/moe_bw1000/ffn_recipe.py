@@ -5,10 +5,20 @@
 # No microbenchmark sinks or naive reciprocal choices are allowed here.
 # Gate and Down independently select their minimum live M. Two-stage
 # thresholds use 96 (32 then 64) as a tag, never as a tensor extent.
+WRAP={
+    "gw55":(True,False),
+    "dw55":(False,True),
+    "ww55":(True,True),
+    "tr55":(True,True),
+    "wg55":(True,False),
+    "wd55":(False,True),
+}
+
 SCALES={
     "seed45":(0,0),
     "seed45p":(0,0),
     "joint49":(0,0),
+    **{name:(0,0) for name in WRAP},
     "x45":(1,1),
     "w45":(2,2),
     "all45":(3,3),
@@ -31,11 +41,12 @@ SHORT={
     "tier48":(96,96),
     **{arm:(64,32) for arm in SCALES},
     "joint49":(64,96),
+    **{name:(64,96) for name in ("tr55","wg55","wd55")},
 }
 
 
 def load_priority(arm,gate):
-    if arm in SCALES: return arm in ("seed45p","joint49") or not gate
+    if arm in SCALES: return arm in ("seed45p","joint49") or arm in WRAP or not gate
     if gate: return arm in ("g41","gd41","joint48","tier48")
     return arm in ("d41","gd41","tt41","dt41","joint48","tier48")
 

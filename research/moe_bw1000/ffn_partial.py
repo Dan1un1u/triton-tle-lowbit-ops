@@ -15,7 +15,7 @@ from bench_five import paired
 
 @triton.jit
 def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,INV:tl.constexpr=9,
-           SCALE:tl.constexpr=0):
+           SCALE:tl.constexpr=0,WRAP:tl.constexpr=False):
     n=t>>23
     e=(t>>16)&127
     start=t&65535
@@ -23,7 +23,12 @@ def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,INV:tl.constexpr=9,
     r=start+i
     b=tl.arange(0,128)
     if G:
-        token=tl.load(O+r,i<n,0).to(tl.int32)//8
+        if WRAP:
+            # All 65536 rows exist before this dispatch. Excess rows are
+            # independent contractions and cannot participate in any store.
+            token=tl.load(O+(r&65535)).to(tl.int32)//8
+        else:
+            token=tl.load(O+r,i<n,0).to(tl.int32)//8
         col=(j//2)*256+(j%2)*64+b//64*128+b%64
         if SCALE & 1:
             sx=tl.load(S+token)
@@ -44,7 +49,7 @@ def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,INV:tl.constexpr=9,
         z=_bf(gate*up*_inv(gate,S,INV),True)
         tl.store(Y+r[:,None]*768+j*64+tl.arange(0,64)[None,:],z,i[:,None]<n)
     else:
-        row=tl.where(i<n,r,start)
+        row=(r&65535) if WRAP else tl.where(i<n,r,start)
         col=j*128+b
         if SCALE & 1:
             sx=tl.load(S+row)
@@ -65,7 +70,7 @@ def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,INV:tl.constexpr=9,
 
 @triton.jit
 def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexpr,
-             INV:tl.constexpr=9,SCALE:tl.constexpr=0):
+             INV:tl.constexpr=9,SCALE:tl.constexpr=0,WRAPPED:tl.constexpr=False):
     parts:tl.constexpr=12 if G else 16
     tile=tl.program_id(0)//parts
     j=tl.program_id(0)%parts
@@ -76,29 +81,29 @@ def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexp
             tl.static_assert(FORK==0)
             tl.static_assert(SMALL==64 or SMALL==32)
             if n>SMALL:
-                _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE)
+                _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE,WRAPPED)
             else:
-                _block(X,W,S,U,O,Y,t,j,G,SMALL,INV,SCALE)
+                _block(X,W,S,U,O,Y,t,j,G,SMALL,INV,SCALE,WRAPPED)
         elif SMALL==0:
-            _block(X,W,S,U,O,Y,t,j,G,128)
+            _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE,WRAPPED)
         elif SMALL==96:
             if n>64:
-                _block(X,W,S,U,O,Y,t,j,G,128)
+                _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE,WRAPPED)
             elif n>32:
-                _block(X,W,S,U,O,Y,t,j,G,64)
+                _block(X,W,S,U,O,Y,t,j,G,64,INV,SCALE,WRAPPED)
             else:
-                _block(X,W,S,U,O,Y,t,j,G,32)
+                _block(X,W,S,U,O,Y,t,j,G,32,INV,SCALE,WRAPPED)
         elif FORK==1:
             if n>SMALL:
-                _block(X,W,S,U,O,Y,t,j,G,128)
+                _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE,WRAPPED)
         elif FORK==2:
             if n<=SMALL:
-                _block(X,W,S,U,O,Y,t,j,G,SMALL)
+                _block(X,W,S,U,O,Y,t,j,G,SMALL,INV,SCALE,WRAPPED)
         else:
             if n>SMALL:
-                _block(X,W,S,U,O,Y,t,j,G,128)
+                _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE,WRAPPED)
             else:
-                _block(X,W,S,U,O,Y,t,j,G,SMALL)
+                _block(X,W,S,U,O,Y,t,j,G,SMALL,INV,SCALE,WRAPPED)
 
 
 # Two references to the same JIT object. The live Down observer sees only the
@@ -107,16 +112,22 @@ def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexp
 down_kernel=_partial
 
 
-def adaptive(x,w,sx,sw,order,packet,gate,short,ptr=None,priority=False,inv=9,scale=0):
+def adaptive(x,w,sx,sw,order,packet,gate,short,ptr=None,priority=False,inv=9,scale=0,wrap=False):
     assert short in (16,32,64,96)
     assert (gate and order is not None) or (not gate and order is None)
+    if wrap:
+        assert packet.numel()==ops.TILES
+        if gate:
+            assert order.is_contiguous() and order.numel()==65536
+        else:
+            assert x.shape==(65536,768) and sx.numel()==65536
     buf=torch.empty((65536,768 if gate else 2048),device=x.device,dtype=torch.bfloat16)
     op=_partial if gate else down_kernel
     kw={} if gate else dict(sched_latency="mmac5-ds6")
     if priority:
         kw=dict(kpack=2) if gate else dict(sched_latency="mmac5-ds10")
     h=op[(ops.TILES*(12 if gate else 16),)](
-        x,w,sx,sw,order if gate else x,packet,buf,gate,short,0,inv,scale,
+        x,w,sx,sw,order if gate else x,packet,buf,gate,short,0,inv,scale,wrap,
         num_warps=4 if gate else 8,num_stages=2,enable_fp_fusion=False,**kw)
     if ptr is not None: ptr["gate" if gate else "down"]=h
     return buf
