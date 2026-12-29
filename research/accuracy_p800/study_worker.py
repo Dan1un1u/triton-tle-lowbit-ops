@@ -73,7 +73,7 @@ class Switch:
         assert (pv.MERGE, pv.TARGETED, pv.GUARD_OVERLAP) == (1, 8, 1)
         original = full._budgets
         self._observed = None
-        self._norm_probe = config()["arms"] == "U"
+        self._norm_probe = config()["arms"] in ("U","Z","ZU")
 
         def observed(device, policy):
             assert self._observed is not None and self._observed[0] == policy

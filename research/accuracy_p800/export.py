@@ -64,7 +64,7 @@ def public(row, cfg, run, seq):
     if cfg["engine"] == "portable":
         assert (row["early"],row["long"],row["qk"]) == ([48]*2,[96]*2,192)
         m = row["region"]
-        if row["arm"]=="U":
+        if row["arm"] in ("U","Z"):
             assert m["norm_calls"]==380
         assert m["reads"] == 96
         assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] in ("F", "R", "T", "U") else (24, [0,0]))
@@ -97,7 +97,7 @@ def export(out, paths, anchor, strict=True):
         assert data["device_uuid"] == card and data["graph"] == "FULL_DECODE_ONLY"
         assert data["completed"] and len(data["samples"]) > 0
         cfg = data["config"]
-        if cfg["arms"]=="U":
+        if cfg["arms"] in ("U","Z","ZU"):
             from aligned_norm import files
             assert files(Path(__file__).resolve().parents[2], src, write=False) == cfg["aligned_norm"]
         if cfg["engine"] == "portable":

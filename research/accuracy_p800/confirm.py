@@ -28,9 +28,11 @@ def check_inputs(diagnostic, validation):
     b = load(validation)
     lead, _, _ = aligned(a, ARMS)
     idx, tasks, _ = aligned(b, ARMS)
-    assert sorted(b) == sorted(ARMS)
+    assert set(b) in (set(ARMS),set(ARMS+"U"),set(ARMS+"ZU"))
+    matched, _, _ = aligned(b, sorted(b))
+    assert matched == idx
     assert lead == list(range(384)) and idx == list(range(576))
-    assert all(sorted(b[k]) == idx for k in ARMS)
+    assert all(sorted(b[k]) == idx for k in b)
     assert Counter(tasks) == dict(hotpot=240, squad=84, lookup=252)
     hashes = {a["A"][i]["input_sha256"] for i in lead}
     fresh = {b["A"][i]["input_sha256"] for i in idx}
@@ -54,6 +56,8 @@ def check_runs(diagnostic, validation, lockfile):
     d, v = [read(x / "runs.json") for x in (diagnostic, validation)]
     assert d["same_physical_device"] and v["same_physical_device"]
     prior = {r["config"]["arms"]: r for r in d["runs"].values()}
+    if "U" in lock["runs"] and "U" not in prior:
+        prior["U"] = prior["ZU"]
     assert all(prior[k]["config"]["dataset"] == lock["preheat_manifest"] for k in lock["runs"])
     assert sorted(lock["runs"]) == sorted(r["config"]["arms"] for r in v["runs"].values())
     preheats = set()
@@ -70,13 +74,18 @@ def check_runs(diagnostic, validation, lockfile):
         preheats.add(cfg["preheat"])
         for name, sig in cfg["drivers"].items():
             assert sig == (digest(lockfile) if name == "lock.json" else lock["instrumentation"][name])
-        if arms == "EF":
+        if arms in ("U","ZU"):
+            assert cfg["aligned_norm"] == prior[arms]["config"]["aligned_norm"]
+            assert run["binaries"] == prior["EF"]["binaries"]
+        if arms in ("EF","ZU","U"):
             assert run["audited_layers"] == 48
             assert run["binaries"] == prior[arms]["binaries"] and run["binaries"]["binary"]
             assert run["signatures"] == prior[arms]["signatures"] and len(run["signatures"]) == 2
     assert len(preheats) == 1
     raw = as_rows(validation / "requests.csv")
-    assert len(raw) == 576 * len(ARMS)
+    names="".join(lock["runs"])
+    assert set(names)=={r["arm"] for r in raw}
+    assert len(raw) == 576 * len(names)
     assert all(r["phase"] == "main" and int(r["replays"]) == 127 for r in raw)
     for slot in range(4):
         pages = {r["page"] for r in raw if int(r["slot"]) == slot}
@@ -91,7 +100,7 @@ def summarize(diagnostic, validation):
     result = describe(validation)
     result["no_reused_input_digest"] = True
     result["runs"] = {}
-    for arm in ARMS:
+    for arm in sorted(b):
         rows = [b[arm][i] for i in range(576)]
         m = matrix(rows)
         assert np.isfinite(m).all() and np.min(m) > 0

@@ -82,7 +82,7 @@ def contrast(data,idx,arms,all_forks):
     info["changed_em"]=dict(split)
     source,dest=([data[key][i] for i in idx] for key in arms)
     info["clock"]=speed_delta(source,dest)
-    if arms=="EF":
+    if arms in ("EF","ZU"):
         assert all(rec["table"]==str(table) for seq,table in [(source,24),(dest,29)] for rec in seq)
         for j in range(0,len(idx),4):
             batch=list(zip(source[j:j+4],dest[j:j+4]))
@@ -106,6 +106,17 @@ def describe(folder):
     result=dict(n=len(idx),n_task=dict(Counter(task.tolist())),contrasts={})
     for ab in ("AB","AE","AF","BE","BF","EF"):
         result["contrasts"][ab]=contrast(data,idx,ab,raw)
+    if "U" in data:
+        for ab in ("FU","BU","AU"):
+            assert sorted(data["U"])==idx
+            result["contrasts"][ab]=contrast(data,idx,ab,raw)
+    if "Z" in data and "U" in data:
+        from decompose import weighted
+        assert sorted(data["Z"])==idx
+        for ab in ("EZ","BZ","AZ","ZU"):
+            result["contrasts"][ab]=contrast(data,idx,ab,raw)
+        _,t,s=aligned(data,"EFZU")
+        result["interaction"]=weighted(t,(s["U"]-s["Z"])-(s["F"]-s["E"]))
     overlap={}
     for key in ("A","B"):
         for state in (1,0):

@@ -22,6 +22,8 @@
 | E | 同 P | 生产指数实现、保护和归并，P127 面板数清零 |
 | F | 同 P | 原样 prefix-live-local 和混合 PV |
 | R | 同 F，独立重编 | 改变指数表的方向和坐标，检查 FP16 消减误差 |
+| Z | 同 E，同时采用 U 的残差与 Norm 规则 | 全部 FP16 PV，配合 U 复核是否存在交互 |
+| U | 同 F，调整 Prefill 的残差和 RMSNorm 写回 | QK 与 PV 完全保留 F，尝试减少路由翻转 |
 
 C、M、N 必须额外验证 Decode 的消费端。生产版合并后直接交给 O 投影激活码和尺度，简单覆盖旁边的 BF16 张量不会替换这份输入。研究脚本从官方输出重新走同一个编码器，在图中观测实际送给 GEMM 的操作数，未通过检查的旧结果禁止导出。N 的最后一次输出投影由厂商算子直接读取 BF16 输入，重新编码的自研调用只参与影子检查。
 
@@ -154,3 +156,28 @@ cpu head_replay.py /trial/head.json /models /trial/{ef,trEe,trFe}
 ~~~
 
 最后一项使用相同的末层输入和发布权重，在 CPU 上将词表投影改用 FP32 做反事实计算。只统计自然生成的共同前缀和第一次分叉。按需计算，不把强制轨迹的后续结果计入自然生成得分。
+
+## 路由边界与激活误差传播
+
+接续前面的同轨迹试验，保留已有的自然生成、`trB` 和 `trEc`、`trFc`。全量同合同回放很慢，可在同镜像、没有设备挂载的 CPU 容器中执行。要在启动前为个人试验留足磁盘空间。诊断重放只用于精度归因。
+
+~~~bash
+matched=(--teacher "$run/B" B --ids "$run/deta.json" "${details[@]}" --match "$run/trB")
+cpu local_attention.py /trial/full /trial/{trB,trEm,trFm} --oracle
+cpu route_boundary.py /trial/routeF.json /models /trial/{trB,trFm}
+cpu propagation.py /trial/propagation.json /models /trial/{trB,trEc,trFc}
+trial idsE custom E "${matched[@]}" --cascade --record-members
+trial fixF custom F "${matched[@]}" --cascade --restore-members "$run/idsE"
+cpu compare_members.py /trial/members.json /trial/{trEc,trFc,idsE,fixF}
+trial trUm custom U "${matched[@]}"
+cpu route_boundary.py /trial/routeU.json /models /trial/{trB,trUm}
+cpu norm_check.py /trial/norm.json /models /trial/{trB,trUm}
+trial ZU custom ZU --preheat "$run/diag"
+python3 -B "$u/replay_evidence.py" "$run"
+~~~
+
+`trEc` 和 `trFc` 都在各个观测层用相同的模型激活作为输入。两者的区别为专家输入前是否经过生产整数 PV 区域。`propagation.py` 在 CPU 根据实际残差和投影输出重建 Top8，抽样与真机比对。另在 `idsE` 保存 E 全量专家编号，`fixF` 运行 F 的 Attention、O 投影、Norm 和 Router，只在进入专家内核前把 F 集合中多出的专家换成 E 集合中缺失的专家。保留 F 每个槽位的原始权重和两边共有的专家。若有多个替换项，按各自的路由槽位顺序配对。该反事实用来量出专家选择对局部输出的影响。它依赖 E 的答案，不能作为线上实现，也不用于速度和题目得分。
+
+`U` 只改独立运行目录的三个 RMSNorm 文件并改用单独的入口符号。带残差的 Prefill RMSNorm 每个分块 95 次，包含 47 次投影前和 48 次专家前的处理。第一层不带残差的输入 Norm、单头 Norm、Decode 和所有 Attention 内核沿用 F。保留加法的 FP32 平方和，残差先按最近值写 BF16，中点远离零。把这份残差作为归一化的分子，乘完逆均方根和通道权重再写 BF16。沿用之前的逐行 INT8 编码。实验文件通过 [aligned_norm.py](aligned_norm.py) 按需生成。运行时校验原文件、改动后的摘要和 380 次实际派发。CPU 侧 [norm_check.py](norm_check.py) 覆盖所取的真实尾块完整 8,192 行，验证残差、Norm、码、尺度和恢复值。算子同合同误差与相对原生的差异分开。
+
+重新导出全部诊断记录时，在第一次导出列表中添加 `"$run/R" "$run/ZU"`，选用新目录。只做基础复现时可省略两项。不要将 `tr*`、`fixF` 和 `idsE` 作为自然生成导出。明细的 `case` 是题组内序号，`seq` 是该进程内的运行顺序。包含题目、token、完整张量及容器元数据的文件不应提交。

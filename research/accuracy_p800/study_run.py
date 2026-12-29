@@ -131,7 +131,10 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 assert all(d["policy"] == key and stamp(d["per_layer"]) == sig[key]
                            for d in row["pv_dispatch"].values())
                 sample.update(region=observation, repaired=row["repair_merges"],
-                              targeted=row["repair_targeted"], qk=192, long=[96,96], early=[48,48])
+                              targeted=row["repair_targeted"],
+                              qk=row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"],
+                              long=[row["long_mixed_launches"][k] for k in (24576,32768)],
+                              early=[row["early_kv_launches"][k] for k in (8192,16384)])
             if arm in ("C", "M", "N", "P", "D", "V", "Q"):
                 sample["shadow"], = rpc(engine, "read_overwrite", arm)
             rows.append(sample)
