@@ -90,6 +90,7 @@ def analyze(data,count):
             rel=(a/b.clamp_min(1.e-40)).sqrt()
             val["diff"][k]=dict(l2=float((a.sum()/b.sum()).sqrt()),p99=float(rel.quantile(.99)),
                                 worst=float(rel.max()),over_percent=int((rel>.01).sum()))
+    assert int(total[2])==0,"Unexpected S296 accumulation order"
     return dict(site=data["call"],n=count,tree_diff=total.tolist(),tree=2,variants=observations)
 
 
