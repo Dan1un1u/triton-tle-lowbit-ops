@@ -35,6 +35,7 @@ def parse(argv=None):
     p.add_argument("--limit",type=int,default=0)
     p.add_argument("--panel",type=Path,help="New, pre-registered MoE holdout only")
     p.add_argument("--timeline",action="store_true")
+    p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
@@ -56,6 +57,8 @@ def parse(argv=None):
         p.error("bind a same-device verified operator result with --op-proof")
     if a.timeline and (a.task!="fixed" or a.arms!=["s296"]):
         p.error("this trace is for S296 only")
+    if a.profile_pair and (a.timeline or a.task!="fixed" or len(a.arms)!=2):
+        p.error("pair traces require a two-arm fixed replay")
     return a
 
 
@@ -96,7 +99,7 @@ class Study:
         assert digest(runner.REPLAY)==digest(a.ref_src/runner.REPLAY.relative_to(ROOT))
         self.plan=dict(version=1,ref=verify,study=current,task=a.task,arms=a.arms,rounds=a.rounds,
                        launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)),
-                       trace_decode=a.trace_decode)
+                       trace_decode=a.trace_decode,profile_pair=a.profile_pair)
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
         self.plan["overlay"]={x.name:digest(x) for x in self.files}

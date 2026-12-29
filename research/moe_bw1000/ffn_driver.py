@@ -130,6 +130,32 @@ def trial(engine,report,args,plan):
     common.publish(Path("requests.json"),report)
 
 
+def profile_pair(engine,report,plan):
+    """Extra untimed inferences with no module wrapper changes or graph recapture."""
+    import system_study
+    assert report["complete"] and not report["natural"]
+    proof=[]
+    for j,arm in enumerate(plan["arms"]):
+        if "ffn_norm_proof" in report:
+            mode="rowparity" if arm.endswith("+cross") else "split"
+            assert common.rpc(engine,"select_mix_norm",mode)==mode
+        if arm!="s296": assert rpc(engine,"select",arm)
+        filename=f"ffn-{j}.trace.json"
+        assert common.rpc(engine,"start_native_profile","/work/"+filename)==0
+        try:
+            row=common.sample_request(engine,common.inputs()[0],common.sampler(),-6-j)
+        finally:
+            assert engine.collective_rpc("stop_native_profile",timeout=360)==[0]
+        if arm!="s296":
+            expected=next(r["ffn"] for r in report["samples"] if r["arm"]==arm)
+            assert rpc(engine,"finish")==expected
+        validate(row)
+        system_study.hit_proof(row["audit"],report["dataflow"],report["expert_proof"])
+        system_study.mix_stamp(report,row["audit"])
+        proof.append(dict(arm=arm,file=filename,profiled=row))
+    common.publish(Path("paired-profiles.json"),dict(separate=True,runs=proof))
+
+
 def measure(engine,report,args):
     plan=json.loads(Path("ffn-plan.json").read_bytes())
     assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in plan["overlay"].items())
@@ -142,6 +168,7 @@ def measure(engine,report,args):
     assert not args.timeline or plan["arms"]==["s296"]
     trial(engine,report,args,plan)
     if "ffn_norm_proof" in report: paired_stamps(report)
+    if plan["profile_pair"]: profile_pair(engine,report,plan)
 
 
 if __name__=="__main__":
