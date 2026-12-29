@@ -10,7 +10,7 @@ from pathlib import Path
 import statistics as st
 import json
 
-from paired_trace import visits,decode,describe
+from paired_trace import visits,decode
 from tally import read,sha,split,save
 from screening import by_order
 
@@ -34,6 +34,27 @@ def groups(opts):
     yield ("outer","_rmsnorm")
 
 
+def exclusive(g):
+    # Some clocks report sub-microsecond overlaps even on dependent nodes.
+    # Charge the shared interval to neither operation. Reconcile the entire
+    # union without assuming which operation owned the ambiguous time.
+    endpoints=[]
+    for i,v in enumerate(g):
+        endpoints.extend([(v["ts"],1,i),(v["ts"]+v["dur"],-1,i)])
+    live=set()
+    spans=[0.]*len(g)
+    shared=0.
+    last=g[0]["ts"]
+    for t,op,i in sorted(endpoints):
+        if len(live)==1: spans[next(iter(live))]+=t-last
+        elif live: shared+=t-last
+        if op>0: live.add(i)
+        else: live.remove(i)
+        last=t
+    assert not live
+    return spans,shared
+
+
 def summarize(graphs,opts):
     d=decode(graphs,opts)
     expected=list(groups(opts))
@@ -42,19 +63,19 @@ def summarize(graphs,opts):
     for i,(group,tag) in enumerate(expected):
         if tag: assert tag in graphs[0][i]["name"],(i,tag)
         slots[group].append(i)
-    for g in graphs:
-        assert all(x["ts"]+x["dur"]<=y["ts"]+.002 for x,y in zip(g,g[1:])), "overlap"
+    lengths,common=zip(*(exclusive(g) for g in graphs))
     comp={}
     for k,sites in slots.items():
-        active=[sum(v[i]["dur"] for i in sites) for v in graphs]
-        by_site=[sum(v[i]["dur"] for v in graphs)/1000 for i in sites]
+        active=[sum(v[i] for i in sites) for v in lengths]
+        by_site=[sum(v[i] for v in lengths)/1000 for i in sites]
         comp[k]=dict(n=len(sites),ms=sum(by_site),
                      by_site_ms=by_site,by_epoch_ms=[sum(active[i:i+32])/1000 for i in range(0,127,32)])
     span=d["intervals"]["span"]["sum_ms"]
     total=sum(v["ms"] for v in comp.values())
-    assert abs(d["intervals"]["union"]["sum_ms"]-total)<.01
+    assert abs(d["intervals"]["union"]["sum_ms"]-total-sum(common)/1000)<1e-6
     return dict(components=comp,span_ms=span,other_nodes=d["other_nodes"],
                 idle_ms=d["intervals"]["idle"]["sum_ms"],
+                overlap_ms=sum(common)/1000,
                 between_ms=d["intervals"]["between"]["sum_ms"])
 
 
@@ -72,13 +93,13 @@ def extract(folder):
         assert attach["profiled"]["audit"]["graph_replays"]==127
         if edits: assert attach["profiled"]["audit"]["ffn_graph"]==run["samples"][0]["audit"]["ffn_graph"]
         gpu,graphs=visits(p)
-        stats=summarize(graphs,edits if i else "")
+        stats=summarize(graphs,edits if i and edits!="duplicate" else "")
         stats.update(file=sha(p),timed_ms=1000*st.fmean(x["decode_s"] for x in run["samples"]))
         tests[arm]=stats
         del gpu,graphs
     a,b=tests.values()
     assert a["other_nodes"]==b["other_nodes"]
-    modified=[v for k,v in (("r","router"),("g","gate"),("t","tail")) if k in edits]
+    modified=[v for k,v in (("r","router"),("g","gate"),("t","tail")) if edits!="duplicate" and k in edits]
     deltas={k:v["ms"]-b["components"][k]["ms"] for k,v in a["components"].items()}
     first,second=runs.values()
     q=[1000*(x["decode_s"]-y["decode_s"]) for x,y in zip(first["samples"],second["samples"],strict=True)]

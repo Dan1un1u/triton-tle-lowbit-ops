@@ -43,8 +43,9 @@ class AuditTest(unittest.TestCase):
         self.assertAlmostEqual(t["components"]["gate"]["ms"],6.096)
         self.assertAlmostEqual(t["between_ms"],8.064)
         graphs[17][22]["ts"]-=.5
-        with self.assertRaises(AssertionError):
-            graph_drift.summarize(graphs,"gt")
+        self.assertAlmostEqual(graph_drift.summarize(graphs,"gt")["overlap_ms"],.0005)
+        spans,shared=graph_drift.exclusive([dict(ts=0,dur=9),dict(ts=2,dur=4),dict(ts=3,dur=7)])
+        self.assertEqual((spans,shared),([2.,0.,1.],7.))
 
     def test_gate_fragment_relay(self):
         # All K64 panels use the same offsets relative to the slab.
