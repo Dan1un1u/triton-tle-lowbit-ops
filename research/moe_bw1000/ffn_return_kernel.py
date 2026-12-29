@@ -9,11 +9,12 @@ import torch
 import triton
 import triton.language as tl
 from ffn_scaled import _multiply,_bf,_restore
+from ffn_ratio_device import _multiplier,_round_product
 from mix_norm import _parity_sum
 
 
 @triton.jit
-def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr):
+def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr):
     if N==64:
         col=first+tl.arange(0,N)
         z=_bf(_restore(A,S,W,M,N,1),True)
@@ -34,40 +35,47 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
                 inverse=((254-scale)<<23).to(tl.float32,bitcast=True)
                 ratio=piece*inverse[:,None]
                 mark=scale.to(tl.uint8)
+            elif FAST:
+                # M164, guarded and checked by the caller. Only the positive
+                # peak ratio contract permits this multiplier.
+                mark=mx.to(tl.bfloat16)
+                byte=tl.reshape(_round_product(piece,_multiplier(mx)[:,None]),(M,N))
             else:
                 safe=tl.where(mx>0.,mx,1.)
                 ratio=tl.div_rn(piece*127.,safe[:,None]+tl.full((1,B),0.,tl.float32))
                 mark=mx.to(tl.bfloat16)
-            tmp=(ratio+12582912.).to(tl.int32,bitcast=True)-0x4b400000
-            byte=tl.reshape(tmp.to(tl.int8),(M,N))
+            if not FAST:
+                tmp=(ratio+12582912.).to(tl.int32,bitcast=True)-0x4b400000
+                byte=tl.reshape(tmp.to(tl.int8),(M,N))
             target=row[:,None]*(2048//B)+first//B+tl.arange(0,N//B)[None,:]
             tl.store(H+target,tl.reshape(mark,(M,N//B)),valid[:,None])
         tl.store(Y+row[:,None]*2048+col[None,:],byte,valid[:,None])
     else:
         x,y=tl.split(tl.trans(tl.reshape(A,(M,2,N//2)),(0,2,1)))
         left,right=tl.split(tl.trans(tl.reshape(W,(2,N//2)),(1,0)))
-        _emit(Y,H,x,S,left,row,first,valid,M,N//2,G)
-        _emit(Y,H,y,S,right,row,first+N//2,valid,M,N//2,G)
+        _emit(Y,H,x,S,left,row,first,valid,M,N//2,G,FAST)
+        _emit(Y,H,y,S,right,row,first+N//2,valid,M,N//2,G,FAST)
 
 
 @triton.jit
-def _tile(X,W,S,U,Y,H,t,j,M:tl.constexpr,G:tl.constexpr):
+def _tile(X,W,S,U,Y,H,t,j,M:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr):
     a,s,row,e,valid=_multiply(X,W,S,t,j,M,16,64)
     w=tl.load(U+e*2048+j*256+tl.arange(0,256))
-    _emit(Y,H,a,s,w,row,j*256,valid,M,256,G)
+    _emit(Y,H,a,s,w,row,j*256,valid,M,256,G,FAST)
 
 
 @triton.jit
-def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr):
+def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr):
+    tl.static_assert(not FAST or G>0)
     pid=tl.program_id(0)
     t=tl.load(Packet+pid//8)
     j=pid%8
     if (t>>23)>64:
-        _tile(X,W,S,U,Y,H,t,j,128,G)
+        _tile(X,W,S,U,Y,H,t,j,128,G,FAST)
     elif (t>>23)>32:
-        _tile(X,W,S,U,Y,H,t,j,64,G)
+        _tile(X,W,S,U,Y,H,t,j,64,G,FAST)
     elif t>0:
-        _tile(X,W,S,U,Y,H,t,j,32,G)
+        _tile(X,W,S,U,Y,H,t,j,32,G,FAST)
 
 
 @triton.jit
@@ -140,11 +148,12 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
         tl.store(Skip+off,mix*Factor)
 
 
-def send(c,w,s,u,packet,g,info=None):
+def send(c,w,s,u,packet,g,info=None,fast=False):
     assert w._ffn_panel_mode==60 and abs(g) in (0,16,64)
+    assert not fast or g>0
     q=c.new_empty((65536,2048),dtype=torch.int8 if g else torch.uint8)
     h=c.new_empty((65536,2048//abs(g)),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
-    kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,num_warps=8,num_stages=2,
+    kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,fast,num_warps=8,num_stages=2,
                          sched_latency="mmac5-ds10",enable_fp_fusion=False)
     if info is not None: info["send"]=kernel
     return (q,h) if g else (q,)

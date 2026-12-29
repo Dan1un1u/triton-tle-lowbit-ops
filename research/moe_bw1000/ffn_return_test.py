@@ -19,6 +19,23 @@ BASE="p_u1"
 CASES={BASE:None,"hi8":0,"peak16":16,"peak64":64,"binary16":-16,"binary64":-64}
 
 
+def formats_for(direct,row):
+    formats=dict(CASES)
+    if direct:
+        formats={k:v for k,v in formats.items() if v is None or v>0}
+        formats.update({k+"_direct":v for k,v in formats.items() if v is not None})
+    if row:
+        formats.update({k+"_row":v for k,v in formats.items() if v is not None})
+    return formats
+
+
+def peak_domain(peak):
+    limits=(float(peak.min()),float(peak.max()))
+    ok=(peak==0)|((peak>=2.**-32)&(peak<2.**32))
+    assert bool(ok.all()),limits
+    return limits
+
+
 def reference(source,g):
     if g is None: return (source,),source
     if g==0:
@@ -77,7 +94,7 @@ def one(d,report,args):
         stamp=handles[k] if probe else None
         if k==BASE:
             return (restore(d["mid"],d["scale"],w,d["dws"],packet,BASE,stamp),)
-        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],choices[k],stamp)
+        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],choices[k],stamp,fast="_direct" in k)
 
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
@@ -85,8 +102,22 @@ def one(d,report,args):
         return kernels.receive(buf,d,norm,choices[k],stamp,row=k.endswith("_row"))
 
     for k in choices:
+        if "_direct" in k:
+            pair=k.replace("_direct","")
+            sample.setdefault("peak_domain",{})[k]=peak_domain(known[pair][1])
         known[k]=send(k,True)
         expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample,choices[k])
+        if "_direct" in k:
+            # Reuse the exact same downstream program. Encoding changes
+            # neither the scales nor any decoded contribution.
+            assert all(not mismatch(a,b) for a,b in zip(known[k],known[pair],strict=True))
+            assert all(not mismatch(a,b) for a,b in zip(expected[k],expected[pair],strict=True))
+            for name in handles[k].keys()-{"send"}:
+                assert binary_id(handles[k][name])==binary_id(handles[pair][name])
+            code=handles[k]["send"].asm["amdgcn"]
+            sample.setdefault("direct_isa",{})[k]={op:code.count(op) for op in
+                                       ("v_rcp_f32","v_div_fixup_f32","v_fma_f32","v_pk_fma_f32","v_mmac")}
+            assert "v_rcp_f32" in code and "v_div_fixup_f32" not in code
         if k.endswith("_row"):
             same=k.removesuffix("_row")
             assert binary_id(handles[k]["send"])==binary_id(handles[same]["send"])
@@ -120,9 +151,7 @@ def one(d,report,args):
 
 
 def study(paths,report,args,load):
-    formats=dict(CASES)
-    if args.row_receive:
-        formats.update({k+"_row":v for k,v in CASES.items() if v is not None})
+    formats=formats_for(args.direct_peak,args.row_receive)
     report.update(diagnostic=True,formats=formats,limits={},control=BASE,scope="transport research only")
     for path in paths:
         report["tests"].append(one(load(path),report,args))
