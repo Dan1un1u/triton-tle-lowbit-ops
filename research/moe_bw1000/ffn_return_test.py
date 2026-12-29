@@ -16,6 +16,7 @@ from ffn_prefill_router import mismatch
 from moe_next import binary_id
 
 BASE="p_u1"
+PUBLICATION={"lane4_pub128":128,"lane4_pub256":256}
 CASES={BASE:None,"hi8":0,"peak16":16,"peak64":64,"binary16":-16,"binary64":-64}
 
 
@@ -122,7 +123,8 @@ def one(d,report,args):
         stamp=handles[k] if probe else None
         if k==BASE:
             return (restore(d["mid"],d["scale"],w,d["dws"],packet,BASE,stamp),)
-        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],choices[k],stamp,fast="_direct" in k)
+        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],choices[k],stamp,
+                            fast="_direct" in k,publish=PUBLICATION.get(k,64))
 
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
@@ -136,6 +138,12 @@ def one(d,report,args):
         known[k]=send(k,True)
         expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample,choices[k])
         if args.lane_transport and k!=BASE:
+            if k in PUBLICATION:
+                ctrl="lane4_fraction"
+                assert all(not mismatch(a,b) for a,b in zip(known[k],known[ctrl],strict=True))
+                assert all(not mismatch(a,b) for a,b in zip(expected[k],expected[ctrl],strict=True))
+                for name in handles[k].keys()-{"send"}:
+                    assert binary_id(handles[k][name])==binary_id(handles[ctrl][name])
             code=handles[k]["send"].asm["amdgcn"]
             sample.setdefault("send_ops",{})[k]={op:code.count(op) for op in
                 ("v_mmac","s_barrier","ds_bpermute","ds_read","ds_write","v_max","v_fma_f32")}
@@ -193,6 +201,9 @@ def study(paths,report,args,load):
         from ffn_lane_probe import grid
         report["four_codes"]=grid()
         formats={BASE:None,"lane4_packed":-804,"lane4_fraction":-1204}
+        if args.publish_width:
+            formats={BASE:None,"lane4_fraction":-1204,**{k:-1204 for k in PUBLICATION}}
+            report["publish_columns"]={"lane4_fraction":64,**PUBLICATION}
         print("M166",report["four_codes"],flush=True)
     report.update(diagnostic=True,formats=formats,limits={},control=BASE,scope="transport research only")
     for path in paths:

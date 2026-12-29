@@ -32,11 +32,11 @@ def _header_ratio(peak):
 
 
 @triton.jit
-def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr):
+def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr,N:tl.constexpr):
     # gfx936 v3 non-transposed MMAC, 2x4 waves. Four columns 4 apart
     # already belong to the same lane. No reduction across source rows.
-    v=tl.trans(tl.reshape(z,(M,4,4,4)),(0,1,3,2))
-    s02,s13=tl.split(tl.reshape(v,(M,16,2,2)))
+    v=tl.trans(tl.reshape(z,(M,N//16,4,4)),(0,1,3,2))
+    s02,s13=tl.split(tl.reshape(v,(M,N//4,2,2)))
     a,c=tl.split(s02)
     b,d=tl.split(s13)
     x=a.to(tl.float32)
@@ -54,13 +54,13 @@ def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr):
     q1=_low_byte(y,inv)
     q2=_low_byte(u,inv)
     q3=_low_byte(w,inv)
-    delta=row[:,None]*512+first//4+tl.arange(0,16)[None,:]
+    delta=row[:,None]*512+first//4+tl.arange(0,N//4)[None,:]
     tl.store(H+delta,code.to(tl.uint8),valid[:,None])
     if G==-804 or G==-1204:
         packed=q0|(q1<<8)|(q2<<16)|(q3<<24)
         tl.store(Y.to(tl.pointer_type(tl.uint32))+delta,packed,valid[:,None])
     else:
-        tl.static_assert(G==-404)
+        tl.static_assert(G==-404 and N==64)
         natural=tl.join(tl.join(q0.to(tl.uint8),q2.to(tl.uint8)),tl.join(q1.to(tl.uint8),q3.to(tl.uint8)))
         moved=tl.trans(tl.reshape(natural,(M,4,4,4)),(0,1,3,2))
         target=row[:,None]*2048+first+tl.arange(0,64)[None,:]
@@ -68,12 +68,12 @@ def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr):
 
 
 @triton.jit
-def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr):
-    if N==64:
+def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
+    if N==PUB:
         col=first+tl.arange(0,N)
         z=_bf(_restore(A,S,W,M,N,1),True)
         if G==-404 or G==-804 or G==-1204:
-            _lane4(Y,H,z,row,first,valid,M,G)
+            _lane4(Y,H,z,row,first,valid,M,G,N)
         else:
             if G==0:
                 byte=(z.to(tl.uint16,bitcast=True)>>8).to(tl.uint8)
@@ -110,29 +110,30 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
     else:
         x,y=tl.split(tl.trans(tl.reshape(A,(M,2,N//2)),(0,2,1)))
         left,right=tl.split(tl.trans(tl.reshape(W,(2,N//2)),(1,0)))
-        _emit(Y,H,x,S,left,row,first,valid,M,N//2,G,FAST)
-        _emit(Y,H,y,S,right,row,first+N//2,valid,M,N//2,G,FAST)
+        _emit(Y,H,x,S,left,row,first,valid,M,N//2,G,FAST,PUB)
+        _emit(Y,H,y,S,right,row,first+N//2,valid,M,N//2,G,FAST,PUB)
 
 
 @triton.jit
-def _tile(X,W,S,U,Y,H,t,j,M:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr):
+def _tile(X,W,S,U,Y,H,t,j,M:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
     a,s,row,e,valid=_multiply(X,W,S,t,j,M,16,64)
     w=tl.load(U+e*2048+j*256+tl.arange(0,256))
-    _emit(Y,H,a,s,w,row,j*256,valid,M,256,G,FAST)
+    _emit(Y,H,a,s,w,row,j*256,valid,M,256,G,FAST,PUB)
 
 
 @triton.jit
-def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr):
+def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
     tl.static_assert(not FAST or G>0)
+    tl.static_assert(PUB==64 or ((PUB==128 or PUB==256) and G==-1204))
     pid=tl.program_id(0)
     t=tl.load(Packet+pid//8)
     j=pid%8
     if (t>>23)>64:
-        _tile(X,W,S,U,Y,H,t,j,128,G,FAST)
+        _tile(X,W,S,U,Y,H,t,j,128,G,FAST,PUB)
     elif (t>>23)>32:
-        _tile(X,W,S,U,Y,H,t,j,64,G,FAST)
+        _tile(X,W,S,U,Y,H,t,j,64,G,FAST,PUB)
     elif t>0:
-        _tile(X,W,S,U,Y,H,t,j,32,G,FAST)
+        _tile(X,W,S,U,Y,H,t,j,32,G,FAST,PUB)
 
 
 @triton.jit
@@ -218,13 +219,14 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
         tl.store(Skip+off,mix*Factor)
 
 
-def send(c,w,s,u,packet,g,info=None,fast=False):
+def send(c,w,s,u,packet,g,info=None,fast=False,publish=64):
     assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204))
     assert not fast or g>0
+    assert publish==64 or (g==-1204 and publish in (128,256))
     q=c.new_empty((65536,2048),dtype=torch.int8 if g else torch.uint8)
     width=4 if g in (-404,-804,-1204) else abs(g)
     h=c.new_empty((65536,2048//width),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
-    kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,fast,num_warps=8,num_stages=2,
+    kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,fast,publish,num_warps=8,num_stages=2,
                          sched_latency="mmac5-ds10",enable_fp_fusion=False)
     if info is not None: info["send"]=kernel
     return (q,h) if g else (q,)
