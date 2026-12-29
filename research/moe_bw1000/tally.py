@@ -53,6 +53,13 @@ def split(src):
     assert raw["complete"] and raw["arm"]=="ffn"
     plan=read(parent/"ffn-plan.json")
     arms=raw["arms"]
+    cross=any(k.endswith("+cross") for k in arms)
+    if cross:
+        norm=plan["proof"]["norm"]["rowparity"]
+        assert raw["ffn_norm_proof"]==dict(mode="shadow",verified=True,calls=188,final=4,
+                                           code=norm,changes=[0,0,0])
+    else:
+        assert "ffn_norm_proof" not in raw
     assert plan["ref"]["source"]==REVS["s296"] and plan["arms"]==arms
     assert [*arms][:1]==["s296"] and len(arms)<=2
     assert raw["ffn_proof"]==plan.get("proof")
@@ -74,7 +81,13 @@ def split(src):
         if i>=0: assert all(len({r[k] for r in group})==1 for k in fields)
         for row in group:
             a=row["audit"]
-            recipe(dict(raw,**a),"s296")
+            verify=dict(raw,**a)
+            if cross:
+                active=row["arm"].endswith("+cross")
+                assert verify.pop("mix_norm")==dict(mode="rowparity" if active else "split",
+                        calls=188 if active else 0,final=4 if active else 0,code=norm,verified=True)
+                assert a["mixer"]["calls"]==(4 if active else 192)
+            recipe(verify,"s296")
             assert row["pair"]==i and a["graph_replays"]==127
             assert [v for v in a["scheduled_items"] if v]==[8192]*4+[1]*127
             assert a["pv"]["calls"]==192 and a["pv"]["effective"]==raw["refinement"]["counts"]
@@ -91,8 +104,15 @@ def split(src):
         # The arm field below refers to the PV algorithm in next_stage. Its FFN
         # choice is always stored separately, along with the original source SHA.
         r=dict(raw,arm="pv",moe=name,median=raw["median"][name])
+        if name.endswith("+cross"):
+            r["mix_reference"]=raw["ffn_norm_proof"]
         for k in ("samples","warmup"):
             r[k]=[i for i in raw[k] if i["arm"]==name]
+            if cross and not name.endswith("+cross"):
+                # The observer's split-mode receipt was checked above. Its mere
+                # presence would imply active fusion to the archived PV verifier.
+                for item in r[k]:
+                    assert item["audit"].pop("mix_norm")["mode"]=="split"
         assert all(r["median"][t]==st.median(v[t] for v in r["samples"]) for t in T)
         result[name]=r
     return result,plan
@@ -128,7 +148,12 @@ def panel(src,bf16,native,dest):
     for name,r in runs.items():
         one=stage.checked_arm(src,r)
         one["config"].update(moe=name,study=plan["study"]["source"],proof=plan["proof"]["sha256"])
-        recipe(one["config"],"s296")
+        if name.endswith("+cross"):
+            from system_study import mix_stamp
+            mix_stamp(r,one["config"])
+            recipe({k:v for k,v in one["config"].items() if k not in ("mix_reference","mix_norm")},"s296")
+        else:
+            recipe(one["config"],"s296")
         arms[name]=one
     res=stage.comparison(arms)
     assert res["n"]==384

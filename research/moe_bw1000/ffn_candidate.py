@@ -95,20 +95,22 @@ class Live:
         self.method=Method
         self.old=Method.apply
         self.arm=arm
-        assert arm in ("bucket","bucket_maps")
-        self.shared=arm=="bucket_maps"
+        self.route=arm.removesuffix("+cross")
+        assert self.route in ("s296","bucket","bucket_maps")
+        self.shared=self.route=="bucket_maps"
         self.calls=0
         self.panel=ops.routing.fused_gate_swiglu.__self__
-        self.mixer=ops.routing._combine_routes
+        self.mixer=worker._pv_mixer
         assert self.panel.panel=="pack4_kn" and self.mixer.cols==256
         self.apply0=ops.gate_panel.apply
         self.maps=None
-        self.lib=bucket_call()[1]
+        self.lib=bucket_call()[1] if self.route!="s296" else None
 
     def install(self):
         from ffn_live import Stamp
         self.encode=Stamp(ops.gate_panel,"_encode_product")
         self.down=Stamp(ops.expert,"_down_projection")
+        if self.route=="s296": return
         def apply0(method,*args,**kw):
             return self.run(method,*args,**kw)
         self.method.apply=apply0
@@ -159,8 +161,10 @@ class Live:
     def finish(self):
         self.method.apply=self.old
         ops.gate_panel.apply=self.apply0
+        if self.route=="s296": self.calls=self.down.calls
         assert self.calls==192 and self.maps is None
         binaries=dict(gate=self.panel.digests["pack4_kn"],mix=self.mixer.binary,
                       encode=self.encode.finish(),down=self.down.finish())
-        return dict(arm=self.arm,calls=self.calls,binaries=binaries,route_sha256=self.lib,
-                    maps="once" if self.shared else "twice")
+        result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
+        if self.lib: result["route_sha256"]=self.lib
+        return result

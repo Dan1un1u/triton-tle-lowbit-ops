@@ -110,10 +110,15 @@ class Study:
             for x in self.files:
                 if x.name in r["contracts"]:
                     assert digest(x)==r["contracts"][x.name]
-            assert set(a.arms)<=set(r["arms"])
+            base={k:k.removesuffix("+cross") for k in a.arms}
+            assert set(base.values())<=set(r["arms"])
             self.plan["proof"]=dict(sha256=digest(d/"ffn-lab.json"),
-                                    binaries={k:r["binaries"][k] for k in a.arms},
+                                    binaries={k:r["binaries"][v] for k,v in base.items()},
                                     libraries=r.get("libraries",{}))
+            if any(k!=v for k,v in base.items()):
+                assert sum("norm_boundary" in x for x in r["tests"])==3
+                assert all(x["norm_boundary"]["exact"] for x in r["tests"] if x["site"]!=191)
+                self.plan["proof"]["norm"]=r["norm"]
         if a.task=="lab":
             assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
             self.plan["index"]=digest(a.inputs/"index.json")

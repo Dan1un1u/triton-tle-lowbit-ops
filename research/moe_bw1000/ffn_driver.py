@@ -63,8 +63,20 @@ def trial(engine,report,args,plan):
         cases=[None]*args.rounds
     report.update(arm="ffn",arms=arms,ffn_proof=plan.get("proof"),order="alternating")
     assert 1<=len(arms)<=2
+    cross=any(a.endswith("+cross") for a in arms)
+    if cross:
+        assert common.rpc(engine,"select_mix_norm","shadow")=="shadow"
+        shadow=(common.natural_request(engine,params,prompt)[0] if natural else
+                common.sample_request(engine,prompt,params,-5))
+        validate(shadow)
+        control=report["ffn_norm_proof"]=shadow["audit"]["mix_norm"]
+        assert control==dict(mode="shadow",calls=188,final=4,changes=[0,0,0],verified=True,
+                             code=plan["proof"]["norm"]["rowparity"])
     for i in range(-2,len(cases)):
         for arm in (arms if i%2==0 else reversed(arms)):
+            if cross:
+                mode="rowparity" if arm.endswith("+cross") else "split"
+                assert common.rpc(engine,"select_mix_norm",mode)==mode
             if arm!="s296": assert rpc(engine,"select",arm)
             if natural:
                 item=cases[i][2] if i>=0 else None
@@ -77,9 +89,13 @@ def trial(engine,report,args,plan):
                 obs=rpc(engine,"finish")
                 assert obs["arm"]==arm and obs["calls"]==192
                 assert obs["binaries"]==plan["proof"]["binaries"][arm]
-                if arm in ("bucket","bucket_maps"):
+                if arm.removesuffix("+cross") in ("bucket","bucket_maps"):
                     assert obs["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
                 row["ffn"]=obs
+            if cross:
+                hit=row["audit"]["mix_norm"]
+                assert hit["verified"] and hit["mode"]==mode and hit["code"]==control["code"]
+                assert hit["calls"]==(188 if mode=="rowparity" else 0)
             row.update(pair=i,arm=arm)
             validate(row)
             report["warmup" if i<0 else "samples"].append(row)

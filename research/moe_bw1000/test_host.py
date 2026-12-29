@@ -62,6 +62,31 @@ class AuditTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     tally.split(f)
 
+            pair=copy.deepcopy(cfg)
+            pair["arms"]=r["arms"]=["s296","test+cross"]
+            proof=pair["proof"]
+            proof["norm"]={"rowparity":{"sha256":"p"}}
+            proof["binaries"]["test+cross"]=proof["binaries"].pop("test")
+            r["ffn_proof"]=proof
+            r["median"]["test+cross"]=r["median"].pop("test")
+            r["ffn_norm_proof"]=dict(mode="shadow",verified=True,calls=188,final=4,
+                                      code={"sha256":"p"},changes=[0,0,0])
+            for row in r["warmup"]+r["samples"]:
+                active=row["arm"]!="s296"
+                if active: row["arm"]=row["ffn"]["arm"]="test+cross"
+                row["audit"]=copy.deepcopy(row["audit"])
+                row["audit"]["mixer"]["calls"]=4 if active else 192
+                row["audit"]["mix_norm"]=dict(mode="rowparity" if active else "split",verified=True,
+                    calls=188 if active else 0,final=4 if active else 0,code={"sha256":"p"})
+            f.with_name("ffn-plan.json").write_text(json.dumps(pair))
+            f.write_text(json.dumps(r))
+            data,_=tally.split(f)
+            self.assertNotIn("mix_norm",data["s296"]["samples"][0]["audit"])
+            self.assertIn("mix_reference",data["test+cross"])
+            r["ffn_norm_proof"]["changes"][2]=1
+            f.write_text(json.dumps(r))
+            with self.assertRaises(AssertionError): tally.split(f)
+
     def test_shapes(self):
         self.assertEqual(flow.tensor("encode"),(96*2**20,48*2**20+65536*4))
         self.assertEqual(flow.tensor("down")[1],256*2**20)

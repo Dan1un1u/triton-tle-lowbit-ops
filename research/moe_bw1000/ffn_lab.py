@@ -134,6 +134,9 @@ def one(d,report,args):
     if args.vendor:
         from ffn_vendor import compare
         stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"])
+    if args.boundary:
+        from ffn_boundary import trial
+        trial(d,report,stats,args)
     fns={arm:lambda a=arm:ops.forward(d,a) for arm in report["arms"]}
     stats["experts"],outputs=paired(fns,rounds=report["rounds"],burst=args.burst)
     for arm,(c,s,_,z) in outputs.items():
@@ -154,6 +157,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--burst",type=int,default=3)
     parser.add_argument("--parts",action="store_true")
+    parser.add_argument("--boundary",action="store_true")
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
