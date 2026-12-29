@@ -37,6 +37,10 @@ def mix(x,prob,factor,mode):
         total=((a+e)+(c+g))+((b+f)+(d+h))
     elif mode==1:
         total=((a+c)+(e+g))+((b+d)+(f+h))
+    elif mode==2:
+        # The executed S296 ISA issues three dependent packed additions on
+        # each half. A bpermute combines the even and odd linear sums.
+        total=(((a+c)+e)+g)+(((b+d)+f)+h)
     else:
         raise ValueError(mode)
     return (total*factor).bfloat16().float()
@@ -55,18 +59,16 @@ def analyze(data,count):
     assert sel.numel()==count
     plan=[(w,mode) for w in (4,8,16,32) for mode in ("power","e6m2","bf16")]
     observations={}
-    total=torch.zeros(2,dtype=torch.int64)
-    mode=None
+    total=torch.zeros(3,dtype=torch.int64)
     for idx in sel.split(128):
         x=data["down"][inverse[idx]].float()
         pr=data["weights"].view(8192,8)[idx,:,None].float()
         assert x.shape==(len(idx),8,2048) and torch.isfinite(x).all()
         observed=data["out"][idx].float()
-        terms=[mix(x,pr,data["factor"],n) for n in range(2)]
+        terms=[mix(x,pr,data["factor"],n) for n in range(3)]
         changes=torch.tensor([int((test!=observed).sum()) for test in terms])
         total+=changes
-        if mode is None and changes[0]!=changes[1]: mode=int(changes.argmin())
-        chosen=0 if mode is None else mode
+        chosen=2
         control=terms[chosen]
         mix_ref=None
         if "skip" in data:
@@ -88,7 +90,7 @@ def analyze(data,count):
             rel=(a/b.clamp_min(1.e-40)).sqrt()
             val["diff"][k]=dict(l2=float((a.sum()/b.sum()).sqrt()),p99=float(rel.quantile(.99)),
                                 worst=float(rel.max()),over_percent=int((rel>.01).sum()))
-    return dict(site=data["call"],n=count,tree_diff=total.tolist(),tree=mode,variants=observations)
+    return dict(site=data["call"],n=count,tree_diff=total.tolist(),tree=2,variants=observations)
 
 
 if __name__=="__main__":
