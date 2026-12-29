@@ -29,7 +29,10 @@ class Program:
         self.raw=next((k.asm[i] for i in ("amdgcn","asm","gcn") if i in k.asm),"")
         assert re.search(r"\.amdhsa_private_segment_fixed_size\s+0\b",self.raw)
         assert re.search(r"\.amdhsa_group_segment_fixed_size\s+0\b",self.raw)
-        self.v=int(re.search(r"Occupancy:\s*(\d+)",self.raw)[1])
+        # M178 removes the obsolete pre-transformation compiler estimate.
+        # Never synthesize it from another kernel. launch() queries the final ELF.
+        occupancy=re.search(r"Occupancy:\s*(\d+)",self.raw)
+        self.v=int(occupancy[1]) if occupancy else None
 
     def call(self,name,*args):
         err=getattr(self.hip,name)(*args)
@@ -64,6 +67,7 @@ def once(k,n,inputs,outputs,limits,args,rounds):
         t,out=paired(methods,rounds=rounds,burst=args.burst)
         for tag,dst in out.items():
             assert all(torch.equal(a,b) for a,b in zip(dst,outputs,strict=True)),tag
+        assert mod.v is not None
         return dict(**t,limits=mod.limits,occupancy_in_asm=mod.v,exact=True)
     finally:
         mod.close()
