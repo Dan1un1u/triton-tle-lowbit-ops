@@ -50,6 +50,10 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(len(set(v[:r["tiles"]])),r["tiles"])
 
     def test_proof_binding(self):
+        self.assertEqual(ffn_recipe.layout("px27",True),2)
+        self.assertEqual(ffn_recipe.layout("max26",True),1)
+        self.assertEqual(ffn_recipe.layout("du35",True),3)
+        self.assertEqual(ffn_recipe.layout("bucket",False),0)
         original={"kernels":{"pack4_kn":"known"},"sha256":"stage"}
         a=dict(gate="known",encode="r",down="d",mix="m")
         b=dict(a,gate="compiled",down="scheduled")

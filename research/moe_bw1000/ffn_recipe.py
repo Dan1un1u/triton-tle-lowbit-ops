@@ -12,11 +12,25 @@ EXACT={
     "p27":(9,"schedule"),
     "px27":(10,"schedule"),
     "pr27":(1,"schedule"),
+    "du35":(9,"schedule"),
+    "dx35":(10,"schedule"),
 }
 
 
+def dual(arm):
+    return arm in ("du35","dx35")
+
+
 def packet(arm):
-    return arm in ("p27","px27","pr27")
+    return arm in ("p27","px27","pr27") or dual(arm)
+
+
+def layout(arm,shared):
+    return 3 if dual(arm) else 2 if packet(arm) else int(shared)
+
+
+def descriptor(arm):
+    return "owner+16/7/8" if dual(arm) else "16/7/8"
 
 
 def routing(name):

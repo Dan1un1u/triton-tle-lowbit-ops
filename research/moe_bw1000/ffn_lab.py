@@ -127,6 +127,10 @@ def one(d,report,args):
             del trial_gate
             part["gate_"+arm]=lambda a=arm,j=lm:project(d,j,a)
             part["down_"+arm]=lambda a=arm,j=lm:restore(d["mid"],d["scale"],d["dw"],d["dws"],j,a)
+            from ffn_native import bucket
+            from ffn_recipe import layout
+            kind=layout(arm,True)
+            part["bucket_"+str(kind)]=lambda k=kind:bucket(d["ids"],k)
     if args.parts:
         mem={}
         for k,fn in part.items():

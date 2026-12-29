@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"bw1000_pv"))
 import next_stage as stage
 from promotion import recipe, REVS
-from ffn_recipe import arm_proof,routing,packet
+from ffn_recipe import arm_proof,routing,packet,descriptor
 
 T=stage.TIMES
 
@@ -115,7 +115,7 @@ def split(src):
             assert h["calls"]==192 and h["arm"]==row["arm"]
             assert h["binaries"]==plan["proof"]["binaries"][row["arm"]]
             assert ("descriptor" in h)==packet(row["arm"].removesuffix("+cross"))
-            if "descriptor" in h: assert h["descriptor"]=="16/7/8"
+            if "descriptor" in h: assert h["descriptor"]==descriptor(row["arm"].removesuffix("+cross"))
             if routing(row["arm"].removesuffix("+cross")) in ("bucket","bucket_maps"):
                 assert h["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
             if "route_sha256" in h: assert h["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]

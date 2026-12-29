@@ -5,7 +5,7 @@ import triton.language as tl
 
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
-from ffn_recipe import EXACT,routing,packet
+from ffn_recipe import EXACT,routing,packet,dual,layout,descriptor
 
 
 @triton.jit
@@ -62,7 +62,18 @@ def strips(d,c,s,inv,n,store=None):
 def mapped(meta,arm):
     if not packet(arm): return meta
     from ffn_packets import describe
-    return meta[0],meta[1],describe(meta)[:639]
+    pack=describe(meta)[:639]
+    if dual(arm):
+        # One int of padding keeps the Down pointer aligned, so this ablation
+        # uses the same compiled Down object as M27.
+        pack=torch.cat([meta[2][:639],pack.new_zeros(1),pack])
+    return meta[0],meta[1],pack
+
+
+def view(meta,arm,gate):
+    if not dual(arm): return meta
+    assert meta[2].numel()==1279
+    return meta[0],meta[1],meta[2][:639] if gate else meta[2][640:]
 
 
 def project(d,meta,arm,store=None):
@@ -71,14 +82,14 @@ def project(d,meta,arm,store=None):
     import ffn_round
     assert mode in (1,9,10)
     # These programs do not read a table. Pass an already live FP32 pointer.
-    return ffn_round.gate(d,meta,d["xs"],mode,store,packet(arm))
+    return ffn_round.gate(d,view(meta,arm,True),d["xs"],mode,store,packet(arm) and not dual(arm))
 
 
 def restore(c,s,w,ws,meta,arm,store=None):
     key=EXACT.get(arm,(None,"s296"))[1]
     if key=="s296": return ops.down(c,s,w,ws,meta,store)
     import ffn_output
-    return ffn_output.down(c,s,w,ws,meta,key,store,packet(arm))
+    return ffn_output.down(c,s,w,ws,view(meta,arm,False),key,store,packet(arm))
 
 
 def forward(d,arm,store=None):
@@ -104,7 +115,7 @@ def forward(d,arm,store=None):
 def routed(d,arm,ids,store=None,validate=False):
     from ffn_native import bucket
     shared=routing(arm)=="bucket_maps"
-    order,counts,inv,*maps=bucket(ids,2 if packet(arm) else shared)
+    order,counts,inv,*maps=bucket(ids,layout(arm,shared))
     if validate:
         assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])
         assert torch.equal(inv,d["inverse"])
@@ -128,10 +139,10 @@ def counters(record,d,meta,h,c,s,y,z,arms):
         assert torch.equal(down.view(torch.int16),y.view(torch.int16))
         if EXACT[arm][0]>=0:
             record("gate_"+arm,ops.TILES*12,st["gate"],
-                   [d["x"],d["w"],d["xs"],d["ws"],*args,d["order"],d["xs"]],gate)
+                   [d["x"],d["w"],d["xs"],d["ws"],*view(args,arm,True),d["order"],d["xs"]],gate)
         if EXACT[arm][1]!="s296":
             record("down_"+arm,ops.TILES*16,st["down"],
-                   [c,d["dw"],s,d["dws"],*args],down)
+                   [c,d["dw"],s,d["dws"],*view(args,arm,False)],down)
 
 
 class Live:
@@ -207,7 +218,7 @@ class Live:
         assert topk_weights.is_contiguous() and topk_ids.shape==(8192,8)
         assert all(r.pipeline._prefill_feature(k) for k in ("expert_read_token","expert_fusion","routing"))
         codes,scales=r.shared._take_codes(x)
-        order,counts,inv,*meta=bucket(topk_ids,2 if packet(self.variant) else self.shared)
+        order,counts,inv,*meta=bucket(topk_ids,layout(self.variant,self.shared))
         if self.verify:
             old,hist=ops.sorting(topk_ids)
             assert torch.equal(order,old) and torch.equal(hist,counts)
@@ -253,7 +264,7 @@ class Live:
         if self.gate_mode!=-1:
             self.panel.handles,self.panel.digests=self.old_handles
         result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
-        if packet(self.variant): result.update(descriptor="16/7/8")
+        if packet(self.variant): result.update(descriptor=descriptor(self.variant))
         if self.verify:
             from moe_next import binary_id
             assert self.verified==[(k,k//48,k%48) for k in range(192)]

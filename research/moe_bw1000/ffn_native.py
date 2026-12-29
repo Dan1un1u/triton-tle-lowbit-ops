@@ -49,7 +49,8 @@ def bucket(ids,maps):
         arena=ids.new_empty((81920,))
         meta=ids.new_empty((3,128))
         counts,ends,tile_ends=meta.unbind()
-        owner=ids.new_empty((639,))
+        assert maps in (0,1,2,3)
+        owner=ids.new_empty((1279 if maps==3 else 639,))
         order=ids.new_empty((65536,),dtype=torch.int64)
         inverse=ids.new_empty((65536,))
         data=ids,arena,counts,ends,tile_ends,owner,order,inverse
