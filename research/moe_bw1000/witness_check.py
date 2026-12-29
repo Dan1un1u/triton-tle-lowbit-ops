@@ -64,7 +64,7 @@ def check(observed,timed):
     assert set(p["overlay"])>=set(t["overlay"])
     changed=sorted(k for k,v in p["overlay"].items() if t["overlay"].get(k)!=v)
     assert set(changed)<={"ffn_"+k+".py" for k in ("compiler_ab","driver","factorial","hcu_banks",
-                         "hcu_map","lab","rpc","switch","witness")}|{"ffn_witness.hip"}
+                         "hcu_map","hcu_carry","census","lab","rpc","switch","witness")}|{"ffn_witness.hip"}
     rows=read(observed/"ffn-value-rows.json")
     assert rows==r["value_pairs"]
     assert all(x[item["pair"]][0]==item["domain"] and not item["first_mismatch"] for item in rows)

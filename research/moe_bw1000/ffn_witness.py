@@ -46,6 +46,10 @@ class Observer:
         assert not obj.exists()
         subprocess.run(["bash","build.sh",source.name],check=True)
         self.digest=sha(obj)
+        self.census=None
+        if plan.get("code_census"):
+            from ffn_census import Census
+            self.census=Census()
         self.lib=ct.CDLL(str(obj.resolve()))
         self.observe=self.lib.ffn_witness
         self.observe.argtypes=[ct.c_void_p]+[ct.c_int]*3+[ct.c_void_p]*12
@@ -92,6 +96,8 @@ class Observer:
                 report["first_mismatch"][field]=bad.nonzero()[0].tolist()
             offset+=n
         assert offset==END
+        if self.census is not None:
+            report["census"]=self.census.observe(self.rows[1].cpu().numpy())
         return report
 
     def wrap(self,pair,callback):
