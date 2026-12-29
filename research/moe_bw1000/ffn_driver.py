@@ -114,7 +114,8 @@ def trial(engine,report,args,plan):
                                 max_tokens=params.max_tokens,ignore_eos=params.ignore_eos)
     else:
         cases=[None]*args.rounds
-    report.update(arm="ffn",arms=arms,ffn_proof=plan.get("proof"),order="alternating")
+    report.update(arm="ffn",arms=arms,ffn_proof=plan.get("proof"),
+                  order="standalone" if plan.get("standalone") else "alternating")
     assert 1<=len(arms)<=2
     cross=any(a.endswith("+cross") for a in arms)
     if cross:
@@ -132,7 +133,7 @@ def trial(engine,report,args,plan):
     inspect_inputs=([None] if plan.get("verify_projection") else
                     cases[:3] if plan.get("audit_dev") else [])
     for inspected in inspect_inputs:
-        arm=arms[1]
+        arm=arms[-1]
         if cross: assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"
         if plan.get("decode_pair"): assert rpc(engine,"graph",1)["slot"]==1
         assert rpc(engine,"verify",arm)
@@ -156,7 +157,7 @@ def trial(engine,report,args,plan):
     for i in range(-2,len(cases)):
         for arm in (arms if i%2==0 else reversed(arms)):
             if plan.get("decode_pair"):
-                slot=(i%2 if len(arms)==1 else int(arm!="s296"))
+                slot=1 if plan.get("standalone") else (i%2 if len(arms)==1 else int(arm!="s296"))
                 expected_graph=rpc(engine,"graph",slot)
                 assert expected_graph==dict(mode=plan["decode_pair"],slot=slot,
                                            proof=report["ffn_graphs"]["id"])

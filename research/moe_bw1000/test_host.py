@@ -122,6 +122,36 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             tally.check_graphs(r,plan)
 
+    def test_independent_capture(self):
+        import hashlib
+        import launch
+        import contextlib
+        import io
+        common="--gpu render --ref-src ref --root proof --cases qa --out result".split()
+        common+="--arms tier61+cross --op-proof pref --decode-proof dec --solo-decode t".split()
+        x=launch.parse([*common,"--verify-projection","fixed"])
+        self.assertEqual(x.solo_decode,x.decode_pair)
+        self.assertEqual(x.arms,["tier61+cross"])
+        for bad in ("--candidate-first fixed","natural","--decode-pair t fixed","--profile-pair fixed",
+                    "--arms s296 tier61+cross --rounds 6 fixed"):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                launch.parse([*common,*bad.split()])
+        checks=dict(checks={"t":[0]*12},sha256="op",libraries=dict(ffn_tail="dummy"))
+        override=dict(tail=dict(symbol="tail16",mode=18,tree=2,library="dummy"))
+        plan=dict(decode_pair="t",standalone=True,decode_checked=checks)
+        c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures")}
+        body=dict(mode="t",counters=c,counts={"t":48},capture_slots=[1],decode_validation="op",
+                  standalone=True,distinct_pool=False,extra_reserved=0,extra_capture_seconds=0.,overrides=override)
+        dig=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
+        sample=dict(audit=dict(ffn_graph=dict(slot=1,mode="t",proof=dig)))
+        r=dict(arms=x.arms,warmup=[],samples=[sample],ffn_graphs=dict(body,id=dig),
+               decode_graph_override=override)
+        tally.check_graphs(r,plan)
+        for bad in (dict(plan,standalone=False),dict(plan,candidate_first=True)):
+            with self.assertRaises(AssertionError): tally.check_graphs(r,bad)
+        sample["audit"]["ffn_graph"]["slot"]=0
+        with self.assertRaises(AssertionError): tally.check_graphs(r,plan)
+
     def test_capture_order_parser(self):
         import launch
         opts="--gpu render --ref-src ref --root proof --cases qa --out result".split()

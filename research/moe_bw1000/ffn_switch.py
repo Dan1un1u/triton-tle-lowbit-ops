@@ -82,9 +82,14 @@ class Pair:
         plan=json.loads(Path("ffn-plan.json").read_bytes())
         self.mode=plan["decode_pair"]
         self.reverse=plan.get("candidate_first",False)
+        self.standalone=bool(plan.get("standalone"))
         self.tables=[]
         self.proof={"mode":self.mode,"capture_slots":[1,0] if self.reverse else [0,1]}
         self.selected=0
+        if self.standalone:
+            assert self.mode!="duplicate" and not self.reverse
+            self.selected=1
+            self.proof.update(capture_slots=[1],standalone=True)
         if self.mode!="duplicate":
             self.prepare(plan["decode_checked"])
 
@@ -112,7 +117,9 @@ class Pair:
         self.ref=reference
         self.proof.update(
             decode_validation=reference["sha256"],
-            meaning="Inherited dispatch stamps describe slot 0. Slot 1 overrides the listed kernels.",
+            meaning=("Only slot 1 captured. Inherited S296 operator stamps are overridden as listed."
+                     if self.standalone else
+                     "Inherited dispatch stamps describe slot 0. Slot 1 overrides the listed kernels."),
             overrides={},counts={})
 
     def alternate(self,call):
@@ -180,7 +187,7 @@ class Pair:
         empty=copy.deepcopy(_state(slots))
         assert not any(empty.values()),_public(empty)
         init=f.moe_layer_index
-        base=self.alternate(call) if self.reverse else call()
+        base=self.alternate(call) if self.reverse or self.standalone else call()
         self.tables.append(box.concrete_cudagraph_entries)
         after=f.moe_layer_index
         baseline=_state(slots)
@@ -188,6 +195,15 @@ class Pair:
         assert baseline["panel.captures"]==self.w._projections.panels.owners
         assert len(baseline["panel.captures"])==48
         assert not shared._NORM_CODES
+        if self.standalone:
+            self.tables.insert(0,None)
+            self.graphs=[None,self.tables[1][self.key].cudagraph]
+            self.proof.update(counters=_public(baseline),after_moe_index=after,distinct_pool=False,
+                              extra_reserved=0,extra_capture_seconds=0.)
+            self.proof["id"]=signature(self.proof)
+            self.check()
+            print("FFN standalone capture",self.mode,self.proof["id"],flush=True)
+            return base
         oldpool=box.graph_pool
         self.pool=torch.cuda.graph_pool_handle()
         assert self.pool!=oldpool
@@ -237,6 +253,7 @@ class Pair:
 
     def select(self,index):
         assert index in (0,1) and not self.w._bw1000_active and not shared._COUNT_CAPTURE
+        if self.standalone: assert index==1
         self.check()
         self.selected=index
         self.box.concrete_cudagraph_entries=self.tables[index]

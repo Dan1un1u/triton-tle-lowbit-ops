@@ -50,17 +50,24 @@ def fixed_receipt(raw,src):
 def check_graphs(raw,plan):
     """Validate both full captures before accepting any replay selection."""
     mode=plan.get("decode_pair")
+    solo=plan.get("standalone",False)
     if not mode:
-        assert "ffn_graphs" not in raw
+        assert "ffn_graphs" not in raw and not solo
         return
     x=raw["ffn_graphs"]
     body={k:v for k,v in x.items() if k!="id"}
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
-    assert x["distinct_pool"] and x["mode"]==mode
-    # Earlier receipts always captured slot zero first.
-    want=[1,0] if plan.get("candidate_first") else [0,1]
-    assert x.get("capture_slots",[0,1])==want
-    assert x["counters"]==x["second_counters"]
+    assert x["mode"]==mode and x.get("standalone",False)==solo
+    if solo:
+        assert not plan.get("candidate_first") and mode!="duplicate"
+        assert x["capture_slots"]==[1] and not x["distinct_pool"] and "second_counters" not in x
+        assert x["extra_reserved"]==x["extra_capture_seconds"]==0
+        assert len(raw["arms"])==1 and "s296" not in raw["arms"]
+    else:
+        # Earlier receipts always captured slot zero first.
+        want=[1,0] if plan.get("candidate_first") else [0,1]
+        assert x["distinct_pool"] and x.get("capture_slots",[0,1])==want
+        assert x["counters"]==x["second_counters"]
     for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures"):
         assert x["counters"][k]==48
     if mode!="duplicate":
@@ -77,7 +84,7 @@ def check_graphs(raw,plan):
             expected["tail"]=dict(symbol="tail16",mode=18,tree=2,library=d["libraries"]["ffn_tail"])
         assert x["overrides"]==raw["decode_graph_override"]==expected
     for r in raw["warmup"]+raw["samples"]:
-        i=r["pair"]%2 if len(raw["arms"])==1 else int(r["arm"]!="s296")
+        i=1 if solo else r["pair"]%2 if len(raw["arms"])==1 else int(r["arm"]!="s296")
         assert r["audit"]["ffn_graph"]==dict(slot=i,mode=mode,proof=x["id"])
 
 
@@ -94,7 +101,7 @@ def split(src):
     assert ("projection_audit" in raw)==plan.get("verify_projection",False)
     if plan.get("verify_projection"):
         x=raw["projection_audit"]
-        assert x["arm"]==arms[1] and x["calls"]==192
+        assert x["arm"]==arms[-1] and x["calls"]==192
         assert x["binaries"]==plan["proof"]["binaries"][x["arm"]]
         ref=plan["proof"]["binaries"]["s296"]
         assert x["verified"]==dict(launches=192,untimed=True,
@@ -108,7 +115,9 @@ def split(src):
     else:
         assert "ffn_norm_proof" not in raw
     assert plan["ref"]["source"]==REVS["s296"] and plan["arms"]==arms
-    assert [*arms][:1]==["s296"] and len(arms)<=2
+    if plan.get("standalone"):
+        assert not plan.get("panel") and len(arms)==1 and arms[0]!="s296"
+    else: assert [*arms][:1]==["s296"] and len(arms)<=2
     assert raw["ffn_proof"]==plan.get("proof")
     assert ("development_projections" in raw)==bool(plan.get("audit_dev"))
     if plan.get("audit_dev"):
@@ -128,7 +137,8 @@ def split(src):
     if "proof" in plan:
         for name,h in plan["proof"]["libraries"].items():
             assert sha(parent/(name+".so"))==h
-    assert raw["order"]=="alternating" and (len(raw["samples"])%len(arms)==0)
+    assert raw["order"]==("standalone" if plan.get("standalone") else "alternating")
+    assert len(raw["samples"])%len(arms)==0
     size=len(raw["samples"])//len(arms)
     assert len(raw["warmup"])==len(arms)*2 and size>0
     pairs=raw["warmup"]+raw["samples"]
@@ -191,20 +201,21 @@ def split(src):
 
 def screen(src):
     runs,plan=split(src)
-    base=runs["s296"]
+    base=next(iter(runs.values())) if plan.get("standalone") else runs["s296"]
     out=dict(source=sha(src),commit=plan["study"]["source"],proof=plan.get("proof",{}).get("sha256"),
              bus=base["dispatch"]["pci_bus_id"],n=len(base["samples"]),graph_replays=127,
              natural=base["natural"],summary={},comparisons={})
     h="output_hash" if base["natural"] else "output_token_sha256"
     if "projection_audit" in base: out["projection_audit"]=base["projection_audit"]
     if "ffn_graphs" in base: out["decode_capture"]=base["ffn_graphs"]
+    if plan.get("standalone"): out["standalone"]=True
     if "development_projections" in base:
         out["development_projections"]={key:entry["proof"] for key,entry in base["development_projections"].items()}
     for arm,r in runs.items():
         vals=r["samples"]
         a=out["summary"][arm]=dict(median=r["median"],mean={k:st.fmean(v[k] for v in vals) for k in T})
         if r["natural"]: a["hits"]=sum(v["score"]["correct"] for v in vals)
-        if arm=="s296": continue
+        if arm=="s296" or plan.get("standalone"): continue
         pairs=list(zip(base["samples"],vals))
         v=out["comparisons"][arm]=dict(identical_sequences=sum(a[h]==b[h] for a,b in pairs))
         for t in T:

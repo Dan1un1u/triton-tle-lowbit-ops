@@ -45,6 +45,8 @@ def parse(argv=None):
     p.add_argument("--trace-post",action="store_true",help="Save both pre-add inputs to the untimed post-Attention norm capture")
     p.add_argument("--decode-pair",choices=["duplicate","r","g","t","rg","rt","gt","rgt"],
                    help="Two complete graphs. r router, g Gate/TopK, t tail")
+    p.add_argument("--solo-decode",choices=["r","g","t","rg","rt","gt","rgt"],
+                   help="Independent candidate-only smoke test with one complete graph. Never scores a pair.")
     p.add_argument("--decode-proof",type=Path,help="M59 lab with both HIP libraries and graph validation")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
@@ -54,13 +56,20 @@ def parse(argv=None):
     a=p.parse_args(argv)
     if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
     if (a.trace_decode or a.trace_post) and a.task!="capture": p.error("instrument only the untimed capture")
-    if a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
+    if a.solo_decode:
+        if (a.task not in ("fixed","natural") or a.timeline or a.candidate_first or
+                a.decode_pair or a.panel or a.profile_pair or len(a.arms)!=1 or a.arms[0]=="s296" or
+                (a.task=="natural" and not 0<a.limit<384)):
+            p.error("standalone Decode is only for one candidate on fixed or development inputs")
+        a.decode_pair=a.solo_decode
+    elif a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
         p.error("double capture requires S296 with at most one Prefill candidate")
     if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
     if a.candidate_first and (not a.decode_pair or a.panel or (a.task=="natural" and not 0<a.limit<384)):
         p.error("reversed capture is only for a two-graph diagnostic on fixed or development inputs")
     if a.decode_pair not in (None,"duplicate"):
-        if len(a.arms)!=2 or not a.decode_proof: p.error("bind second arm and verified Decode chain")
+        if len(a.arms)!=(1 if a.solo_decode else 2) or not a.decode_proof:
+            p.error("bind the candidate and verified Decode chain")
     elif a.decode_proof:
         p.error("use --decode-proof with a Decode candidate")
     if not 0<=a.limit<=384 or (a.limit and a.task not in ("natural","bf16","native")):
@@ -79,8 +88,8 @@ def parse(argv=None):
         p.error("this trace is for S296 only")
     if a.profile_pair and (a.timeline or a.task!="fixed" or len(a.arms)!=2):
         p.error("pair traces require a two-arm fixed replay")
-    if a.verify_projection and (a.task!="fixed" or len(a.arms)!=2 or
-            EXACT.get(a.arms[1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
+    if a.verify_projection and (a.task!="fixed" or len(a.arms)!=(1 if a.solo_decode else 2) or
+            EXACT.get(a.arms[-1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("full projection replay requires the paired optimized Down path")
     if a.audit_dev and (a.task!="natural" or a.panel or not 3<=a.limit<384 or len(a.arms)!=2 or
             EXACT.get(a.arms[1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
@@ -131,6 +140,7 @@ class Study:
         self.plan["audit_dev"]=a.audit_dev
         self.plan["decode_pair"]=a.decode_pair
         self.plan["candidate_first"]=a.candidate_first
+        self.plan["standalone"]=bool(a.solo_decode)
         self.plan["telemetry"]=a.telemetry
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
@@ -146,6 +156,7 @@ class Study:
                 if x.name in r["contracts"]:
                     assert digest(x)==r["contracts"][x.name]
             base={k:k.removesuffix("+cross") for k in a.arms}
+            if a.solo_decode: base["s296"]="s296"
             assert set(base.values())<=set(r["arms"])
             assert set(r["contracts"])==set(self.plan["overlay"])
             assert r["reference"]==r["binaries"]["s296"]

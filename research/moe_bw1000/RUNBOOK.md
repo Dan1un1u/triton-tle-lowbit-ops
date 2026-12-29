@@ -259,3 +259,19 @@ python3 -B "$study/$m/tally.py" "$root/jobs/small" "$root/small.json"
 ~~~
 
 S296 的原始捕获信息属于第 0 张图。双图实验须同时检查每条记录的 `ffn_graph.slot`、第二张图的 `overrides`、三项捕获计数及两条实际重放时间线中的核函数名。固定轨迹、自由生成和额外 profile 分开读取。探针版 M61 与 M61b 的 Gate 整文件摘要有别，两者可执行段 SHA-256 前缀均为 `890f016dae9ac522`。此信息用于解释结果，不能绕过复跑时的完整二进制检查。
+
+## M90 仅候选的单图检查
+
+先在同一台设备、同一研究提交上生成算子和 Decode 验证。用这些验证文件分别运行下面两条推理命令。双图模式用于同场交替比较，单图模式从进程启动只捕获一个带目标替换的 Decode 图，用于排查第二个内存池和捕获次序。两者都用同一候选，S296 的派发记录继续保留。看实际代码时以附加的 `decode_graph_override` 和 48 次捕获记录为准。单图文件只能检查部署，不单独计算相对 S296 的收益。
+
+~~~bash
+cli proof90 --inputs "$cap" --arms s296 joint49 tier61 --rounds 15 lab --parts --boundary --burst 3
+cli dec90 --inputs "$cap" --rounds 43 lab --decode --decode-chain --burst 4
+checks=(--telemetry --op-proof "$root/jobs/proof90" --decode-proof "$root/jobs/dec90")
+cli alone90 "${checks[@]}" --arms tier61+cross --solo-decode rgt --rounds 12 --verify-projection fixed
+cli paired90 "${checks[@]}" --arms s296 tier61+cross --decode-pair rgt --rounds 16 --profile-pair fixed
+python3 -B "$study/$m/tally.py" "$root/jobs/alone90" "$root/alone90.json"
+python3 -B "$study/$m/tally.py" "$root/jobs/paired90" "$root/paired90.json"
+~~~
+
+单图模式仅用于固定请求与少量开发题。验收维持两条图交替，每个输入同时运行 S296 与候选，不得用单图单独跑出的时延替换配对时延。
