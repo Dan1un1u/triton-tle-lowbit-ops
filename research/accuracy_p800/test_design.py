@@ -36,6 +36,7 @@ class TestStudy(unittest.TestCase):
                     for i,item in enumerate(d)}
         fake={"A":arm("0010"),"X":arm("0010"),"Y":arm("0010"),"B":arm("0000")}
         fit=factor(fake)
+        self.assertEqual(fit["A_to_B"]["ci"],compare(t,[0,0,1,0],[0,0,0,0])["ci"])
         self.assertAlmostEqual(fit["interaction"]["change"],-1/3)
         self.assertAlmostEqual(fit["experts_two_orders"]["change"],-1/6)
         self.assertAlmostEqual(fit["projection_two_orders"]["change"],-1/6)

@@ -24,7 +24,12 @@ ORDER = ["AB","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","
          "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER"]
 
 
-def weighted(tasks,v,draws=20000,seed=3337):
+def weighted(tasks,v,draws=20000,seed=291222):
+    # Use the same cell order and draws as compare() on binary contrasts.
+    if set(np.unique(v))<= {-1,0,1}:
+        same=compare(tasks,(v<0).astype(int),(v>0).astype(int),draws=draws,seed=seed)
+        return dict(change=same["change"],ci=same["ci"],by_domain={
+            k:dict(n=q["n"],delta=q["change"],ci=q["ci"]) for k,q in same["by_domain"].items()})
     rng = np.random.default_rng(seed)
     destinations={}
     estimate = np.zeros(draws)
