@@ -20,6 +20,35 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_projection_coverage(self):
+        # Each wave owns adjacent columns. Up is only paired for Gate.
+        for gate in (False,True):
+            for private in (False,True):
+                rows,cols=(8,2) if private else (2,8)
+                width=cols//2 if gate else cols
+                area=64 if gate else 128
+                visits=[0]*(128*area)
+                for wave in range(4):
+                    for i in range(rows*16):
+                        r=i if private else i+wave*32
+                        for u in range(width*16):
+                            col=u+wave*width*16 if private else u
+                            visits[r*area+col]+=1
+                self.assertEqual(set(visits),{1})
+        for m in (16,32,64,96):
+            for live in range(1,129):
+                flag=65535+127*65536+(live<<23)
+                alt=flag-2**31
+                self.assertLess(alt,0)
+                self.assertEqual((alt&2147483647)>>23,live)
+                rows=next(n for n in ((32,64,128) if m==96 else (m,128)) if n>=live)
+                self.assertGreaterEqual(rows,live)
+        self.assertTrue(ffn_recipe.load_priority("gd41",True))
+        self.assertFalse(ffn_recipe.load_priority("d41",True))
+        self.assertTrue(ffn_recipe.load_priority("d41",False))
+        for arm in ffn_recipe.SHORT:
+            self.assertEqual(ffn_recipe.layout(arm,True),2)
+
     def test_telemetry(self):
         with self.assertRaises(ValueError):
             device_stats.sensors("gpu7")

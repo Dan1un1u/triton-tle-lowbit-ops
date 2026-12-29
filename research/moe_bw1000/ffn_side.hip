@@ -39,6 +39,9 @@ template<bool Gate,bool PrivateW,bool Ping,bool Store,int Batch=8>
 __global__ __launch_bounds__(256) void gemm(Params p) {
     constexpr int K=Gate?2048:768, N=Gate?1536:2048, Width=Gate?768:2048;
     constexpr int M=PrivateW?8:2, D=PrivateW?2:8, U=Gate?D/2:D;
+    // A private-W wave consumes two 16-wide dot fragments. For Gate only,
+    // the second one is the paired Up, not a new column of the answer.
+    constexpr int Stride=PrivateW?U*16:0;
     constexpr int Span=Gate?64:128;
     const int t=threadIdx.x, w=t/64, g=t%64/16, l=t%16,lw=(l%4)*4+l/4;
     const int tile=blockIdx.x/(N/128),n=blockIdx.x%(N/128);
@@ -51,7 +54,7 @@ __global__ __launch_bounds__(256) void gemm(Params p) {
         return r0+(r<live?r:0);
     };
     auto sourceW = [&](int j,int lane) {
-        return origin+(PrivateW?w*16:0)+(j%U)*16+lane+(Gate?j/U*128:0);
+        return origin+w*Stride+(j%U)*16+lane+(Gate?j/U*128:0);
     };
     auto wptr = [&](int col,int off) {
         int z=Gate?((col/16)*(16*K)+(col%16)*64):col*K;
@@ -137,7 +140,7 @@ __global__ __launch_bounds__(256) void gemm(Params p) {
                 } else q[h]=bits(z);
             }
             U2 u={q[0]|(q[1]<<16),q[2]|(q[3]<<16)};
-            int col=(PrivateW?w*16:0)+16*j+4*g;
+        int col=w*Stride+16*j+4*g;
             if constexpr(Store) {
                 int ix=col/4 ^ (r&7);
                 reinterpret_cast<U2*>(buf)[r*(Span/4)+ix]=u;

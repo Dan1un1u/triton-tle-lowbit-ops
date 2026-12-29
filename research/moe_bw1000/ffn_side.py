@@ -22,13 +22,14 @@ def get(name="ffn_side"):
     return f,digest
 
 
-def native(d,gate,key,maps,c,s):
+def native(d,gate,key,maps,c,s,poison=False):
     name,_,mode=key.partition("_")
     if not mode:
         if gate: return variants.project(d,maps,name)
         return variants.restore(c,s,d["dw"],d["dws"],maps,name)
     x,w,sx,sw=(d["x"],d["w"],d["xs"],d["ws"]) if gate else (c,d["dw"],s,d["dws"])
     y=torch.empty((65536,768 if gate else 2048),dtype=torch.bfloat16,device=x.device)
+    if poison: y.fill_(float("nan"))
     args=(x,w,sx,sw,maps[2],d["order"],y)
     assert all(z.is_contiguous() for z in args)
     assert [z.dtype for z in args]==[torch.int8,torch.int8,torch.float32,torch.float32,
@@ -79,6 +80,11 @@ def trial(paths,r,args,load,oracle,check):
             assert r["binaries"].setdefault(label,stamp)==stamp
             call={}
             for key in keys:
+                if "_" in key:
+                    probe=native(d,gate,key,maps,d["mid"],d["scale"],poison=True)
+                    assert torch.isfinite(probe).all(),("partial write",label,key)
+                    assert torch.equal(probe.view(torch.int16),expected.view(torch.int16))
+                    del probe
                 def run(k=key):
                     return native(d,gate,k,maps,d["mid"],d["scale"])
                 actual=run()
