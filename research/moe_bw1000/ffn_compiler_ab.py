@@ -186,7 +186,7 @@ def study(paths,r,args,load,oracle,check):
             if args.map_ir:
                 from ffn_hcu_map import reproduce as variations
                 actor=variations(jit,r["compilers"],lead=args.lead_ir,stretch=args.stretch_ir,
-                                 issue=args.issue_ir,bank=args.bank_ir,publish=args.publish_ir)
+                                 issue=args.issue_ir,bank=args.bank_ir,publish=args.publish_ir,carry=args.carry_ir)
             else:
                 actor=reproduce(jit,r["compilers"],args.exchange_ir)
             modules=[]
