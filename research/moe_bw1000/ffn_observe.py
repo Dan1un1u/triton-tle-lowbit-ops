@@ -12,12 +12,13 @@ import triton.language as tl
 from bench_five import paired
 from ffn_isa import inspect
 from ffn_residency import Program,once
-from ffn_recipe import PITCH,DW
+from ffn_recipe import PITCH,DW,DOWN_PAIR
 from ffn_shared_dw import LAYOUTS
 from ffn_dw_live import pack_checked
 from ffn_candidate import project,mapped,restore
 from ffn_width import _wide
 from ffn_quarter_dw import _store4
+from ffn_scaled import _store4_pair
 from ffn_intervals import population
 import ffn_ops as ops
 from moe_next import binary_id
@@ -30,12 +31,16 @@ def _clock(pid):
 
 
 @triton.jit
-def _observe(X,W,S,U,O,T,Y,B,E,P:tl.constexpr,Stride:tl.constexpr,Gate:tl.constexpr):
+def _observe(X,W,S,U,O,T,Y,B,E,P:tl.constexpr,Stride:tl.constexpr,Gate:tl.constexpr,
+             Pair:tl.constexpr):
     pid=tl.program_id(0)
     beg=_clock(pid)
     tl.debug_barrier()
     if Gate:
         _wide(X,W,S,U,O,T,Y,True,False,64,True,Stride)
+    elif Pair>=0:
+        tl.static_assert(P==16)
+        _store4_pair(X,W,S,U,T,Y,Pair)
     else:
         _store4(X,W,S,U,T,Y,P,64)
     tl.debug_barrier()
@@ -56,6 +61,7 @@ def sample(kind,d,arm,packet,output,base,inputs,args,r):
     obs=torch.empty_like(output)
     opts={} if gate else dict(sched_latency="mmac5-ds10")
     h=_observe[(n,)](*observed,obs,begin,end,LAYOUTS[mode][0],int(arm not in PITCH),gate,
+                     -1 if gate else DOWN_PAIR.get(arm,-1),
                      num_warps=8,num_stages=2,enable_fp_fusion=False,**opts)
     assert torch.equal(obs.view(torch.int16),output.view(torch.int16))
     assert h.metadata.shared==base.metadata.shared==32768
