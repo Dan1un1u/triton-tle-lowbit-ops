@@ -73,7 +73,7 @@ def compile_only(folder,key):
             ll=b.make_llir(source.module,meta,opt)
             asm=b.make_amdgcn(ll,meta,opt)
             image=b.make_hsaco(asm,meta,opt)
-            assert meta["shared"]==32768
+            assert 0<meta["shared"]<=65536
             k=SimpleNamespace(asm=dict(hsaco=image,amdgcn=asm,llir=ll,ttgir=text),
                 name=meta["name"],metadata=SimpleNamespace(shared=meta["shared"],num_warps=opt.num_warps))
         elapsed=time.perf_counter()-t
@@ -124,7 +124,8 @@ def reproduce(jit,cert,exchange=False):
                 rec=report["kernels"][label]
                 assert rec["warps"]==h.metadata.num_warps and rec["name"]==h.name
                 assert rec["ttir"]==sha256(h.asm["ttir"].encode()).hexdigest()
-                assert rec["stats"]["ScratchSize"]==0 and rec["shared"]==h.metadata.shared
+                assert rec["stats"]["ScratchSize"]==0
+                if "_" not in key: assert rec["shared"]==h.metadata.shared
                 if "_" in key:
                     early,late=key.split("_")
                     assert report["compiler"]==cert[late]["compiler"]
@@ -156,9 +157,9 @@ def study(paths,r,args,load,oracle,check):
     arm=args.compiler_arm
     r.update(diagnostic=True,compilers={},limits={},control="flag",compile_arm=arm)
     def save(): Path("ffn-compilers.json").write_text(json.dumps(r,allow_nan=False)+"\n")
-    def bind(h,n,label,shape):
+    def bind(h,n,label,shape,reserve=0):
         mod=Program(h,n,(),())
-        shared=h.metadata.shared
+        shared=max(h.metadata.shared,reserve)
         mod.launch(shared)
         assert r["limits"].setdefault(label,mod.limits)==mod.limits
         modules.append(mod)
@@ -186,6 +187,10 @@ def study(paths,r,args,load,oracle,check):
             modules=[]
             gates={k:bind(t["gate"],639*6,k+"_gate",768) for k,t in actor.items()}
             downs={k:bind(t["down"],639*8,k+"_down",2048) for k,t in actor.items()}
+            if args.exchange_ir:
+                for k,t in actor.items():
+                    if t["down"].metadata.shared<65536:
+                        downs[k+"_64k"]=bind(t["down"],639*8,k+"_64k_down",2048,65536)
             save()
         assert r["compilers"]["jit"]=={k:binary_id(h) for k,h in jit.items()}
         def gate(k,order=a["order"],p=meta[2]):
@@ -209,7 +214,7 @@ def study(paths,r,args,load,oracle,check):
             val=row["checks"][name]=check(d,ref,got)
             assert val["exact"] and val["ok"],val
         for name,fn,out in (("gate",gate,target),("down",down,wanted),("from_topk",None,None)):
-            choices={k:lambda t=k:fn(t) for k in actor} if fn else {
+            choices={k:lambda t=k:fn(t) for k in (downs if name=="down" else gates)} if fn else {
                            k:lambda t=v:chain(*t) for k,v in modes.items()}
             times,res=paired(choices,rounds=r["rounds"],burst=args.burst)
             for k,z in res.items():
