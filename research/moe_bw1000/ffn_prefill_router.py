@@ -43,11 +43,16 @@ def score(y,w,mode,proof=None):
     return x
 
 
-def select(logits):
-    from vllm.model_executor.layers.fused_moe.router.fused_topk_router import vllm_topk_softmax
+def select(logits,*,legacy=False):
+    # Production traces contain vllm::rocm_aiter_topk_softmax followed by
+    # aiter::topk_softmax. In a lab process the vLLM plug-in flags can differ.
+    if legacy:
+        from vllm.model_executor.layers.fused_moe.router.fused_topk_router import vllm_topk_softmax as kernel
+    else:
+        from aiter import topk_softmax as kernel
     w=logits.new_empty((8192,8),dtype=torch.float32)
     ids=logits.new_empty((8192,8),dtype=torch.int32)
-    vllm_topk_softmax(w,ids,torch.empty_like(ids),logits,True)
+    kernel(w,ids,torch.empty_like(ids),logits,True)
     return w,ids
 
 
@@ -71,7 +76,12 @@ def study(paths,r,args,load):
         d=load(path)
         x,w=d["gate_input"],d["router_w"]
         tests={}
-        row=dict(site=d["call"],checks={})
+        legacy_w,legacy_i=select(d["logits"],legacy=True)
+        row=dict(site=d["call"],checks={"legacy_topk":{
+            "weights":mismatch(legacy_w,d["weights"]),"experts":mismatch(legacy_i,d["ids"]),
+            "weights_l2":l2(legacy_w,d["weights"]),
+            "max_abs":float((legacy_w-d["weights"]).abs().max())}})
+        r["selector"]="aiter.topk_softmax"
         for mode in CASES:
             k={}
             value=score(x,w,mode,k)

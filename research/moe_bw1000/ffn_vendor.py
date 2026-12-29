@@ -151,11 +151,9 @@ def validate_float(d,x,w1,w2,g,h,y,b,custom):
 
 
 def dispatch(x,router):
-    from vllm.model_executor.layers.fused_moe.router.fused_topk_router import vllm_topk_softmax
+    from ffn_prefill_router import select
     logits=torch.nn.functional.linear(x,router)
-    w=torch.empty((8192,8),dtype=torch.float32,device=x.device)
-    ids=torch.empty_like(w,dtype=torch.int32)
-    vllm_topk_softmax(w,ids,torch.empty_like(ids),logits,True)
+    w,ids=select(logits)
     return logits,w,ids
 
 
@@ -289,7 +287,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
             assert val[tag+"_"+arm]<.01
     methods={"gate":(vendor_gate,qgate),"swiglu":(vendor_sw,qsw),
              "down":(vendor_down,qdown),"moe":(vendor_all,all_moe),"routed":(vendor_routed,custom_routed)}
-    report=dict(solution=sol,config=dict(cfg,use_shuffle=sh),l2=val,runs={})
+    report=dict(solution=sol,config=dict(cfg,use_shuffle=sh,router="aiter.topk_softmax"),l2=val,runs={})
     extra={}
     if materialized:
         from ffn_boundary_ops import cases

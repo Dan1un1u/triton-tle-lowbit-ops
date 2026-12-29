@@ -1,0 +1,18 @@
+{
+ "0": {
+  "trace": "4f9c41d98dd22c47f88a54b950e1c93d4766b5cdb7cd6b0b3e7b260bd63bf31d",
+  "counts": {
+   "vllm::rocm_aiter_topk_softmax": 192,
+   "aiter::topk_softmax": 192,
+   "void vllm::moe::topkGatingSoftmax<unsigned short, 16, 128, 8, 32, true>(unsigned short const*, bool const*, float*, int, int*, int*, int, int, int, int, int)": 192
+  }
+ },
+ "1": {
+  "trace": "01df799d3c6c23e5b383647e3b82e5844139ae00409ab29c01015b4dff653c34",
+  "counts": {
+   "vllm::rocm_aiter_topk_softmax": 192,
+   "aiter::topk_softmax": 192,
+   "void vllm::moe::topkGatingSoftmax<unsigned short, 16, 128, 8, 32, true>(unsigned short const*, bool const*, float*, int, int*, int*, int, int, int, int, int)": 192
+  }
+ }
+}
