@@ -21,6 +21,13 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_minimal_bf16_interval(self):
+        from delta_bound import bound
+        from fractions import Fraction
+        self.assertEqual(bound(1023),(Fraction(16383,32768),1152))
+        self.assertGreater(bound(1022)[0],Fraction(1,2))
+        self.assertEqual(bound(1024)[0],Fraction(127,256))
+
     def test_lab_decode_arguments(self):
         import launch
         common="--gpu render --ref-src ref --root proof --cases qa --out result --inputs capture".split()

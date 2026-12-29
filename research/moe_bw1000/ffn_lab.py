@@ -223,6 +223,7 @@ def main():
                         help="Add the selected packed Down mode to the same four DTK replay cases")
     parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
+    parser.add_argument("--delta",action="store_true",help="Exact INT8 handoff using 12-bit wires")
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--packet64",action="store_true")
     parser.add_argument("--compact-tail",action="store_true")
@@ -297,6 +298,10 @@ def main():
         return
     if args.quarter_dw or args.packet64:
         from ffn_quarter_dw import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.delta:
+        from ffn_delta import study
         study(paths,report,args,load,oracle,check)
         return
     if args.radix:
