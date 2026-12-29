@@ -16,6 +16,18 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_halves(self):
+        import csv
+        import halves
+        with (HERE/"evidence/diagnostic/requests.csv").open(newline="") as f:
+            tasks={int(r["case"]):r["task"] for r in csv.DictReader(f)}
+        halves_ids=halves.split(tasks)
+        self.assertEqual(set(halves_ids[0])|set(halves_ids[1]),set(range(384)))
+        for j,ids in enumerate(halves_ids,1):
+            self.assertEqual(ids,json.loads((HERE/f"subset{j}.json").read_bytes()))
+            self.assertEqual(len(ids),192)
+            self.assertTrue(all(i%4==key%4 for key,i in enumerate(ids)))
+
     def test_grid(self):
         import variant as v
         for kind in ("reverse", "shift"):
