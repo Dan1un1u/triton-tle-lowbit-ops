@@ -26,6 +26,27 @@ python3 -B "$m/test_host.py"
 python3 -B "$p/checkout_receipt.py" "$src" bb1be271
 python3 -B "$p/checkout_receipt.py" "$study" "$(git rev-parse HEAD)"
 ~~~
+
+## 尾块与等待的实验入口
+
+以下仍用上文的独立 `cli` 启动函数和本卡 `cap`。使用短且全新的运行名，避免覆盖旧证据。各组依次运行。四组快照只用于开发。
+
+```bash
+cli rows --inputs "$cap" --arms s296 px27 --rounds 21 lab --partial --burst 3
+cli delay --inputs "$cap" --arms s296 px27 --rounds 17 lab --compiler latency untuned latency_ds pack once --burst 3
+cli ablate --inputs "$cap" --arms s296 px27 --rounds 27 lab --force-full --burst 3
+cli pipeline --inputs "$cap" --arms s296 px27 --rounds 17 lab --pipeline all --burst 3
+cli scales --inputs "$cap" --arms s296 px27 d41 gd41 seed45 seed45p x45 w45 all45 --rounds 15 lab --parts --boundary --burst 3
+cli stages --inputs "$cap" --arms s296 d41 --rounds 17 lab --slices --burst 3
+```
+
+单个 kernel 的寄存器、共享内存申请、spill 和机器码摘要在各输出的 `isa` 表。用以下命令匹配已运行的 HSACO，提取汇编静态循环顺序。保留原始二进制在服务器。
+
+```bash
+python3 -B "$study/$m/loops.py" "$root/jobs/rows" rows-loops.json
+```
+
+`M` 为 INT8 MMAC，`R/W` 为 LDS 读写，`V` 为全局载入，`B` 为屏障，`lN/vN` 表示相应等待计数器阈值。完整展开的对象可以没有回边，循环条目为空时不代表零计算。只凭静态计数不能断言时延。
 ## 检查同场时钟与显存占用
 
 在任务名（如 `fixed`）之前加上 `--telemetry`。宿主机每 500 ms 仅读选中 render 设备的 hwmon 和显存使用量，原始采样在结果目录同级。用 `python3 -B "$study/$m/device_stats.py" "$root/jobs/名字" "$root/名字-device.json"` 汇总。配对推理在实际生成调用前后额外记录宿主机时间戳，切换配置和评分不在区间内。频率/功耗为离散采样，显存最大采样值是峰值下界，不能等同于分配器峰值或用频率调整最终成绩。官方配置沿用原计时器，只记录整轮和忙时分布。

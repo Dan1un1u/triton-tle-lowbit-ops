@@ -13,6 +13,7 @@ import screening
 import ffn_recipe
 import ffn_ordering
 import device_stats
+import loops
 
 
 def load():
@@ -20,6 +21,21 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_isa_loop(self):
+        r=loops.parse("""  .LBB0_3: ; main
+    buffer_load_dwordx4 v[3:6], v9
+    ds_read_b128 v[0:3], v0
+    s_waitcnt lgkmcnt(1)
+    v_mmac_i32_16x16x32_i8 v[0:3],v[4:5],v[6:7],v[0:3]
+    s_barrier
+    s_cbranch_scc1 .LBB0_3
+    s_waitcnt vmcnt(0)
+    s_endpgm
+""")
+        self.assertEqual(len(r["loops"]),1)
+        self.assertEqual(r["loops"][0]["before_first_M"],"VRl1")
+        self.assertEqual(r["waits"],2)
+
     def test_projection_coverage(self):
         # Each wave owns adjacent columns. Up is only paired for Gate.
         for gate in (False,True):
