@@ -91,6 +91,9 @@ def capture(engine,report,plan):
 
 def trial(engine,report,args,plan):
     arms=plan["arms"]
+    if plan.get("decode_pair"):
+        report["ffn_graphs"]=rpc(engine,"graphs")
+        assert report["ffn_graphs"]["mode"]==plan["decode_pair"]
     prompt=common.inputs()[0]
     natural=args.natural
     params=common.sampler(natural)
@@ -135,6 +138,11 @@ def trial(engine,report,args,plan):
         print("untimed comparison",actual["verified"],flush=True)
     for i in range(-2,len(cases)):
         for arm in (arms if i%2==0 else reversed(arms)):
+            if plan.get("decode_pair"):
+                slot=(i%2 if len(arms)==1 else int(arm!="s296"))
+                expected_graph=rpc(engine,"graph",slot)
+                assert expected_graph==dict(mode=plan["decode_pair"],slot=slot,
+                                           proof=report["ffn_graphs"]["id"])
             if cross:
                 mode="rowparity" if arm.endswith("+cross") else "split"
                 assert common.rpc(engine,"select_mix_norm",mode)==mode
@@ -160,6 +168,8 @@ def trial(engine,report,args,plan):
                 hit=row["audit"]["mix_norm"]
                 assert hit["verified"] and hit["mode"]==mode and hit["code"]==control["code"]
                 assert hit["calls"]==(188 if mode=="rowparity" else 0)
+            if plan.get("decode_pair"):
+                assert row["audit"]["ffn_graph"]==expected_graph
             row.update(pair=i,arm=arm)
             bind(arm,report,plan,row["audit"])
             validate(row)
@@ -183,6 +193,8 @@ def profile_pair(engine,report,plan):
     assert report["complete"] and not report["natural"]
     proof=[]
     for j,arm in enumerate(plan["arms"]):
+        if plan.get("decode_pair"):
+            selected=rpc(engine,"graph",j)
         if "ffn_norm_proof" in report:
             mode="rowparity" if arm.endswith("+cross") else "split"
             assert common.rpc(engine,"select_mix_norm",mode)==mode
@@ -193,6 +205,8 @@ def profile_pair(engine,report,plan):
             row=common.sample_request(engine,common.inputs()[0],common.sampler(),-6-j)
         finally:
             assert engine.collective_rpc("stop_native_profile",timeout=360)==[0]
+        if plan.get("decode_pair"):
+            assert row["audit"]["ffn_graph"]==selected
         if arm!="s296":
             expected=next(r["ffn"] for r in report["samples"] if r["arm"]==arm)
             assert rpc(engine,"finish")==expected
@@ -226,7 +240,10 @@ if __name__=="__main__":
         assert opts["worker_cls"]=="decode_bridge.PageWorker"
         assert opts["worker_extension_cls"]=="decode_bridge.PageAudit"
         opts["worker_extension_cls"]="ffn_rpc.PageAudit"
-        if json.loads(Path("ffn-plan.json").read_bytes()).get("trace_decode"):
+        plan=json.loads(Path("ffn-plan.json").read_bytes())
+        if plan.get("decode_pair"):
+            opts["worker_cls"]="ffn_switch.PageWorker"
+        if plan.get("trace_decode"):
             print("UNTIMED ffn_collect.PageWorker adds a graph observer",flush=True)
             opts["worker_cls"]="ffn_collect.PageWorker"
         return original(**opts)

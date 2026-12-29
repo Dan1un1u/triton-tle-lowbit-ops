@@ -18,6 +18,9 @@ def host_problem(steps,n):
     xb=torch.randint(0,2,(128*n,),generator=gen,dtype=torch.int8)*2-1
     left=a.cuda()[None]*xa.cuda()[:,None,None,None]
     right=b.cuda()[None]*xb.cuda()[:,None,None,None]
+    for x,y,h in ((left,a,xa),(right,b,xb)):
+        assert x.is_contiguous()
+        assert torch.equal(x[:3].cpu(),y[None]*h[:3,None,None,None])
     thread=torch.arange(256)
     row=(thread//64%2*64+thread%16)[:,None]+torch.arange(4)*16
     col=(thread//128*64+thread//16%4*4)[:,None]+(
@@ -55,8 +58,12 @@ def study(r,args):
             return z
         for k in MODES:
             sample=launch(k)
-            mismatch=int((sample!=truth(k)).sum())
+            expected=truth(k)
+            mismatch=int((sample!=expected).sum())
             print("lanes",n,k,mismatch,flush=True)
+            if mismatch:
+                print("lane diagnostics",sample[:3,:8].tolist(),expected[:3,:8].tolist(),
+                      (sample!=launch(k)).sum().item(),flush=True)
             assert not mismatch,k
         rec,raw=paired({k:lambda a=k:launch(a) for k in MODES},rounds=r["rounds"],burst=args.burst)
         flops=2*128*128*steps*64*ncta

@@ -56,6 +56,10 @@ __global__ __launch_bounds__(256) void sweep(const V* __restrict__ A,const V* __
             w.a[j]=lds[map(x0+16*j,q)];
             w.b[j]=lds[512+map(w0+16*j,q)];
         }
+        // All eight vector reads must precede the first opaque inline MMAC.
+        // Do not drain the prefetch VM pipe here.
+        asm volatile("s_waitcnt lgkmcnt(0)"::"v"(w.a[0]),"v"(w.a[1]),"v"(w.a[2]),
+            "v"(w.a[3]),"v"(w.b[0]),"v"(w.b[1]),"v"(w.b[2]),"v"(w.b[3]):"memory");
     };
     C accum[4][4]={};
     Pair p;

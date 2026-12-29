@@ -40,12 +40,15 @@ def parse(argv=None):
     p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
     p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
+    p.add_argument("--decode-pair",choices=["duplicate"],help="Capture two complete Decode graphs")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
     if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
     if a.trace_decode and a.task!="capture": p.error("instrument only the untimed capture")
+    if a.decode_pair and (a.task!="fixed" or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
+        p.error("double capture requires fixed S296 with at most one Prefill candidate")
     if not 0<=a.limit<=384 or (a.limit and a.task not in ("natural","bf16","native")):
         p.error("Use limit only on development generation panels")
     if a.task in ("capture","bf16","native") and a.arms!=["s296"]: p.error("unexpected overlay")
@@ -107,6 +110,7 @@ class Study:
                        launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)),
                        trace_decode=a.trace_decode,profile_pair=a.profile_pair)
         self.plan["verify_projection"]=a.verify_projection
+        self.plan["decode_pair"]=a.decode_pair
         self.plan["telemetry"]=a.telemetry
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
