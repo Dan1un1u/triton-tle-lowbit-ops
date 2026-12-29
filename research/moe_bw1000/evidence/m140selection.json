@@ -1,0 +1,41 @@
+{
+ "identity": {
+  "s296": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "candidate": "p_u1+cross",
+  "source": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+  "checkout_tree": "7d86e1c79b07af2b88f0d0f0d1f3482390d9edd0",
+  "raw_sha256": "a139ff272ae1ace1cadd741e29d15bb099de3701ee903f9ba45fd607dd86b5cf",
+  "overlay": "78279a3c6e8c5f7c70cff0fd61576ec08e2eee3a42c82866b230814be194d697",
+  "launcher": "2e3dc1c56d498eebecd4654728bd826bbb296b68ae8d010f3c0806cdbbd65282",
+  "runner": "37f6a02619fed00e7b269d090ebe6a2140c65acecb3859460e87f883fa565b84",
+  "packed_decode": 64,
+  "decode_pair": "rgt",
+  "op": "b0f911f32ca94c2add247c156fc7956747e3de4addc385996b3ba98928e0962b",
+  "decode": "e588be35a2781b04f788e218de89599b32f76d2de5ac25f34f76931958fc1ef2",
+  "shared": "4564ba96eb788fcf5501b3ffc91d082fa0297eebb4b1bb59d3576ab959e4d9ff",
+  "code": "6800cf5fc6734938b7557b5dc7a6842b87a499d0a1e4ac3fd3d33a9422404093",
+  "overrides": "b458c7861b2a087baf84e5d51ee77429799a1f1be54a1a2c7fb812082397bc67",
+  "packing": [
+   16,
+   64
+  ],
+  "hip": {
+   "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+   "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "ffn_tail": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5"
+  }
+ },
+ "precheck": {
+  "fixed": "b348ef5c25044c11b58cff80b60927618bb30c3c0768367983be257d21fb5740",
+  "development": "d3970e8e29717c4f54cf473f181b45ad62c4c3d24eeeee35e14e2fa18ae76550",
+  "passed_prompts": 16,
+  "bus": 213
+ },
+ "primary": "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+ "independent": "70483650e0bba6229961a5996693fa9a39cf48c07741d21845e1dc67c9e0753d",
+ "requests_per_set": 384,
+ "allowed_capture_pairs": 1,
+ "require_s296_output_match": true,
+ "target": 2.1,
+ "notes": "One locked arm. No subset selection. Report each panel separately."
+}

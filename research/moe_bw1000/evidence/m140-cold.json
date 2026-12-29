@@ -1,0 +1,241 @@
+{
+ "build": {
+  "ffn_route": {
+   "source": "2373b15387b417991f3cb61c241f45b7d5bebe82adb409e145d949a8fed914f7",
+   "binary": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+   "seconds_with_isa": 4.160477638244629,
+   "isa": "1e7f95b922c7cfe0367a226d1c1264d4a47ddeb33381237d8e38b42349a081b2",
+   "size": 34168
+  },
+  "ffn_tail": {
+   "source": "f442ec3591c3bd1997d5c0246640a8cf1d88b567dc8a6db49d4302acc51f1f86",
+   "binary": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+   "seconds_with_isa": 23.246441140770912,
+   "isa": "0b99dcfa0a90b9446f28794c0987b164ee36dc5078e75fe2a458794698acfd04",
+   "size": 549096
+  },
+  "ffn_rank": {
+   "source": "eec494cdef77e565bf0c6f2893115710092dff99377d71fa63f445d4ff0cc8e8",
+   "binary": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "seconds_with_isa": 11.838418681174517,
+   "isa": "986c8f313007154804f25298c79aff4001675a995302590a5300db4708707932",
+   "size": 282984
+  }
+ },
+ "runs": {
+  "m140ab": {
+   "study": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "requests": "b348ef5c25044c11b58cff80b60927618bb30c3c0768367983be257d21fb5740",
+   "device": "9f1807d96c30f4a1f58002382959a976196c3ce99a45206945d9b82cc7dd92ae",
+   "task": "fixed",
+   "standalone": false,
+   "single_copy": false,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "repack_and_check_s": 0.16598865762352943,
+    "bytes": 9663676416,
+    "extra_allocated": 9663676416
+   },
+   "additional_graph_bytes": 23068672,
+   "additional_graph_capture_s": 0.1855807639658451,
+   "observation_period_s": 0.5,
+   "inputs": 32,
+   "time_to_warmup_s": 298.813959269,
+   "time_to_samples_s": 310.799267897,
+   "warmups": 4,
+   "preparation": {
+    "samples": 621,
+    "median_mib": 30181.38671875,
+    "max_mib": 45912.27734375
+   },
+   "measured": {
+    "samples": 192,
+    "median_mib": 45912.27734375,
+    "max_mib": 45912.27734375
+   },
+   "load_weights_s": 78.91,
+   "engine_init_s": 17.35
+  },
+  "m140nat": {
+   "study": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "requests": "d3970e8e29717c4f54cf473f181b45ad62c4c3d24eeeee35e14e2fa18ae76550",
+   "device": "6f670271185712cd3978e37602b5bc70204d83e20bbfbbde9d36d44cef1f8954",
+   "task": "natural",
+   "standalone": false,
+   "single_copy": false,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "repack_and_check_s": 0.16571221128106117,
+    "bytes": 9663676416,
+    "extra_allocated": 9663676416
+   },
+   "additional_graph_bytes": 23068672,
+   "additional_graph_capture_s": 0.18656400963664055,
+   "observation_period_s": 0.5,
+   "inputs": 32,
+   "time_to_warmup_s": 320.476567623,
+   "time_to_samples_s": 332.518464789,
+   "warmups": 4,
+   "preparation": {
+    "samples": 665,
+    "median_mib": 30181.3984375,
+    "max_mib": 45912.28125
+   },
+   "measured": {
+    "samples": 192,
+    "median_mib": 45912.28125,
+    "max_mib": 45912.28125
+   },
+   "load_weights_s": 89.58,
+   "engine_init_s": 17.57
+  },
+  "m140one": {
+   "study": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "requests": "2231c66f1792bdcdbba774251bed3c10ff82f73ce33104455b1a51bdc43ef2be",
+   "device": "50696b7ad00fa08eb5387b598e9332fc27130c99985851ff666dedd72bb16ff5",
+   "task": "fixed",
+   "standalone": true,
+   "single_copy": true,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "bytes": 9663676416,
+    "repack_and_check_s": 0.2128830924630165,
+    "per_layer": true,
+    "extra_allocated": 0,
+    "largest_live_scratch": 402653184,
+    "pointers_unchanged": true
+   },
+   "additional_graph_bytes": 0,
+   "additional_graph_capture_s": 0.0,
+   "observation_period_s": 0.5,
+   "inputs": 12,
+   "time_to_warmup_s": 304.035651164,
+   "time_to_samples_s": 309.897403449,
+   "warmups": 2,
+   "preparation": {
+    "samples": 620,
+    "median_mib": 30181.40234375,
+    "max_mib": 36680.125
+   },
+   "measured": {
+    "samples": 69,
+    "median_mib": 36680.125,
+    "max_mib": 36680.125
+   },
+   "load_weights_s": 85.19,
+   "engine_init_s": 17.05
+  },
+  "m140onenat": {
+   "study": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "requests": "77ba10210ad18e9acdd3ff9b6a5f862f97134eb1214fb1494854a1540c150486",
+   "device": "5e9d6e0b96da4bd76c6a88ae9b4da20879187244d3433d84be15c858b64b6861",
+   "task": "natural",
+   "standalone": true,
+   "single_copy": true,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "bytes": 9663676416,
+    "repack_and_check_s": 0.2086498849093914,
+    "per_layer": true,
+    "extra_allocated": 0,
+    "largest_live_scratch": 402653184,
+    "pointers_unchanged": true
+   },
+   "additional_graph_bytes": 0,
+   "additional_graph_capture_s": 0.0,
+   "observation_period_s": 0.5,
+   "inputs": 16,
+   "time_to_warmup_s": 319.216715651,
+   "time_to_samples_s": 325.12378494300003,
+   "warmups": 2,
+   "preparation": {
+    "samples": 650,
+    "median_mib": 30181.390625,
+    "max_mib": 36680.12109375
+   },
+   "measured": {
+    "samples": 94,
+    "median_mib": 36680.12109375,
+    "max_mib": 36680.12109375
+   },
+   "load_weights_s": 82.03,
+   "engine_init_s": 18.06
+  }
+ }
+}

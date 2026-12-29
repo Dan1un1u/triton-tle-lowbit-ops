@@ -1,0 +1,111 @@
+{
+ "development": true,
+ "source": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+ "name": "p_u1+cross",
+ "proof": "b0f911f32ca94c2add247c156fc7956747e3de4addc385996b3ba98928e0962b",
+ "paired_sha256": "d3970e8e29717c4f54cf473f181b45ad62c4c3d24eeeee35e14e2fa18ae76550",
+ "solo_sha256": "77ba10210ad18e9acdd3ff9b6a5f862f97134eb1214fb1494854a1540c150486",
+ "packing": {
+  "layers": 48,
+  "mode": 60,
+  "panel": [
+   16,
+   64
+  ],
+  "bytes": 9663676416,
+  "repack_and_check_s": 0.2086498849093914,
+  "per_layer": true,
+  "extra_allocated": 0,
+  "largest_live_scratch": 402653184,
+  "pointers_unchanged": true
+ },
+ "single_copy": {
+  "mode": 60,
+  "copies": 1,
+  "bytes_released": 0,
+  "per_layer": true,
+  "untimed_controls": {
+   "prefill": 960,
+   "decode": 0
+  },
+  "per_layer_reads": 20,
+  "allow_recover_in_timing": false
+ },
+ "paired_s296": {
+  "n": 16,
+  "domains": {
+   "hotpot": 6,
+   "squad": 6,
+   "lookup": 4
+  },
+  "correct": {
+   "hotpot": 3,
+   "squad": 4,
+   "lookup": 3
+  },
+  "mean_ms": {
+   "prefill_s": 2121.157345129177,
+   "decode_s": 923.1518288142979,
+   "wall_s": 3048.066576011479
+  },
+  "median_ms": {
+   "prefill_s": 2124.2352705448866,
+   "decode_s": 923.2358168810606,
+   "wall_s": 3045.9961518645287
+  },
+  "bus": 213
+ },
+ "checked": {
+  "paired": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 4,
+    "lookup": 3
+   },
+   "mean_ms": {
+    "prefill_s": 1995.358711341396,
+    "decode_s": 939.2209129873663,
+    "wall_s": 2938.3286270312965
+   },
+   "median_ms": {
+    "prefill_s": 1997.610418125987,
+    "decode_s": 940.9741368144751,
+    "wall_s": 2936.5566093474627
+   },
+   "bus": 213,
+   "identical_to_s296": 16
+  },
+  "standalone": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 4,
+    "lookup": 3
+   },
+   "mean_ms": {
+    "prefill_s": 1992.3003991134465,
+    "decode_s": 933.0699678976089,
+    "wall_s": 2929.3109027203172
+   },
+   "median_ms": {
+    "prefill_s": 1994.4706074893475,
+    "decode_s": 932.87686817348,
+    "wall_s": 2931.108742952347
+   },
+   "bus": 213,
+   "identical_to_s296": 16
+  }
+ },
+ "graph_replays": 127
+}
