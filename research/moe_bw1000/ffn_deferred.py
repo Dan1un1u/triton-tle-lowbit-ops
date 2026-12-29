@@ -28,6 +28,22 @@ def grid():
     return [w-32768 for w in reversed(a)]+[0]+a,list(range(ONE,ONE+1025))
 
 
+def tradeoff(classes,rows=128):
+    """Sharper messages for a public peak and a peak bounded above.
+
+    Conditional on a peak equal to one, either sign of one must occur
+    somewhere in the block. Keep one representative per equivalence
+    class, choosing -1 and 1 for the two classes that contain them.
+    Otherwise let a later fragment supply a peak >= 1. Then all positions
+    can vary independently. This second model charges any side metadata.
+    """
+    assert classes>=3 and classes%2 and rows>0
+    full=classes**rows
+    public=full-(classes-2)**rows
+    return dict(peak_one_bits=(public-1).bit_length(),
+                peak_at_most_one_bits=(full-1).bit_length())
+
+
 def bounds(classes):
     assert type(classes) is int and 1<classes<=2051
     # One coordinate is fixed at +1. Each of the other 127 independently
@@ -39,7 +55,7 @@ def bounds(classes):
                 block_bits=bits,block_bytes=(bits+7)//8,
                 min_block_bits_per_entry=bits/128,
                 extra_over_128_int8_bits=bits-1024,
-                saving_ceiling_vs_bf16=1.-bits/2048.)
+                saving_ceiling_vs_bf16=1.-bits/2048.,**tradeoff(classes))
 
 
 def ideal():
@@ -92,7 +108,27 @@ def measure(verified):
     # Monotonicity makes the count of differing neighbours exact.
     stats={str(k):bounds(1+int((mat[1:,:k]!=mat[:-1,:k]).any(dim=1).sum()))
            for k in PREFIXES}
+    # M135. Remove the local sentinels and let all 128 inputs vary.
+    # A future block supplies an absolute peak >= 1. This also checks
+    # that the live kernel has no position-dependent coding behavior.
+    loose=torch.zeros_like(y)
+    live=loose[:rows].view(torch.int16).view(len(peaks),groups,6,128)
+    stream=torch.zeros((groups,640),dtype=torch.int16)
+    stream.flatten()[:n]=torch.tensor(words,dtype=torch.int16)
+    live[:,:,:5,:]=stream.view(1,groups,5,128).to(y.device)
+    live[:,:,5,0]=active[:,:,5,0]
+    stamp={}
+    qb,sb=ops.encode(loose,stamp)
+    assert binary_id(stamp["encode"])==verified
+    absent=qb[:rows].reshape(len(peaks),groups,6,128)[:,:,:5,:]
+    absent=absent.reshape(len(peaks),groups*640)[:,:n].T.contiguous()
+    assert torch.equal(absent,mat) and torch.equal(sb[:rows],s[:rows])
+    # Removing the sentinel changes the local peak. Requiring a nonzero
+    # difference guards against inadvertently feeding the old rows.
+    changed=int((loose[:rows].view(rows,6,128)[:,:5].abs().amax(dim=2)<1).sum())
+    assert changed>0
     result=dict(encoding=verified,positive_and_negative_inputs=n,peaks=len(peaks),
+                changed_fragment_maxima=changed,without_fixed_position=True,
                 local_max=1,range_abs=[2.**-8,1.],peak_range=[1.,256.],
                 used_rows=rows,ideal_rne=ideal(),s296=stats,
                 scope="Worst-case single-message exact encoding of a 128-value BF16 fragment. No side channel, later correction or recomputation.")

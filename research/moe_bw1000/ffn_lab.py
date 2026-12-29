@@ -233,6 +233,7 @@ def main():
     parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
     parser.add_argument("--delta",action="store_true",help="Exact INT8 handoff using 12-bit wires")
+    parser.add_argument("--messages",action="store_true",help="Verify fixed and bounded local peaks")
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--packet64",action="store_true")
     parser.add_argument("--compact-tail",action="store_true")
@@ -303,6 +304,9 @@ def main():
     report["model_load"]=utilization(counts)
     paths=sorted(cases.glob("block*-layer*.pt"))
     assert len(paths)==4 and plan["rounds"]>=3 and args.burst>=1
+    if args.messages:
+        from ffn_deferred import measure
+        return measure(report["reference"]["encode"])
     if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
         import ffn_round
         ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())

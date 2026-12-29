@@ -1050,6 +1050,19 @@ class SegmentLayout(unittest.TestCase):
         self.assertEqual(r["1025"]["states"],2045)
         self.assertEqual(r["1025"]["symbol_bits"],11)
         self.assertEqual(r["1025"]["block_bits"],1397)
+        self.assertEqual(r["1025"]["peak_at_most_one_bits"],1408)
+        self.assertEqual(r["1025"]["peak_one_bits"],1405)
+
+    def test_peak_messages(self):
+        import itertools
+        from ffn_deferred import tradeoff
+        for n in (1,2,3,4):
+            for k in (1,2,5):
+                words=list(itertools.product(range(-k,k+1),repeat=n))
+                public=sum(max(map(abs,w))==k for w in words)
+                z=tradeoff(2*k+1,n)
+                self.assertEqual(z["peak_one_bits"],(public-1).bit_length())
+                self.assertEqual(z["peak_at_most_one_bits"],(len(words)-1).bit_length())
 
     def test_runtime_files_import_other_included_modules(self):
         # A local host-only helper is not copied into a replay container.
