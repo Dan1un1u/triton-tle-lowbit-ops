@@ -23,7 +23,9 @@ def projections(ref,candidate,model,compressed,cfg,layer):
     t = f"model.layers.{layer}."
     a = t+"self_attn."
     def combine(key,obs):
-        return torch.cat([one["rows"][layer,j][key].flatten(1) for one in obs for j in range(1,5)])
+        rows = torch.cat([one["rows"][layer,j][key] for one in obs for j in range(1,5)])
+        # Per-token scales can be a [tokens] view while codes have multiple axes.
+        return rows.reshape(rows.size(0),-1)
     def r(key):
         return combine(key,ref)
     def z(key):
