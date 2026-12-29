@@ -105,6 +105,7 @@ def main():
     p.add_argument("--detail", type=int, nargs="+", default=[])
     p.add_argument("--layers", type=int, nargs="+", default=[0, 45, 47])
     p.add_argument("--match", type=Path)
+    p.add_argument("--cascade",action="store_true",help="Let an injected attention output propagate through the expert block")
     a = p.parse_args()
     end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))

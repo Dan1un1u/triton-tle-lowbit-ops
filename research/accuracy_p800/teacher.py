@@ -13,6 +13,7 @@ def setup(args, dest):
     assert len(cfg["arms"]) == 1 and reqs["completed"] and cfg["pages"]
     assert cfg["dataset"] == reqs["config"]["dataset"] and cfg["panel"] == "diagnostic"
     assert not cfg["rotate"] and not cfg["repeat"]
+    assert not args.cascade or (args.match and args.detail)
     indices = cfg["indices"]
     assert all(i%4 == j%4 for j,i in enumerate(indices))
     cases = {r["case"]: r for r in reqs["samples"] if r["arm"] == key and r["phase"] == "main"}
@@ -23,6 +24,7 @@ def setup(args, dest):
         layers = sorted(args.layers) if i in args.detail else []
         info = dict(id=i, full=layers, matched=bool(args.match and layers),
                     save_full=bool(not args.match and layers), portable=cfg["engine"]=="portable",
+                    cascade=bool(args.cascade and layers),
                     teacher=row["ids"], reference_page=row["page"], request=row["input_hash"])
         if info["matched"]:
             src = args.match.resolve()/"trace-private"/str(i)
@@ -71,6 +73,7 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
             if cfg["arms"] in ("C", "P", "D", "V", "Q"):
                 seen["shadow"], = rpc(engine, "read_overwrite", cfg["arms"])
         doc["observations"].append(dict(case=idx, matched=spec["matched"], layers=spec["full"],
+                                        cascade=spec["cascade"],
                                         page=pages, request=request, graph=127, **seen))
         publish(path,doc)
         print("TRACE_OK", cfg["arms"], idx, "matched", spec["matched"], flush=True)

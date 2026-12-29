@@ -131,6 +131,7 @@ class Trace:
             residual = kw.get("residual", args[2] if len(args)>2 else None)
             if i in self.full:
                 self.snapshot = {}
+                self.witness = {}
                 if self.spec["matched"]:
                     self.anchor_data = torch.load(filename(self.anchor, i, c), weights_only=True, map_location="cpu")
                 self.inject("hidden", hidden)
@@ -153,7 +154,7 @@ class Trace:
                 return
             h = args[0] if args else kw["hidden_states"]
             r = args[1] if len(args)>1 else kw["residual"]
-            if i in self.full:
+            if i in self.full and not self.spec["cascade"]:
                 # These operands are reset only after the O projection has been sampled.
                 self.inject("mlp_value", h)
                 self.inject("mlp_residual", r)
@@ -165,6 +166,12 @@ class Trace:
                 return
             self.keep("mlp_out", outputs[0])
             self.keep("post_residual", outputs[1])
+            if i in self.full:
+                # Local branch outputs are saved before the next intervention.
+                self.witness["mlp_out"] = cpu(outputs[0])
+                self.witness["residual"] = cpu(outputs[1])
+                torch.save(self.witness, self.folder/f"out-{i:02d}-{self.current[1]}.pt")
+                self.witness = {}
             if i in self.full and self.spec["save_full"]:
                 torch.save(self.snapshot, filename(self.folder, *self.current))
             self.snapshot = {}
@@ -175,6 +182,8 @@ class Trace:
             def observe(_, args, out):
                 if self.current is not None:
                     self.keep(key, out)
+                    if i in self.full and key in ("context","output_proj"):
+                        self.witness[key] = cpu(pick(out))
             return observe
 
         self.handles += [layer.register_forward_pre_hook(begin, with_kwargs=True),
