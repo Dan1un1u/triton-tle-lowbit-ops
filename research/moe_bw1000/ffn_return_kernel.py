@@ -12,6 +12,7 @@ from ffn_scaled import _multiply,_bf,_restore
 from ffn_ratio_device import _multiplier,_round_product
 from mix_norm import _parity_sum
 from ffn_escape import _put,_bits
+from ffn_relative import _publish,_consume
 
 
 @triton.jit
@@ -73,7 +74,9 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
     if N==PUB:
         col=first+tl.arange(0,N)
         z=_bf(_restore(A,S,W,M,N,1),True)
-        if G<=-2000:
+        if G<=-3000:
+            _publish(Y,H,z,S,row,first,valid,M,N,G==-3001)
+        elif G<=-2000:
             _put(Y,H,z,row,first,valid,M,N,-G-2000)
         elif G==-404 or G==-804 or G==-1204:
             _lane4(Y,H,z,row,first,valid,M,G,N)
@@ -127,7 +130,7 @@ def _tile(X,W,S,U,Y,H,t,j,M:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr,PUB:tl
 @triton.jit
 def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
     tl.static_assert(not FAST or G>0)
-    tl.static_assert(PUB==64 or ((PUB==128 or PUB==256) and G==-1204))
+    tl.static_assert(PUB==64 or ((PUB==128 or PUB==256) and (G==-1204 or G<=-3000)))
     pid=tl.program_id(0)
     t=tl.load(Packet+pid//8)
     j=pid%8
@@ -140,9 +143,11 @@ def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
 
 
 @triton.jit
-def _decode_one(A,H,row,col,G:tl.constexpr):
+def _decode_one(A,H,row,col,G:tl.constexpr,Step=None):
     q=tl.load(A+row*2048+col)
-    if G<=-2000:
+    if G<=-3000:
+        v=_consume(q,H,Step,row,col)
+    elif G<=-2000:
         v=_bits(q,H,row,col,-G-2000).to(tl.bfloat16,bitcast=True).to(tl.float32)
     elif G==0:
         v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
@@ -166,15 +171,15 @@ def _decode_one(A,H,row,col,G:tl.constexpr):
 
 
 @triton.jit
-def _term(A,H,Prob,Inv,route,col,G:tl.constexpr):
+def _term(A,H,Prob,Inv,route,col,G:tl.constexpr,Step=None):
     row=tl.load(Inv+route)
     prob=tl.load(Prob+route).to(tl.float32)
-    return _decode_one(A,H,row,col,G)*prob
+    return _decode_one(A,H,row,col,G,Step)*prob
 
 
 @triton.jit
 def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
-             G:tl.constexpr,NORM:tl.constexpr,ROW:tl.constexpr):
+             G:tl.constexpr,NORM:tl.constexpr,ROW:tl.constexpr,Step=None):
     pid=tl.program_id(0)
     if NORM:
         token=pid
@@ -183,22 +188,22 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
         token=pid//8
         col=pid%8*256+tl.arange(0,256)
     if ROW:
-        even=_term(A,H,Prob,Inv,token*8,col,G)
-        odd=_term(A,H,Prob,Inv,token*8+1,col,G)
+        even=_term(A,H,Prob,Inv,token*8,col,G,Step)
+        odd=_term(A,H,Prob,Inv,token*8+1,col,G,Step)
         for i in tl.static_range(1,4):
-            even+=_term(A,H,Prob,Inv,token*8+2*i,col,G)
-            odd+=_term(A,H,Prob,Inv,token*8+2*i+1,col,G)
+            even+=_term(A,H,Prob,Inv,token*8+2*i,col,G,Step)
+            odd+=_term(A,H,Prob,Inv,token*8+2*i+1,col,G,Step)
         mix=even+odd
     else:
         route=token*8+tl.arange(0,8)
         row=tl.load(Inv+route)
         prob=tl.load(Prob+route).to(tl.float32)
-        v=_decode_one(A,H,row[:,None],col[None,:],G)
+        v=_decode_one(A,H,row[:,None],col[None,:],G,Step)
         if NORM:
             mix=_parity_sum(v*prob[:,None],2048)
         else:
             mix=tl.sum(v*prob[:,None],axis=0)
-    if G==-804 or G==-1204:
+    if G==-804 or G==-1204 or G<=-3000:
         L:tl.constexpr=2048 if NORM else 256
         mix=tl.reshape(tl.trans(tl.reshape(mix,(L//16,4,4)),(0,2,1)),(L,))
     off=token*2048+col
@@ -226,12 +231,15 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
 
 def send(c,w,s,u,packet,g,info=None,fast=False,publish=64):
     escape=-2254<=g<=-2015
-    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204) or escape)
+    relative=g in (-3000,-3001)
+    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204) or escape or relative)
     assert not fast or g>0
-    assert publish==64 or (g==-1204 and publish in (128,256))
-    q=c.new_empty((65536,2048),dtype=torch.int8 if g and not escape else torch.uint8)
+    assert publish==64 or ((g==-1204 or relative) and publish in (128,256))
+    q=c.new_empty((65536,2048),dtype=torch.int8 if g and not (escape or relative) else torch.uint8)
     width=4 if g in (-404,-804,-1204) else abs(g)
-    if escape:
+    if relative:
+        h=q.new_empty((65536,512),dtype=torch.int16)
+    elif escape:
         h=q.new_empty((65536*3072,))
     else:
         h=c.new_empty((65536,2048//width),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
@@ -247,6 +255,7 @@ def receive(pair,d,norm,g,info=None,row=False):
     s=y.new_empty((8192,),dtype=torch.float32) if norm else None
     obj=_receive[(8192 if norm else 65536,)](pair[0],pair[1] if g else None,d["weights"],d["inverse"],
              d["skip"] if norm else None,d["next_gamma"] if norm else None,y,codes,s,d["factor"],
-             g,norm,row,num_warps=4 if norm else 1,num_stages=1,enable_fp_fusion=False)
+             g,norm,row,d["scale"] if g<=-3000 else None,
+             num_warps=4 if norm else 1,num_stages=1,enable_fp_fusion=False)
     if info is not None: info["next" if norm else "mix"]=obj
     return (y,codes,s) if norm else (y,)

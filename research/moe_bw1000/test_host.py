@@ -23,6 +23,12 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_relative_message(self):
+        from relative_contract import proof
+        evidence=proof()
+        self.assertEqual(evidence["checked"],128*2*(31*128+1)*2)
+        self.assertEqual(evidence["exact"],[128*2*(31*64+1)]*2)
+
     def test_dev_crossover_effects(self):
         from crossover import contrast
         import launch,io,contextlib

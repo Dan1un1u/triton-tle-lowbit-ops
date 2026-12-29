@@ -1,0 +1,52 @@
+{
+ "study": "1ba0b59617913f1cb441f83b17cd3a9e35d0044f",
+ "bus": 213,
+ "index": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "diagnostic": true,
+ "mathematical": {
+  "checked": 139328,
+  "normal_peak_significands": 128,
+  "half": {
+   "other": 127,
+   "power": 127
+  },
+  "proven_relative_denominator": 64770,
+  "smallest_gap": [
+   1,
+   64516
+  ],
+  "witness": [
+   255,
+   254,
+   0
+  ],
+  "first_zero_distance": 9,
+  "bias": 127.000244140625
+ },
+ "peak_exponents": [
+  -32,
+  32
+ ],
+ "width": 1153,
+ "verified": true,
+ "baseline_mismatches": 1792,
+ "mismatches": 0,
+ "signed_pairs": 18890752,
+ "zero_cases": 14696448,
+ "code": {
+  "sha256": "61a261b456cc38479df5d62d2635bf9714743f1cb6de652630322f9ffffbdc9d",
+  "size": 5504,
+  "vgprs": 19,
+  "spills": 0
+ },
+ "static": {
+  "v_rcp_f32": 2,
+  "v_fma_f32": 3,
+  "v_pk_fma_f32": 2,
+  "v_div_fixup_f32": 1
+ },
+ "biased_factor_error": [
+  1.834133478600209e-06,
+  2.0265579223632812e-06
+ ]
+}

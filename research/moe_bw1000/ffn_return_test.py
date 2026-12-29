@@ -67,13 +67,18 @@ def reference(source,g):
 
 
 def checks(d,buf,consumer,tag,sample,g):
-    escape=g is not None and g<=-2000
+    escape=g is not None and -2254<=g<=-2015
+    relative=g in (-3000,-3001)
     if escape:
         import ffn_escape
         v,info=ffn_escape.audit(d,buf,-g-2000)
         wrong=info["wrong"]
     else:
-        ref,v=reference(d["down"],g)
+        if relative:
+            from ffn_relative import reference as relative_reference
+            ref,v=relative_reference(d,g==-3001)
+        else:
+            ref,v=reference(d["down"],g)
         wrong=[int(mismatch(a,b)) for a,b in zip(buf,ref,strict=True)]
     # Reference mix uses PyTorch with the experimentally identified FP32
     # tree. Independently apply the original consumer to the decoded data.
@@ -107,6 +112,9 @@ def checks(d,buf,consumer,tag,sample,g):
         spot["next_residual"]=math.distance(rated[0],finish(d["down"],"tier61",d,norm)[0])
     spot["exact"]=not any(wrong+post+[spot["merge_mismatch"]])
     spot["ok"]=spot["exact"] and same["l2"]<.01
+    if relative:
+        spot.update(transport="relative BF16 exponent, E5M6",scale_read_bytes=65536*4)
+        assert not spot["down"]["zero_bad"] and spot["down"]["max"]<=1./129.+1.e-6
     if escape:
         spot.update(escape=info,transport="BF16 exponent window, exact")
         assert deviation["l2"]==0 and spot["down"]["l2"]==0
@@ -123,6 +131,9 @@ def one(d,report,args):
     packet=mapped(ops.maps(d["counts"]),BASE)
     live="next_gamma" in d
     sample=dict(site=d["call"],checks={})
+    if args.relative:
+        from ffn_relative import bounds
+        sample["relative_range"]=bounds(d)
     known={}
     expected={}
     choices=report["formats"]
@@ -132,14 +143,15 @@ def one(d,report,args):
         stamp=handles[k] if probe else None
         if k==BASE:
             return (restore(d["mid"],d["scale"],w,d["dws"],packet,BASE,stamp),)
+        pub=256 if args.relative and k.endswith("256") else PUBLICATION.get(k,64)
         return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],choices[k],stamp,
-                            fast="_direct" in k,publish=PUBLICATION.get(k,64))
+                            fast="_direct" in k,publish=pub)
 
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
         if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
         return kernels.receive(buf,d,norm,choices[k],stamp,
-                               row=k.endswith("_row") or args.lane_transport or args.escape)
+                               row=k.endswith("_row") or args.lane_transport or args.escape or args.relative)
 
     for k in choices:
         if "_direct" in k:
@@ -147,6 +159,10 @@ def one(d,report,args):
             sample.setdefault("peak_domain",{})[k]=peak_domain(known[pair][1])
         known[k]=send(k,True)
         expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample,choices[k])
+        if args.relative and k.endswith("256"):
+            ctrl=k.removesuffix("_256")
+            assert all(not mismatch(a,b) for a,b in zip(known[k],known[ctrl],strict=True))
+            assert all(not mismatch(a,b) for a,b in zip(expected[k],expected[ctrl],strict=True))
         if args.lane_transport and k!=BASE:
             if k in PUBLICATION:
                 ctrl="lane4_fraction"
@@ -214,6 +230,8 @@ def one(d,report,args):
 
 def study(paths,report,args,load):
     formats=formats_for(args.direct_peak,args.row_receive,args.lane_transport)
+    if args.relative:
+        formats={BASE:None,"chop":-3000,"nearest":-3001,"chop_256":-3000,"nearest_256":-3001}
     if args.escape:
         import ffn_escape
         report["sweep"]={str(t):ffn_escape.check_all("cuda",t) for t in (126,134)}
