@@ -20,7 +20,8 @@ from o_replay import fingerprint
 
 @triton.jit
 def _after_moe(X,R,Gamma,W,WS,Out,Residual,Codes,Scale,
-               N:tl.constexpr, EARLY:tl.constexpr, FINITE:tl.constexpr, METHOD:tl.constexpr):
+               N:tl.constexpr, EARLY:tl.constexpr, FINITE:tl.constexpr, METHOD:tl.constexpr,
+               PLANES:tl.constexpr=1, FACTOR:tl.constexpr=1.):
     pid=tl.program_id(0)
     i=tl.arange(0,2048)
     col=pid*N+tl.arange(0,N)
@@ -29,7 +30,28 @@ def _after_moe(X,R,Gamma,W,WS,Out,Residual,Codes,Scale,
     if EARLY==2:
         first=tl.load(weights)
         second=tl.load(weights+256)
-    z=tl.load(X+i).to(tl.float32)+tl.load(R+i).to(tl.float32)
+    if PLANES==1:
+        incoming=tl.load(X+i).to(tl.float32)
+    else:
+        tl.static_assert(PLANES==2 or PLANES==4 or PLANES==8)
+        left=tl.load(X+i)
+        right=tl.load(X+2048+i)
+        if PLANES>=4:
+            other=tl.load(X+4096+i)
+            last=tl.load(X+6144+i)
+            if PLANES==8:
+                extra0=tl.load(X+8192+i)
+                extra1=tl.load(X+10240+i)
+                extra2=tl.load(X+12288+i)
+                extra3=tl.load(X+14336+i)
+                left=left+right
+                right=other+last
+                other=extra0+extra1
+                last=extra2+extra3
+            left=left+right
+            right=other+last
+        incoming=((left+right)*FACTOR).to(tl.bfloat16).to(tl.float32)
+    z=incoming+tl.load(R+i).to(tl.float32)
     g=tl.load(Gamma+i).to(tl.float32)
     if EARLY<2:
         first=tl.load(weights)

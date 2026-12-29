@@ -71,8 +71,10 @@ def parse(argv=None):
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
     if a.lab_compact_control and not (a.task=="lab" and "--decode" in a.extra and
-            "--compact-tail" in a.extra and ("--forward-product" in a.extra or "--schedule-tail" in a.extra)):
+            "--compact-tail" in a.extra and any(k in a.extra for k in ("--forward-product","--schedule-tail","--defer-routes"))):
         p.error("prior Decode control is only accepted by a packed product or scheduling probe")
+    if "--defer-routes" in a.extra and not a.lab_compact_control:
+        p.error("deferred outputs require a verified packed Decode control on the same input")
     if a.dev_crossover and not (
             a.task=="natural" and not a.panel and a.limit==16 and a.audit_dev and a.telemetry and
             a.arms==["s296","p_u1+cross"] and a.packed_decode==64 and a.decode_pair=="rgt"

@@ -27,11 +27,20 @@ __device__ __forceinline__ float rowmax(float x) {
 
 // One 16-lane group per N columns. If 4*N does not divide 2048,
 // shift the last panel left but suppress all overlapping stores.
-template<int kind,int N,int Sector,int Tune>
-__device__ __forceinline__ void tail_body(Task t, int tile) {
+template<int kind,int N,int Sector,int Tune,int Planes=1>
+__device__ __forceinline__ void tail_body(Task t, int tile, float* publish=nullptr) {
     using V=unsigned __attribute__((ext_vector_type(4)));
     using Four=uint16_t __attribute__((ext_vector_type(4)));
     int tid=threadIdx.x, lane=tid%64, route=tid/64;
+    // M176. Each plane contains a disjoint subtree of S296's tree 2.
+    // Splitting a pair uses (0,2),(1,3),(4,6),(5,7) in that order.
+    static_assert(Planes==1 || ((Planes==2 || Planes==4 || Planes==8)
+                  && kind==60 && Sector==5 && N==4 && Tune==0));
+    int row=route;
+    int p=blockIdx.y;
+    if constexpr(Planes==2) route+=p*4;
+    if constexpr(Planes==4) route=4*(p/2)+(p%2)+row*2;
+    if constexpr(Planes==8) route=4*(p/4)+((p/2)%2)+2*(p%2);
     static_assert(!Tune || (kind==60 && Sector==5 && N==4));
     // M134. Keep the 64-byte strip of the weight stationary. Transpose
     // the four activation words and their four consumers within each row.
@@ -216,7 +225,7 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
         acc[i]=a;
     }
     }
-    __shared__ float values[8][Width];
+    __shared__ float values[8/Planes][Width];
     if(sub<N){
         if constexpr(!Early) step=t.step[expert*2048+col+sub];
         int dotval=acc[0];
@@ -224,18 +233,29 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
             #pragma unroll
             for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
         }
-        if constexpr(Tune&16)
+        if constexpr(Planes==8)
+            publish[p*2048+col+Step*sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+        else if constexpr(Tune&16)
             values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*route_p;
         else
-            values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+            values[row][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
     }
-    __syncthreads();
-    if(tid<Width && (!(2048%Width) || first+tid>=base)) {
-        float a=values[0][tid]+values[2][tid];
-        float b=values[1][tid]+values[3][tid];
-        float c=values[4][tid]+values[6][tid];
-        float d=values[5][tid]+values[7][tid];
-        t.y[first+tid]=bf(((a+b)+(c+d))*t.factor);
+    if constexpr(Planes<8) {
+        __syncthreads();
+        if(tid<Width && (!(2048%Width) || first+tid>=base)) {
+            if constexpr(Planes==4)
+                publish[p*2048+first+tid]=values[0][tid]+values[1][tid];
+            else {
+                float a=values[0][tid]+values[2][tid];
+                float b=values[1][tid]+values[3][tid];
+                if constexpr(Planes==2) publish[p*2048+first+tid]=a+b;
+                else {
+                    float c=values[4][tid]+values[6][tid];
+                    float d=values[5][tid]+values[7][tid];
+                    t.y[first+tid]=bf(((a+b)+(c+d))*t.factor);
+                }
+            }
+        }
     }
     return;
 }
@@ -243,6 +263,11 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
 template<int kind,int N=4,int Sector=0,int Tune=0>
 __global__ __launch_bounds__(512) void tail16(Task t) {
     tail_body<kind,N,Sector,Tune>(t,blockIdx.x);
+}
+
+template<int Planes>
+__global__ __launch_bounds__(512/Planes) void tail_planes(Task t,float* out) {
+    tail_body<60,4,5,0,Planes>(t,blockIdx.x,out);
 }
 
 // M154. 96 full panels and 32 panels in halves. 160 workgroups
@@ -348,6 +373,21 @@ __global__ __launch_bounds__(64*Waves) void cohort(Task t) {
     f+=__shfl_xor(f,32,64);
     if(lane<2) t.y[col+lane]=bf(f*t.factor);
 }
+}
+
+// Separate entry point and FP32 destination. Never accepts a BF16 output buffer.
+extern "C" int ffn_planes(const uint16_t* gate,const unsigned* weight,const float* step,
+    const int* ids,const float* prob,float* out,unsigned* log_code,float* log_scale,
+    int planes,hipStream_t stream) {
+    Task t{gate,nullptr,nullptr,weight,step,ids,prob,nullptr,log_code,log_scale,1.f,2};
+    if(!out || (!!log_code!=!!log_scale)) return hipErrorInvalidValue;
+    switch(planes){
+        case 2: tail_planes<2><<<dim3(128,2),256,0,stream>>>(t,out);break;
+        case 4: tail_planes<4><<<dim3(128,4),128,0,stream>>>(t,out);break;
+        case 8: tail_planes<8><<<dim3(128,8),64,0,stream>>>(t,out);break;
+        default:return hipErrorInvalidValue;
+    }
+    return int(hipGetLastError());
 }
 
 extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* scale,

@@ -195,7 +195,10 @@ def one(d,report,args):
     for metric,call in (("down",lambda k:send(k)),
                         ("restore_mix",lambda k:consume(k,known[k],live)),
                         ("down_to_next",lambda k:consume(k,send(k),live))):
-        t,res=paired({k:lambda k=k:call(k) for k in allowed},rounds=report["rounds"],burst=args.burst)
+        if args.escape:
+            import ffn_escape
+        t,res=paired({k:lambda k=k:call(k) for k in allowed},rounds=report["rounds"],burst=args.burst,
+                     graph_check=ffn_escape.graph_equal if args.escape else torch.equal)
         for k,z in res.items():
             ref=(known if metric=="down" else expected)[k]
             if metric=="down" and args.escape and k!=BASE:

@@ -28,7 +28,7 @@ def dispatch(original,new,d,mode,check=False,triple=None):
     return launch(original if mode==31 else new,pack,mode,2,check)
 
 
-def pytorch(d):
+def pytorch(d,components=False):
     # Reference starts at the actual BF16 Gate/Up stream.
     x,y=d["gates"].float().chunk(2,dim=1)
     z=((x*torch.reciprocal(1+torch.exp(-x)))*y).bfloat16().float()
@@ -42,7 +42,8 @@ def pytorch(d):
     v=(acc.float()*step[:,None]*ws).bfloat16().float()*d["prob"].view(8,1)
     a,b=(v[0]+v[2])+(v[1]+v[3]),(v[4]+v[6])+(v[5]+v[7])
     ref=((a+b)*d["factor"]).bfloat16().view(1,-1)
-    return ref,q.float()*step[:,None]
+    out=ref,q.float()*step[:,None]
+    return (*out,v) if components else out
 
 
 def study(cases,paths,plan,report,args):

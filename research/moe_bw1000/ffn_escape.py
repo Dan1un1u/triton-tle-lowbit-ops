@@ -97,8 +97,14 @@ def same(a,b):
     # Ignore uninitialized bytes outside the specified escape mask.
     aq,ah=a
     bq,bh=b
-    n=aq.numel()//2
-    if not torch.equal(aq,bq) or not torch.equal(ah[:n],bh[:n]): return False
+    return torch.equal(aq,bq) and graph_equal(ah,bh)
+
+
+def graph_equal(ah,bh):
+    if ah.dtype!=torch.uint8 or ah.shape!=(65536*3072,): return torch.equal(ah,bh)
+    if ah.shape!=bh.shape or ah.dtype!=bh.dtype: return False
+    n=65536*1024
+    if not torch.equal(ah[:n],bh[:n]): return False
     mask=ah[:n].view(-1,4)
     esc=torch.cat((mask&15,mask>>4),dim=1).reshape(-1)==0
     return not bool(((ah[n:]!=bh[n:])&esc).any())

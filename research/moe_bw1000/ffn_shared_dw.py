@@ -115,14 +115,21 @@ def decode(cases,paths,plan,r,args):
     assert len(rows)==508
     r.update(diagnostic=True,layouts=LAYOUTS,libraries=libs,sites=len(rows),checks={},errors={},times={})
     ref={}
+    parts={}
     errs=[]
     for i,d in rows.items():
         y,q,s=ref[i]=dispatch(old,tail,d,31,True)
         assert not bitdiff(y,d["output"]).item()
-        z,m=pytorch(d)
+        if getattr(args,"defer_routes",False):
+            z,m,parts[i]=pytorch(d,components=True)
+        else:
+            z,m=pytorch(d)
         errs.append((i,l2(y,z),l2(q.float()*s[:,None],m)))
     r["reference"]={k:max(errs,key=lambda q:q[j]) for j,k in ((1,"out"),(2,"encoded"))}
     assert max(max(x[1:]) for x in errs)<.01
+    if getattr(args,"defer_routes",False):
+        from ffn_defer_routes import probe
+        return probe(cases,rows,old,fused,tail,ref,parts,r,args,plan["prior_compact"])
     if getattr(args,"decode_capacity",False):
         from ffn_capacity import probe
         return probe(rows,old,fused,tail,r,args)

@@ -250,6 +250,7 @@ def main():
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--packet64",action="store_true")
     parser.add_argument("--compact-tail",action="store_true")
+    parser.add_argument("--defer-routes",action="store_true",help="M176 publish a subset of the tree for the next hidden kernel")
     parser.add_argument("--scatter-tail",action="store_true")
     parser.add_argument("--phase-tail",action="store_true",help="Factorial address rotation on the Decode Down consumer")
     parser.add_argument("--balance-tail",action="store_true",help="Measure half, three-quarter and balanced Decode panels")
@@ -320,6 +321,7 @@ def main():
     if args.decode_capacity: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail or args.read_floor)
     if args.schedule_tail: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail or args.read_floor or args.decode_capacity)
     if args.forward_product: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail or args.read_floor or args.decode_capacity or args.schedule_tail)
+    if args.defer_routes: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail or args.read_floor or args.decode_capacity or args.schedule_tail or args.forward_product)
     if args.compiler_arm!="pd16": assert args.compiler_pair
     if args.exchange_ir: assert args.compiler_pair
     if args.lead_ir: assert args.map_ir and args.compiler_pair
