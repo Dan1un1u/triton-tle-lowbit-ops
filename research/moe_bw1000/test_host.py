@@ -1758,6 +1758,20 @@ class SegmentLayout(unittest.TestCase):
         self.assertEqual(exposures,{(i,k) for i in range(1536) for k in range(8)})
         self.assertEqual(sorted(published),list(range(768)))
 
+    def test_decode_profile_requires_matching_layers_and_product_proof(self):
+        from flow import decode_shapes
+        modes={"gate":7,"tail":31,"newgate":10,"newtail":18,
+               "packedtail":64,"productgate":13,"producttail":164}
+        kernels=[dict(part=k,mode=n,layer=i) for k,n in modes.items() for i in (0,12,24,47)]
+        proof=dict(kernels=kernels,packed_mode=64,layout=60,product_mode=164,
+                   product_gate=13,poison_checks=12,timing=dict(us_per_layer=dict.fromkeys(modes)))
+        decode_shapes(proof)
+        for change in (dict(poison_checks=11),dict(kernels=kernels[:-1]+[kernels[-2]]),
+                       dict(kernels=kernels[:-1]+[dict(kernels[-1],mode=64)]),
+                       dict(timing=dict(us_per_layer={"producttail":0}))):
+            with self.assertRaises(AssertionError):
+                decode_shapes(dict(proof,**change))
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,

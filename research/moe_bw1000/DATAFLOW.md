@@ -27,3 +27,19 @@ Gate/Up 与 Down 的权重均在加载时准备。逻辑矩阵 [E,N,K] 以 [E,N/
 - 从 [ffn_candidate.py](ffn_candidate.py) 的 Live.run 到 [Gate](ffn_width.py)、[Down](ffn_scaled.py)、[八路归并](../bw1000_pv/mix_norm.py)。行距和地址转换见 [ffn_pitch.py](ffn_pitch.py) 与 [ffn_dw_live.py](ffn_dw_live.py)。
 - Decode 见 [面板布局](ffn_shared_dw.py) 和 [tail16](ffn_tail.hip)。M140 硬件计数见 [Prefill](evidence/m140-pmc.json)、[Decode](evidence/m140-dpmc.json)。
 - [M140 独立 FP16 边界](evidence/m140op-op.json) 额外包含输入量化和输出恢复。完整 W8A8 模型内部直接消费编码。独立 SwiGLU 的恢复时延不加到整模中。
+
+## M183 改动的两处交接
+
+Prefill 的 `p_top8` 沿用 `p_u1` 的两次投影、整行动态尺度和跨层输出。改变的是从 BF16 路由分数到任务描述符的过程。
+
+1. [select8](ffn_top8.hip) 模式 8 每个工作组处理 64 个 token，每个 wave 负责 8 个 token。从 128 个专家选出 8 个，分数相同时优先小编号，正零和负零等价。保持 8 路权重的 FP32 归一化加法顺序。
+2. 同一 wave 顺手统计自己的 64 个路由编号，用 LDS 汇总为工作组直方图。随后执行扫描、计算任务起点和稳定写入排列。其余投影读取和旧路径相同的顺序、逆序、计数与任务描述符。完整核对的起点是 BF16 分数，输入已选定的路由只能测到后半段。
+3. 直方图和扫描占用 81920 个 INT32 的临时区，合计 320 KiB。不会额外复制专家权重。
+
+Decode 的 `13/164` 沿用 16 通道、8 个 wave 的 Down 和整数点积，改由 [Gate/Up 写出端](ffn_rank.hip) 交付已经 BF16 舍入的 SwiGLU 乘积。
+
+- Gate 和 Up 的 INT32 累加器先按既定顺序乘两个尺度并舍入 BF16。wave 内索引相差 16 的线程交换对应的 Up，Gate 的写者执行一次原先的激活与乘积。每个专家按 1536 个 BF16 元素的行距分配，只有前 768 个元素有效。每层每步实际写入从 24 KiB 降到 12 KiB，分配量仍是 24 KiB。
+- [尾核](ffn_tail.hip) 的 128 个工作组直接读该乘积，仍各自完成峰值归约、编码、INT8 Down 和专家归并。按消费者逐次请求计，每层每步乘积读取量从 3 MiB 降至 1.5 MiB。此数包含缓存对同一小缓冲区的重复服务。原来每个工作组都要重算相同的 SwiGLU，现在改由生产方计算一次。
+- 模式 164 同时提前读路由权重。模式 160 保留同一份乘积，不提前读取，供消融用。旧的输出 Gate/Up 和新的输出乘积需要各自匹配的尾核，不能独立混用。
+
+两处均不修改 S296 的 Attention、QKV、KV 页格式、保护条件和生成轨迹。数学上保持原舍入顺序，数值一致性以实机逐位核对及独立的同合同参考为准。

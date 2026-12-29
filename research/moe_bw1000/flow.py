@@ -129,14 +129,29 @@ def candidates(lab,profile):
     return obs
 
 
+def decode_shapes(rows):
+    """Each timed arm must match the actual payload replayed through DTK."""
+    packed=rows.get("packed_mode")
+    modes={"gate":7,"tail":31,"newgate":10,"newtail":18}
+    if packed:
+        assert 60<=packed<80 and 60+(packed-60)%4==rows["layout"]
+        modes["packedtail"]=packed
+    if rows.get("product_mode"):
+        assert packed==64 and rows["product_gate"]==13 and rows["product_mode"]==164
+        assert rows["poison_checks"]==12
+        modes.update(productgate=13,producttail=164)
+    assert set(rows["timing"]["us_per_layer"])==set(modes)
+    cover={(key,k,layer) for key,k in modes.items() for layer in (0,12,24,47)}
+    assert len(rows["kernels"])==len(cover)
+    assert {(a["part"],a["mode"],a["layer"]) for a in rows["kernels"]}==cover
+
+
 def decode_metrics(rows,cal):
     """Four disjoint real expert sets per pass. Keep graph timing separate."""
     assert rows["complete"] and rows["bus"]==cal["bus"] and rows["index"]==cal["index"]
     packed=rows.get("packed_mode")
-    if packed:
-        assert 60<=packed<80 and 60+(packed-60)%4==rows["layout"]
-        assert {q["mode"] for q in rows["kernels"] if q["part"]=="packedtail"}=={packed}
-    assert rows["repeats"]>=4 and len(rows["kernels"])==(20 if packed else 16)
+    decode_shapes(rows)
+    assert rows["repeats"]>=4
     baseline=machine(cal)
     assert all(0.85*1024<f<1.15*1024 for f in baseline["raw_per_MiB"].values())
     blend={}
@@ -148,6 +163,8 @@ def decode_metrics(rows,cal):
                 compiled=rows["binaries"],runs=rows["repeats"],calibration=cal["study"],
                 per_layer=q["kernels"],projection={})
     if packed: report.update(packed_mode=packed,layout=rows["layout"])
+    if rows.get("product_mode"):
+        report.update({k:rows[k] for k in ("product_mode","product_gate","poison_checks")})
     for key,t in rows["timing"]["us_per_layer"].items():
         body=[i for i in rows["kernels"] if i["part"]==key]
         assert len(body)==4 and {item["layer"] for item in body}=={0,12,24,47}
