@@ -52,6 +52,8 @@ def reference(source,g):
         restored=math.unpack(q,s,"lane")
         if g==-804:q=math.groups(q,4,"lane").reshape(-1,2048).contiguous()
         return (q,h),restored
+    if g==-1204:
+        return math.scaled_lane(source)
     if g>0:
         q,s=math.encode(source,g,"linear","127over")
         h=math.groups(source,g,"linear").float().abs().amax(2).bfloat16()
@@ -72,7 +74,20 @@ def checks(d,buf,consumer,tag,sample,g):
     norm="next_gamma" in d
     out=consumer(tag,buf,False)[0]
     rated=consumer(tag,buf,norm)
-    control=finish(v,"tier61",d,norm)
+    if g==-1204:
+        # Exact FP32 expansion has more than BF16 precision. Pass the
+        # independently merged BF16 into the production postprocessing
+        # with one identity route, avoiding an extra projection rounding.
+        if norm:
+            weights=torch.zeros_like(d["weights"])
+            weights.view(-1,8)[:,0]=1.
+            inverse=torch.arange(65536,device=weights.device,dtype=d["inverse"].dtype)
+            meta=dict(d,weights=weights,inverse=inverse,factor=1.)
+            control=finish(ref_mix.repeat_interleave(8,0),"tier61",meta,True)
+        else:
+            control=(ref_mix,)
+    else:
+        control=finish(v,"tier61",d,norm)
     post=[int(mismatch(x,y)) for x,y in zip(rated,control,strict=True)]
     same=math.distance(out,ref_mix)
     deviation=math.distance(ref_mix,d["out"])
@@ -85,6 +100,9 @@ def checks(d,buf,consumer,tag,sample,g):
         spot["next_residual"]=math.distance(rated[0],finish(d["down"],"tier61",d,norm)[0])
     spot["exact"]=not any(wrong+post+[spot["merge_mismatch"]])
     spot["ok"]=spot["exact"] and same["l2"]<.01
+    if g==-1204:
+        assert not spot["down"]["zero_bad"] and spot["down"]["max"]<=1./102.+1.e-6
+        spot["transport"]="4x int8, 6+2 scale, FP32 reconstructed, nearest ties away"
     sample["checks"][tag]=spot
     if tag==BASE: assert spot["ok"] and deviation["l2"]==0,spot
     return rated
@@ -121,7 +139,7 @@ def one(d,report,args):
             code=handles[k]["send"].asm["amdgcn"]
             sample.setdefault("send_ops",{})[k]={op:code.count(op) for op in
                 ("v_mmac","s_barrier","ds_bpermute","ds_read","ds_write","v_max","v_fma_f32")}
-            if k=="lane4_packed":
+            if k=="lane4_packed" and "lane4" in choices:
                 q,h=known["lane4"]
                 assert not mismatch(math.groups(q,4,"lane").reshape_as(q),known[k][0])
                 assert not mismatch(h,known[k][1])
@@ -171,6 +189,11 @@ def one(d,report,args):
 
 def study(paths,report,args,load):
     formats=formats_for(args.direct_peak,args.row_receive,args.lane_transport)
+    if args.fractional_steps:
+        from ffn_lane_probe import grid
+        report["four_codes"]=grid()
+        formats={BASE:None,"lane4_packed":-804,"lane4_fraction":-1204}
+        print("M166",report["four_codes"],flush=True)
     report.update(diagnostic=True,formats=formats,limits={},control=BASE,scope="transport research only")
     for path in paths:
         report["tests"].append(one(load(path),report,args))

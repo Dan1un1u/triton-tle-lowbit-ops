@@ -20,6 +20,18 @@ def _low_byte(x,inv):
 
 
 @triton.jit
+def _header_ratio(peak):
+    # M166. Valid for 0 and peaks with biased exponents in [95,158).
+    # 352 = 4 * (95 - 7). The host proof checks all 8,064 positive words.
+    raw=peak.to(tl.int32,bitcast=True)
+    code=tl.where(peak==0.,0,((raw+65536)>>21)-379)
+    step=((code+352)<<21).to(tl.float32,bitcast=True)
+    r=tl.inline_asm_elementwise("v_rcp_f32 $0, $1",constraints="=v,v",
+                               args=[step],dtype=tl.float32,is_pure=True,pack=1)
+    return code,r*1.00000095367431640625
+
+
+@triton.jit
 def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr):
     # gfx936 v3 non-transposed MMAC, 2x4 waves. Four columns 4 apart
     # already belong to the same lane. No reduction across source rows.
@@ -32,16 +44,19 @@ def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr):
     u=c.to(tl.float32)
     w=d.to(tl.float32)
     peak=tl.maximum(tl.maximum(tl.abs(x),tl.abs(y)),tl.maximum(tl.abs(u),tl.abs(w)))
-    exp=((peak.to(tl.int32,bitcast=True)+0x10000)>>23)-6
-    code=tl.where(peak>0.,tl.maximum(1,tl.minimum(253,exp)),127)
-    inv=((254-code)<<23).to(tl.float32,bitcast=True)
+    if G==-1204:
+        code,inv=_header_ratio(peak)
+    else:
+        exp=((peak.to(tl.int32,bitcast=True)+0x10000)>>23)-6
+        code=tl.where(peak>0.,tl.maximum(1,tl.minimum(253,exp)),127)
+        inv=((254-code)<<23).to(tl.float32,bitcast=True)
     q0=_low_byte(x,inv)
     q1=_low_byte(y,inv)
     q2=_low_byte(u,inv)
     q3=_low_byte(w,inv)
     delta=row[:,None]*512+first//4+tl.arange(0,16)[None,:]
     tl.store(H+delta,code.to(tl.uint8),valid[:,None])
-    if G==-804:
+    if G==-804 or G==-1204:
         packed=q0|(q1<<8)|(q2<<16)|(q3<<24)
         tl.store(Y.to(tl.pointer_type(tl.uint32))+delta,packed,valid[:,None])
     else:
@@ -57,7 +72,7 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
     if N==64:
         col=first+tl.arange(0,N)
         z=_bf(_restore(A,S,W,M,N,1),True)
-        if G==-404 or G==-804:
+        if G==-404 or G==-804 or G==-1204:
             _lane4(Y,H,z,row,first,valid,M,G)
             return
         if G==0:
@@ -125,6 +140,9 @@ def _decode_one(A,H,row,col,G:tl.constexpr):
     q=tl.load(A+row*2048+col)
     if G==0:
         v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
+    elif G==-1204:
+        step=tl.load(H+row*512+col//4).to(tl.int32)
+        v=q.to(tl.float32)*((step+352)<<21).to(tl.float32,bitcast=True)
     elif G==-404 or G==-804:
         if G==-404:
             slot=col//16*4+col%4
@@ -174,7 +192,7 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
             mix=_parity_sum(v*prob[:,None],2048)
         else:
             mix=tl.sum(v*prob[:,None],axis=0)
-    if G==-804:
+    if G==-804 or G==-1204:
         L:tl.constexpr=2048 if NORM else 256
         mix=tl.reshape(tl.trans(tl.reshape(mix,(L//16,4,4)),(0,2,1)),(L,))
     off=token*2048+col
@@ -201,10 +219,10 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
 
 
 def send(c,w,s,u,packet,g,info=None,fast=False):
-    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804))
+    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204))
     assert not fast or g>0
     q=c.new_empty((65536,2048),dtype=torch.int8 if g else torch.uint8)
-    width=4 if g in (-404,-804) else abs(g)
+    width=4 if g in (-404,-804,-1204) else abs(g)
     h=c.new_empty((65536,2048//width),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
     kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,fast,num_warps=8,num_stages=2,
                          sched_latency="mmac5-ds10",enable_fp_fusion=False)

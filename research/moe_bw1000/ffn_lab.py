@@ -294,6 +294,7 @@ def main():
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
     parser.add_argument("--direct-peak",action="store_true",help="M164 bitwise quotient and direct ratio pairs")
     parser.add_argument("--lane-transport",action="store_true",help="M165 one four-way message per MMAC row owner")
+    parser.add_argument("--fractional-steps",action="store_true",help="M166 three-bit significand scales for lane groups")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
@@ -317,6 +318,7 @@ def main():
     if args.row_receive: assert args.transport
     if args.direct_peak: assert args.transport
     if args.lane_transport: assert args.transport and not args.direct_peak and not args.row_receive
+    if args.fractional_steps: assert args.lane_transport
     if args.stretch_ir: assert args.map_ir and args.compiler_pair and not args.lead_ir
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode

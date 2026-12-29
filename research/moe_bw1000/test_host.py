@@ -457,6 +457,24 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(row[c],flip)
                 self.assertEqual(flip//4,(c//16)*4+c%4)
 
+    def test_lane4_fractional_steps(self):
+        import struct
+        import ffn_lane_scale as ls
+        a=ls.prove()
+        self.assertEqual((a["checked"],a["ties"]),(155712,6608))
+        self.assertLess(a["relative_l2_upper_bound"],.01)
+        self.assertEqual(ls.header(0),0)
+        for word in (1,ls.MIN_E*128-1,ls.END_E*128,0x7f80):
+            with self.assertRaises(ValueError):ls.header(word)
+        for code in range(254):
+            value=struct.unpack("f",struct.pack("I",(code+352)<<21))[0]
+            self.assertEqual(ls.step(code),value)
+            inv=struct.unpack("f",struct.pack("f",1./value))[0]
+            biased=struct.unpack("I",struct.pack("f",inv*ls.BIAS))[0]
+            self.assertGreater(ls.check_inverse(code,biased),0)
+        with self.assertRaises(AssertionError):
+            ls.check_inverse(0,struct.unpack("I",struct.pack("f",1./float(ls.step(0))))[0])
+
     def test_rebuild_gate_exception_at_each_phase(self):
         from rebuild_check import operator_stats
         record=dict(ok=True,exact=True,product_l2=0.,down_l2=0.,output_l2=1e-4,gate_bits=65536*768)

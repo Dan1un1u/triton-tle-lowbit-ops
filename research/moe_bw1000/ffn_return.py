@@ -81,6 +81,30 @@ def merge(y,inv,prob,factor):
     return ((even+odd)*factor).bfloat16()
 
 
+def scaled_lane(x):
+    """M166 independent PyTorch reference. No cast after decoding the four codes."""
+    import ffn_lane_scale as spec
+    assert x.dtype==torch.bfloat16 and x.is_contiguous()
+    p=groups(x,4,"lane").float()
+    peak=p.abs().amax(2)
+    # Select the step by its exact integer significand interval. Avoid
+    # log2 boundaries in the reference and any reliance on device rcp.
+    word=peak.bfloat16().view(torch.int16).int()
+    e=word>>7
+    assert bool(((word==0)|((e>=spec.MIN_E)&(e<spec.END_E))).all())
+    a=128+(word&127)
+    h=torch.where(a<=158,5,torch.where(a<=190,6,torch.where(a<=222,7,torch.where(a<=254,8,10))))
+    shift=((torch.where(word>0,e,127)-9)<<23).view(torch.float32)
+    s=torch.where(word>0,shift*h,float(spec.step(0)))
+    label=(s.view(torch.int32)>>21)-spec.BASE
+    assert int(label.min())>=0 and int(label.max())<=253
+    raw=p.abs()/s[...,None]
+    q=torch.floor(raw+.5)*torch.sign(p)
+    assert float(q.abs().amax())<=127
+    data=ungroup(q*s[...,None],"lane").contiguous()
+    return (q.to(torch.int8).reshape(-1,2048),label.to(torch.uint8)),data
+
+
 def distance(y,x):
     assert y.shape==x.shape
     diff=(y.float()-x.float()).square().sum(1)
