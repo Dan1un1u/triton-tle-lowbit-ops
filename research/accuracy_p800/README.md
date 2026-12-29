@@ -21,6 +21,7 @@
 | D | 同 P | 自研实际 INT8 QK，分段稳定浮点 Softmax，FP16 PV |
 | E | 同 P | 生产指数实现、保护和归并，P127 面板数清零 |
 | F | 同 P | 原样 prefix-live-local 和混合 PV |
+| R | 同 F，独立重编 | 改变指数表的方向和坐标，检查 FP16 消减误差 |
 
 N、M、C、P、V、Q、D 是数值干预。它们保留生产路径作为影子计算以保留图、路由与缓存，然后用对照输出覆盖 Attention。它们的运行时间包含双重计算，不能作为候选时延。Q 到 D 还改变 QK 的矩阵计算、分段和 PV 精度。D 到 E 包含分段、归一化、保护和矩阵写回变化。须结合相同激活的数值回放解释，不能直接把差值都记到 exp 或 QK 头上。X、Y 是替换一组权重与该组官方算子后的反事实。配对估计可以看条件效应及交互。
 
@@ -35,15 +36,100 @@ b=benchmarks/kunlun_p800
 u=research/accuracy_p800
 bash "$b/quality.sh" prepare "$inputs/qa" "$run/diag"
 bash "$u/assembly.sh" "$run/custom" "$run/asm"
-bash "$u/run.sh" "$run/custom" "$run/ef" "$run/diag" EF --repeat 8 --rotate 8 >"$run/ef.log" 2>&1
-for arm in A B X Y C P V Q D; do
-    src=custom
-    case "$arm" in A) src=bf16 ;; B|X|Y) src=w8a8 ;; esac
-    bash "$u/run.sh" "$run/$src" "$run/$arm" "$run/diag" "$arm" >"$run/$arm.log" 2>&1
+# export.py 用与试验目录同名的 .log 核验 48 层尺度
+trial() {
+    local name=$1 src=$2 arm=$3
+    shift 3
+    bash "$u/run.sh" "$run/$src" "$run/$name" "$run/diag" "$arm" "$@" >"$run/$name.log" 2>&1
+}
+trial ef custom EF --repeat 8 --rotate 8
+trial B w8a8 B --preheat "$run/diag" --repeat 8 --rotate 8
+trial A bf16 A --preheat "$run/diag" --repeat 8 --rotate 8
+for arm in X Y H O J K; do
+    trial "$arm" w8a8 "$arm" --preheat "$run/diag"
 done
+for arm in C P V Q; do
+    trial "$arm" custom "$arm" --preheat "$run/diag"
+done
+trial D1 custom D --ids "$u/subset1.json"
+trial D2 custom D --ids "$u/subset2.json"
+python3 -B "$u/pages.py" "$run/ef" "$run/sel"
+trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
+python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
-python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,C,P,V,Q,D}
-python3 -B "$u/analyse.py" "$run/diagnostic"
+python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,C,P,V,Q,D1,D2}
+for script in analyse decompose decision; do
+    python3 -B "$u/$script.py" "$run/diagnostic"
+done
 ~~~
 
 `--n 4` 用于快速联通检查。`--ids 路径` 指定诊断索引列表，四个一组，顺序必须保留物理页位置。日常检查还可运行 `python3 -B "$u/stats.py"` 查看 20261229 逐题翻转。分析脚本需要 NumPy，可在本机对脱敏后的结果运行。原始权重、题目、token、激活、硬件 UUID 和 Docker 日志保留在服务器私有目录。发布 CSV 仅含匿名序号、摘要、低维评分与计时。
+
+
+只需要对比整数 PV 时执行 ef、B、A、zero 以及导出和统计，导出参数只列 ef、A、B。复现诊断时保留 ef 的原始预热次序，后续专门测速时给 ef 额外指定 `--preheat "$run/diag"`。传给 export.py 的每个试验具有独立的目录和日志。若只完成 D1，删去导出命令的 D2，所有涉及 D 的模型差值自动限制到共同子集。每个试验都使用绝对路径和私有临时容器。避免在同卡并行。按 Ctrl+C 终止的试验保留原始文件，重试另起目录。
+
+## 定标和舍入对照
+
+反向查表试验从当前提交复制一个临时检出，修改本地副本中的短核、长核、指数表和 PyTorch 参考。生产目录保持原样。构建前后对照 [变体摘要](evidence/interpolation_builds.json)。命令在同一个已导出环境变量的 shell 运行。
+
+~~~bash
+python3 -B "$u/variant.py" "$run/mirror" reverse
+(
+    cd "$run/mirror"
+    bash "$b/replay.sh" prepare "$run/r0base"
+    bash "$u/assembly.sh" "$run/r0base" "$run/r0asm"
+    bash "$b/tail.sh" timing "$run/r0base"
+    bash "$b/tail.sh" boundary "$run/r0base"
+    P800_MOE_SCALE_AUDIT=1 bash "$b/replay.sh" custom "$run/r0base" 9 --bf16-json "$run/bf16/results/official-hot-bf16.json"
+    trial R r0base R --preheat "$run/diag"
+)
+~~~
+
+正式标签的固定哈希校验只用于生产包，变体由研究目录的 export.py 校验。对比时使用同一次自然生成的 F 和 R。固定轨迹的候选是各目录的 device-route-verified-summary.json 中的 medians_s.candidate。不要用同目录的 stock 当作另一种 Attention。
+
+## 强制轨迹与逐层回放
+
+下列命令接续诊断集试验。teacher 使用同一批自然生成里的真实 token，并按原始输出次序强制喂入。采样器仍记录每步 logits 和实际会采的 token。仅用于解释数值差异。每题 4 个分块、48 层各抽 15 个位置。4 题额外保存 5 层真实激活，作为回填锚点。详细快照、模型输出和原始日志始终留在个人服务器目录。给诊断预留足够空间。
+
+~~~bash
+details=(--detail 4 37 34 123 --layers 0 23 35 45 47)
+printf '%s\n' '[4,37,34,123]' > "$run/deta.json"
+trial trB w8a8 B --teacher "$run/B" B --ids "$u/cases.json" "${details[@]}"
+trial trA bf16 A --teacher "$run/B" B --ids "$u/cases.json"
+trial trF custom F --teacher "$run/B" B --ids "$u/cases.json"
+for arm in E F; do
+    trial "tr${arm}e" custom "$arm" --teacher "$run/ef" E --ids "$run/sel/ids.json"
+    for group in m c; do
+        opts=(--teacher "$run/B" B --ids "$run/deta.json" "${details[@]}" --match "$run/trB")
+        if [[ "$group" == c ]]; then opts+=(--cascade); fi
+        trial "tr$arm$group" custom "$arm" "${opts[@]}"
+    done
+done
+page_args=(--teacher "$run/ef" F --preheat "$run/diag" --page-probe --ids "$u/page_trace.json")
+trial trFp0 custom F "${page_args[@]}"
+trial trFp1 custom F "${page_args[@]}" --rotated-trace
+~~~
+
+下面用相同镜像在 CPU 上读取快照。注意主机试验目录与容器内的 /trial 对应。局部比较中 m 分支在 MLP 前再次对齐，c 分支保留 Attention 误差对专家的影响。不得将回填后的下一词当作自然生成统计。
+
+~~~bash
+source "$b/runtime.sh"
+cpu() {
+    docker run --rm --pull=never --network none -e OMP_NUM_THREADS=4 -e MKL_NUM_THREADS=4 \
+        -v "$PWD:/study:ro" -v "$run:/trial:rw" -v "$P800_MODEL_DIR:/models:ro" \
+        -v "$P800_TAIL_FIXTURES:/input:ro" \
+        --entrypoint /root/miniconda/envs/python310_torch29_cuda/bin/python "$P800_IMAGE" \
+        -B "/study/$u/$1" "${@:2}"
+}
+cpu trajectory.py /trial/traj /trial/{B,trB,trA,trF}
+cpu trajectory.py /trial/etraj /trial/{ef,trEe,trFe}
+cpu trajectory.py /trial/mtraj /trial/{B,trB,trEm,trFm}
+cpu local_attention.py /trial/local /trial/{trB,trEm,trFm}
+cpu local_attention.py /trial/cascade /trial/{trB,trEc,trFc}
+cpu local_attention.py /trial/oracle /trial/{trB,trEm,trFm} --cases 4 --layers 0 47 --oracle
+cpu projections.py /trial/proj /models /trial/{trB,trFm}
+cpu experts.py /trial/expert /models /trial/{trB,trFm}
+cpu page_metrics.py /trial/pgdiff.json /trial/{ef,trFp0,trFp1}
+cpu retrieval.py /trial/slots.json /models /trial/diag /trial/{A,B,X,Y,ef}
+python3 -B "$u/lookup_effect.py" "$run/slots.json" "$run/slots-stats.json"
+~~~

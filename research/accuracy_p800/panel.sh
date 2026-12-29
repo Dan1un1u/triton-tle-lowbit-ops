@@ -21,3 +21,7 @@ docker run --rm --network none --pull=never --user "$(id -u):$(id -g)" \
     -e PYTHONPATH=/assessment:/out \
     --entrypoint /root/miniconda/envs/python310_torch29_cuda/bin/python "$P800_IMAGE" \
     -B /study/unseen.py
+
+if [[ -f "$here/lock.json" ]]; then
+    PYTHONPATH="$here:$bench/evaluation" python3 -B -c 'from pathlib import Path; import sys, unseen; unseen.validate_unseen(Path(sys.argv[1]))' "$out"
+fi
