@@ -20,6 +20,8 @@ KNOBS={
     "transpose":{"mmac_layout_force":3},
     "both":{"mmac_layout_force":4},
     "pack":{"kpack":2},
+    "once":{"num_stages":1},
+    "untuned":{"sched_latency":"none"},
 }
 
 
@@ -30,11 +32,33 @@ def call(d,label,meta,knobs,store=None):
     return ops.down(d["mid"],d["scale"],d["dw"],d["dws"],meta,store,knobs)
 
 
+def packed(d,label,meta,knobs,store=None):
+    """Replay M27 with one back-end change. Production sources remain frozen."""
+    from ffn_round import _panel
+    from ffn_output import _output
+    cfg={"num_stages":2,"enable_fp_fusion":False}
+    q=label=="gate"
+    if not q: cfg.update(sched_latency="mmac5-ds6")
+    cfg.update(knobs)
+    y=torch.empty((65536,768 if q else 2048),device=d["x"].device,dtype=torch.bfloat16)
+    if q:
+        k=_panel[(ops.TILES*12,)](d["x"],d["w"],d["xs"],d["ws"],*meta,d["order"],
+                d["xs"],y,True,9,True,num_warps=4,**cfg)
+    else:
+        k=_output[(ops.TILES*16,)](d["mid"],d["dw"],d["scale"],d["dws"],*meta,y,
+                   False,True,False,128,0,True,num_warps=8,**cfg)
+    if store is not None: store[label]=k
+    return y
+
+
 def study(paths,report,args,load):
     target=triton.runtime.driver.active.get_current_target()
+    packet="px27" in report["arms"]
+    run=packed if packet else call
     names=list(dict.fromkeys(["default",*args.compiler]))
     study=dict(complete=False,bus=report["bus"],commit=report["study"],index=report["index"],
                compiler=triton.__version__,target=str(target),knobs={n:KNOBS[n] for n in names},
+               control="px27" if packet else "s296",
                binaries={},layout={},isa={},tests=[])
     print("compiler",study["compiler"],target,flush=True)
     def save():
@@ -42,6 +66,10 @@ def study(paths,report,args,load):
     for path in paths:
         d=load(path)
         meta=ops.maps(d["counts"])
+        ref=meta
+        if packet:
+            import ffn_candidate
+            meta=ffn_candidate.mapped(meta,"px27")
         stats=dict(site=d["call"])
         for label in ("gate","down"):
             fns={}
@@ -52,13 +80,22 @@ def study(paths,report,args,load):
                 knobs=KNOBS[name]
                 code={}
                 print("try",label,name,flush=True)
-                y=call(d,label,meta,knobs,code)
+                y=run(d,label,meta,knobs,code)
                 k=code[label]
                 stamp=binary_id(k)
                 if name=="default":
-                    assert stamp==report["reference"][label]
-                    wanted=y
-                assert torch.equal(y,wanted), (label,name)
+                    control={}
+                    wanted=call(d,label,ref,{},control)
+                    assert binary_id(control[label])==report["reference"][label]
+                    if packet:
+                        if label=="gate":
+                            a=ffn_candidate.project(d,meta,"px27",control)
+                        else:
+                            a=ffn_candidate.restore(d["mid"],d["scale"],d["dw"],d["dws"],meta,"px27",control)
+                        assert torch.equal(a.view(torch.int16),wanted.view(torch.int16))
+                        del a
+                    assert stamp==binary_id(control[label])
+                assert torch.equal(y.view(torch.int16),wanted.view(torch.int16)), (label,name)
                 digest=stamp["sha256"]
                 assert obj.setdefault(name,stamp)==stamp
                 if digest not in study["isa"]: study["isa"][digest]=inspect(k)
@@ -68,9 +105,9 @@ def study(paths,report,args,load):
                            ("mmac" in s or "mfma" in s)][:5])
                 if digest in used: continue
                 used[digest]=name
-                fns[name]=lambda tune=knobs:call(d,label,meta,tune)
+                fns[name]=lambda tune=knobs:run(d,label,meta,tune)
             rec,vals=paired(fns,rounds=report["rounds"],burst=args.burst)
-            assert all(torch.equal(v,wanted) for v in vals.values())
+            assert all(torch.equal(v.view(torch.int16),wanted.view(torch.int16)) for v in vals.values())
             rec["identical_executable"]={k:used[v["sha256"]] for k,v in obj.items()}
             rec["bit_exact"]=True
             stats[label]=rec

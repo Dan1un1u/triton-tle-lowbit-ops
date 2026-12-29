@@ -108,6 +108,27 @@ def facts(lab,profile=None,trace=None):
     return out
 
 
+def candidates(lab,profile):
+    """Counter replay for exact projection variants. Use separate uninstrumented times."""
+    assert lab["verified"] and profile["complete"]
+    assert all(lab[k]==profile[k] for k in ("study","index","bus"))
+    case,=[row for row in lab["tests"] if row["site"]==profile["case"]]
+    obs=machine(profile)
+    obs.update(case=case["site"],study=lab["study"],index=lab["index"])
+    for row in profile["kernels"]:
+        name=row["name"]
+        if name=="copy128": continue
+        op,_,arm=name.partition("_")
+        assert lab["binaries"][arm or "s296"][op]==row["code"]
+        j=obs["kernels"][name]
+        us=case["parts"]["median_us"]["gate_swiglu" if name=="gate" else name]
+        j.update(us=us,GBs=(j["read_MiB"]+j["write_MiB"])*MIB/us/1000,
+                 sha256=row["code"]["sha256"])
+        if op in ("gate","down"):
+            j.update(useful_TOPs=R*H*D*(4 if op=="gate" else 2)/us/1e6)
+    return obs
+
+
 def read(path):
     return json.loads(path.read_bytes()) if path else None
 
@@ -118,6 +139,11 @@ if __name__=="__main__":
     parser.add_argument("out",type=Path)
     parser.add_argument("--profile",type=Path)
     parser.add_argument("--trace",type=Path)
+    parser.add_argument("--candidates",action="store_true")
     a=parser.parse_args()
-    data=facts(read(a.lab),read(a.profile),read(a.trace))
+    if a.candidates:
+        assert a.profile and not a.trace
+        data=candidates(read(a.lab),read(a.profile))
+    else:
+        data=facts(read(a.lab),read(a.profile),read(a.trace))
     with a.out.open("x") as f: f.write(json.dumps(data,allow_nan=False)+"\n")
