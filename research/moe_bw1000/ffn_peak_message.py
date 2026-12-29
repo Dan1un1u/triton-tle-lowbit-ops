@@ -51,7 +51,8 @@ def unpack128(msg):
 def counts(codes,n,depth):
     """codes[g,d] describes the positive BF16 word (LOW+g-d) for peak LOW+g.
 
-    At candidate local peak l, allowed completions cover l .. l+depth.
+    At candidate local peak l, completions beyond l+depth give all zeros.
+    The caller establishes this either analytically or by a full device sweep.
     For each adjacent pair y,y-1 at or below l, find the *last* peak g
     where they differ. It is a witness for l if g>=l, since d=g-y<depth.
     Monotonicity and the trailing zeros then give the exact class count.
@@ -100,7 +101,58 @@ def aggregate(codes,n=COUNT,depth=SPAN):
                 single_peak=hist[n//2])
 
 
-def measure(verified):
+def full_domain(codes,peaks,y,verified):
+    """Prove the zero tail on the actual kernel for every legal completion.
+
+    For global peak g, the union over all feasible local peaks of the
+    allowed magnitudes is contained in [LOW-SPAN, g]. Test this superset.
+    """
+    import numpy as np
+    import torch
+    import ffn_ops as ops
+    from moe_next import binary_id
+    width=COUNT+2*SPAN
+    rows=(2*width+766)//767
+    assert int(peaks[-1])-(LOW-SPAN)==width-1
+    checked=launches=0
+    for base in range(0,len(peaks),512):
+        p=peaks[base:base+512]
+        n=len(p)
+        words=p[:,None]-np.arange(width,dtype=np.int32)
+        legal=words>=LOW-SPAN
+        # Pad all unused elements with zero. Signed zero also encodes to zero.
+        words=np.where(legal,words,0).astype(np.int16)
+        mat=np.zeros((n,rows,768),dtype=np.int16)
+        mat[:,:,-1]=p[:,None]
+        data=np.zeros((n,rows*767),dtype=np.int16)
+        data[:,:width]=words
+        data[:,width:width*2]=words.astype(np.int32)-32768
+        mat[:,:,:-1]=data.reshape(n,rows,767)
+        assert n*rows<=len(y)
+        y[:n*rows].view(torch.int16).copy_(torch.from_numpy(mat.reshape(-1,768)))
+        stamp={}
+        q,s=ops.encode(y,stamp)
+        assert binary_id(stamp["encode"])==verified
+        scale=s[:n*rows].view(n,rows)
+        assert bool((scale>0).all()) and bool((scale==scale[:,:1]).all())
+        got=q[:n*rows].cpu().numpy().reshape(n,rows,768)
+        assert (got[:,:,-1]==127).all()
+        out=got[:,:,:-1].reshape(n,-1)
+        expect=np.zeros((n,width),dtype=np.int8)
+        expect[:,:codes.shape[1]]=codes[base:base+n]
+        assert not expect[~legal].any()
+        assert np.array_equal(out[:,:width],expect)
+        assert np.array_equal(out[:,width:width*2],-expect)
+        assert not out[:,width*2:].any()
+        checked+=int(legal.sum())*2
+        launches+=1
+    assert checked==len(peaks)*(SPAN+1+width)
+    return dict(global_bounds_log2=[-32,40],lowest_word=LOW-SPAN,
+                offset_max=width-1,verified_signed_pairs=checked,
+                launches=launches,upper_bound_exclusive=True,zero_tail=True)
+
+
+def measure(verified,full=False):
     import numpy as np
     import torch
     import ffn_ops as ops
@@ -134,6 +186,8 @@ def measure(verified):
     assert np.array_equal(codes,-data[:,columns:2*columns]) and not data[:,2*columns:].any()
     assert not codes[:,1023:].any()
     stats=aggregate(codes)
+    if full:
+        stats["full_domain"]=full_domain(codes,peaks,y,verified)
     assert stats["single_peak"]==2045 and stats["bits"]==1418
     assert COUNT==2**13 and 13+8+127*11==stats["bits"]
     stats.update(peak_bits=13,position_and_sign=8,remaining_delta_bits=127*11,
