@@ -1,0 +1,186 @@
+{
+ "build": {
+  "ffn_route": {
+   "source": "2373b15387b417991f3cb61c241f45b7d5bebe82adb409e145d949a8fed914f7",
+   "binary": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+   "seconds_with_isa": 4.160477638244629,
+   "isa": "1e7f95b922c7cfe0367a226d1c1264d4a47ddeb33381237d8e38b42349a081b2",
+   "size": 34168
+  },
+  "ffn_tail": {
+   "source": "f442ec3591c3bd1997d5c0246640a8cf1d88b567dc8a6db49d4302acc51f1f86",
+   "binary": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+   "seconds_with_isa": 23.246441140770912,
+   "isa": "0b99dcfa0a90b9446f28794c0987b164ee36dc5078e75fe2a458794698acfd04",
+   "size": 549096
+  },
+  "ffn_rank": {
+   "source": "eec494cdef77e565bf0c6f2893115710092dff99377d71fa63f445d4ff0cc8e8",
+   "binary": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "seconds_with_isa": 11.838418681174517,
+   "isa": "986c8f313007154804f25298c79aff4001675a995302590a5300db4708707932",
+   "size": 282984
+  }
+ },
+ "runs": {
+  "m140dpair": {
+   "study": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "requests": "3f66c9d89e1320b26b0cdd5bb0e6014966da1f9aafc0b3cb957c16d3943e63ac",
+   "device": "334c891a83184d544561301a0caaf658a9b68f82c4d2ebb949c2144e6b278744",
+   "task": "natural",
+   "standalone": false,
+   "single_copy": false,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "repack_and_check_s": 0.1653263419866562,
+    "bytes": 9663676416,
+    "extra_allocated": 9663676416
+   },
+   "additional_graph_bytes": 23068672,
+   "additional_graph_capture_s": 0.18466221913695335,
+   "observation_period_s": 0.5,
+   "inputs": 768,
+   "time_to_warmup_s": 298.466772986,
+   "time_to_samples_s": 314.585063499,
+   "warmups": 4,
+   "preparation": {
+    "samples": 629,
+    "median_mib": 30181.3828125,
+    "max_mib": 45400.265625
+   },
+   "measured": {
+    "samples": 4616,
+    "median_mib": 45400.265625,
+    "max_mib": 45400.265625
+   },
+   "load_weights_s": 84.1,
+   "engine_init_s": 16.6
+  },
+  "m140xpair": {
+   "study": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+   "requests": "f121259f02d98fec336c536e11de1f560dcd1c5afa47d01e01176b11827c110a",
+   "device": "a0f73019099bb80feddef8347da1ce9671a51ee628501b30111b50981d8e5d60",
+   "task": "natural",
+   "standalone": false,
+   "single_copy": false,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "repack_and_check_s": 0.16534903272986412,
+    "bytes": 9663676416,
+    "extra_allocated": 9663676416
+   },
+   "additional_graph_bytes": 23068672,
+   "additional_graph_capture_s": 0.18429869413375854,
+   "observation_period_s": 0.5,
+   "inputs": 768,
+   "time_to_warmup_s": 299.678621533,
+   "time_to_samples_s": 315.85287711200004,
+   "warmups": 4,
+   "preparation": {
+    "samples": 631,
+    "median_mib": 30181.37890625,
+    "max_mib": 45400.23828125
+   },
+   "measured": {
+    "samples": 4620,
+    "median_mib": 45400.23828125,
+    "max_mib": 45400.23828125
+   },
+   "load_weights_s": 88.56,
+   "engine_init_s": 16.85
+  },
+  "m140deployb": {
+   "study": "c8095e92db8941ae9048e945ba6ef8ec7dbfb39d",
+   "requests": "4dee5d0572d1a18df1e6e64fcf367efb1c7c109efb809c2973661e7f17bc998b",
+   "device": "216a70a23871e237436de7c46d64af934cbf91c6347f17a562f0d8c0652ac3c1",
+   "task": "natural",
+   "standalone": true,
+   "single_copy": true,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "968bfa88985b5e5264c73e2a6b9e10eb548a0b58d7625924ac6b14d1e56d8ee5",
+     "bytes": 549096
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "bytes": 9663676416,
+    "repack_and_check_s": 0.21214402094483376,
+    "per_layer": true,
+    "extra_allocated": 0,
+    "largest_live_scratch": 402653184,
+    "pointers_unchanged": true
+   },
+   "additional_graph_bytes": 0,
+   "additional_graph_capture_s": 0.0,
+   "observation_period_s": 0.5,
+   "inputs": 384,
+   "time_to_warmup_s": 315.13070638600004,
+   "time_to_samples_s": 320.99017711000005,
+   "warmups": 2,
+   "preparation": {
+    "samples": 642,
+    "median_mib": 30181.3828125,
+    "max_mib": 36680.12109375
+   },
+   "measured": {
+    "samples": 2264,
+    "median_mib": 36680.12109375,
+    "max_mib": 36680.12109375
+   },
+   "load_weights_s": 79.45,
+   "engine_init_s": 17.24
+  }
+ }
+}

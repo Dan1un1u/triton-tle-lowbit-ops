@@ -78,7 +78,7 @@ def make(folder, prefix, destination, face, bold):
     label(35, 32, "BW1000    /    Qwen3-30B-A3B-Instruct-2507    /    MoE 专项", 12, pos, True)
     num(1045, 32, f"S296   →   {ident}     ·     "+a["study"][:12], muted)
     net = fixed["wall"]["saved_ms"]
-    head = f"整请求净省 {net:.2f} ms，主要来自 Prefill 的两次专家投影"
+    head = f"固定轨迹下整请求净省 {net:.2f} ms，主要来自 Prefill 的两次专家投影"
     label(35, 73, head, 24, ink, True, width=1000)
     label(35, 100, "单卡 TP=1    ·    并发 1    ·    32,768 输入    ·    128 输出    ·    8,192 分块    ·    关闭前缀缓存    ·    每请求重放 127 次 Decode 图", 12, muted)
     rect(35, 119, 1010, 100, "#EDF4F6")
