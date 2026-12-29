@@ -202,3 +202,19 @@ python3 -B "$study/$m/loops.py" "$root/jobs/rows" "$root/rows-loops.json"
 ```
 
 `M` 为 INT8 MMAC，`R/W` 为 LDS 读写，`V` 为全局载入，`B` 为屏障，`lN/vN` 表示相应等待计数器阈值。完整展开的对象可以没有回边，循环条目为空时不代表零计算。只凭静态计数不能断言时延。
+
+## M47 的逐位检查、图重放及厂商对照
+
+重放本轮数据时使用 `fc784c3b3ba8` 的独立源码，并沿用上面的 S296 干净源、个人输出目录和四组真实输入。下面每组 `cli` 都会在个人容器内编译或加载本轮开关，保持固定的 8K 分块和 127 次重放。
+
+```bash
+cli op45 --inputs "$cap" --arms s296 px27 d41 gd41 seed45 seed45p x45 w45 all45 --rounds 15 lab --parts --boundary --burst 3
+cli model47 --telemetry --arms s296 seed45p+cross --op-proof "$root/jobs/op45" --rounds 16 --verify-projection --profile-pair fixed
+python3 -B "$study/$m/tally.py" "$root/jobs/model47" "$root/m47.json"
+python3 -B "$study/$m/paired_trace.py" "$root/jobs/model47" "$root/m47-timing.json"
+python3 -B "$study/$m/device_stats.py" "$root/jobs/model47" "$root/m47-dev.json"
+cli pmc47 --inputs "$cap" --arms s296 px27 seed45p --rounds 5 lab --pmc
+cli op38 --telemetry --inputs "$cap" --arms s296 px27 seed45p --rounds 17 lab --vendor-solution 13001+23001 --parts --boundary --burst 3
+```
+
+环节计数由 `flow.candidates` 合并 `op45/ffn-lab.json` 和 `pmc47/ffn-pmc.json`。传入解析后的字典即可，函数会先核对编译对象和输入。单算子 proof 与整模应从同一版源码复跑，新提交不要继续复用旧 proof。

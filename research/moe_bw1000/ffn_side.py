@@ -55,12 +55,18 @@ def trial(paths,r,args,load,oracle,check):
     keys=["px27",*args.side]
     assert len(set(keys))==len(keys)
     r.update(phase="one_operand_direct",diagnostic=True)
+    if any(k.startswith("direct_") for k in keys):
+        from ffn_stripe import study
+        proof=dict(libraries={},bus=r["bus"],study=r["study"])
+        study(proof)
+        assert proof["verified"] and all("lane" in proof["maps"][k]["maps"] for k in (22,24,32,34)),proof
+        r.update(phase="buffer_to_lds",precheck=proof)
     for n in keys[1:]:
         name,sep,mode=n.partition("_")
         if sep:
-            assert name in ("side","ring") and mode.isdigit() and 1<=int(mode)<=dict(side=8,ring=6)[name]
+            assert name in ("side","ring","direct") and mode.isdigit() and 1<=int(mode)<=dict(side=8,ring=6,direct=6)[name]
             r["libraries"][name]=get("ffn_"+name)[1]
-        else: assert name in ("p27","pr27")
+        else: assert name in ("p27","pr27","seed45p","joint49")
     def save(): Path("ffn-side.json").write_text(json.dumps(r,allow_nan=False)+"\n")
     for path in paths:
         d=load(path)
@@ -83,7 +89,8 @@ def trial(paths,r,args,load,oracle,check):
                 if "_" in key:
                     probe=native(d,gate,key,maps,d["mid"],d["scale"],poison=True)
                     assert torch.isfinite(probe).all(),("partial write",label,key)
-                    assert torch.equal(probe.view(torch.int16),expected.view(torch.int16))
+                    assert torch.equal(probe.view(torch.int16),expected.view(torch.int16)),(
+                        "bit mismatch",key,label,int((probe.view(torch.int16)!=expected.view(torch.int16)).sum()))
                     del probe
                 def run(k=key):
                     return native(d,gate,k,maps,d["mid"],d["scale"])
