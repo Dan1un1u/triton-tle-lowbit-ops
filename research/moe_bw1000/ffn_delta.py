@@ -3,7 +3,7 @@
 Keep two sign/magnitude gap codes in three bytes; L and H are separate
 planes. This is intentionally an internal representation, never an output
 format for BF16 consumers. A clipped endpoint must round to activation
-code 0 for every larger row peak. See delta_bound.py for the finite domain.
+code 0 for every larger row peak. See ffn_delta_bound.py for the finite domain.
 """
 import torch
 import triton
@@ -130,7 +130,9 @@ def output(d,meta,key,ptr=None,poison=False):
 
 
 def study(paths,r,args,*ops):
-    from delta_bound import bound
+    from ffn_delta_bound import bound
+    from ffn_deferred import measure
+    r["deferred"]=measure(r["reference"]["encode"])
     dst=torch.empty((32768,2),dtype=torch.int8,device="cuda")
     r["endpoints"]={}
     for distance in (1022,1023,1024):

@@ -128,7 +128,7 @@ class AuditTest(unittest.TestCase):
             dw_budget.screen(pre,dec)
 
     def test_minimal_bf16_interval(self):
-        from delta_bound import bound
+        from ffn_delta_bound import bound
         from fractions import Fraction
         self.assertEqual(bound(1023),(Fraction(16383,32768),1152))
         self.assertGreater(bound(1022)[0],Fraction(1,2))
@@ -1010,6 +1010,50 @@ class AuditTest(unittest.TestCase):
 
 
 class SegmentLayout(unittest.TestCase):
+    def test_deferred_peak_states(self):
+        from ffn_deferred import grid,ideal,round_even
+        words,peaks=grid()
+        self.assertEqual((len(set(words)),len(set(peaks))),(2051,1025))
+        self.assertEqual(round_even(1,254),0)
+        self.assertEqual(round_even(3,254),2)
+        self.assertEqual(round_even(5,254),2)
+        r=ideal()
+        self.assertEqual(r["1"]["states"],255)
+        self.assertEqual(r["2"]["states"],445)
+        self.assertEqual(r["1025"]["states"],2045)
+        self.assertEqual(r["1025"]["symbol_bits"],11)
+        self.assertEqual(r["1025"]["block_bits"],1397)
+
+    def test_runtime_files_import_other_included_modules(self):
+        # A local host-only helper is not copied into a replay container.
+        import ast
+        here=Path(__file__).parent
+        local={p.stem for p in here.glob("*.py")}
+        for f in here.glob("ffn_*.py"):
+            for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if isinstance(node,ast.ImportFrom):
+                    self.assertFalse(node.module in local and not node.module.startswith("ffn_"),
+                                     (f.name,node.module))
+                if isinstance(node,ast.Import):
+                    for item in node.names:
+                        self.assertFalse(item.name in local and not item.name.startswith("ffn_"),
+                                         (f.name,item.name))
+
+    def test_invalid_clock_excludes_complete_estimate(self):
+        from ffn_intervals import population
+        from exposure import bracket
+        good=population([1,3],[3,5],[128<<23,16<<23],1,8,1,1)
+        bad=population([1,3],[2,1],[128<<23,16<<23],1,8,1,1)
+        self.assertTrue(good["valid"])
+        self.assertFalse(bad["valid"])
+        got=bracket([good]*7,8)
+        self.assertEqual(got["mean_waves"],[8.]*7)
+        self.assertEqual(got["short_cta_area_fraction"],.5)
+        invalid=bracket([good]*6+[bad],8)
+        self.assertFalse(invalid["valid"])
+        self.assertEqual(invalid["invalid"],1)
+        self.assertNotIn("mean_waves",invalid)
+
     def test_projected_vector_rewrites_preserve_the_slot(self):
         from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,PITCH,EXACT,physical
         for arm in (*GROUPED,*GATE_PAIR,*DOWN_PAIR):
