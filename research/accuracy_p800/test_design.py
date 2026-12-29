@@ -28,6 +28,19 @@ class TestStudy(unittest.TestCase):
             self.assertEqual(len(ids),192)
             self.assertTrue(all(i%4==key%4 for key,i in enumerate(ids)))
 
+    def test_exact_macro_signs(self):
+        from itertools import product
+        import numpy as np
+        import decision
+        labels=np.array(["lookup","hotpot","hotpot","squad","squad","squad"])
+        w=np.array([6,3,3,2,2,2])
+        for d in ([1,0,0,1,-1,1],[-1,1,1,0,0,0],[0]*6,[1]*6):
+            abs_stat=lambda v: abs(int(w@v))
+            active=[weight for weight,x in zip(w,d) if x]
+            combos=list(product((-1,1),repeat=len(active)))
+            ref=sum(abs(sum(x*y for x,y in zip(s,active)))>=abs_stat(d) for s in combos)/len(combos)
+            self.assertEqual(decision.swap_test(labels,np.array(d)),ref)
+
     def test_grid(self):
         import variant as v
         for kind in ("reverse", "shift"):
