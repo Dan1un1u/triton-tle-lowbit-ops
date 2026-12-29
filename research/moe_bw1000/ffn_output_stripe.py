@@ -21,7 +21,8 @@ from ffn_quarter_dw import _multiply, _store4
 from moe_next import binary_id
 import ffn_ops as ops
 
-CASES={"pd16":0,"mirror":2048,"xor_column":-1,"xor_slow":-2,"xor_row":-3,"swap":-4}
+CASES={"pd16":0,"mirror":2048,"xor_column":-1,"xor_slow":-2,"xor_row":-3,
+       "swap":-4,"raw_xor":-5}
 
 
 @triton.jit
@@ -59,7 +60,7 @@ def logical(y,n):
     if n>=0: return y
     row=torch.arange(65536,device=y.device)[:,None]
     col=torch.arange(8,device=y.device)[None,:]
-    if n==-1: src=row*8+(col^(row%8))
+    if n in (-1,-5): src=row*8+(col^(row%8))
     elif n==-2: src=row*8+(col^((row//8)%8))
     elif n==-3: src=(row^col)*8+col
     elif n==-4: src=(row//8*8+col)*8+row%8
@@ -120,6 +121,8 @@ def study(paths,r,args,load):
             item["checks"][key]=fail
             if not any(fail): buf[key]=v
         assert {"pd16","mirror"}<=set(buf)
+        if "raw_xor" in buf and "xor_column" in buf:
+            assert not mismatch(buf["xor_column"],buf["raw_xor"])
         for meter,call in (("write",produce),("read",lambda k:consume(buf[k],k)),
                            ("chain",lambda k:consume(produce(k),k))):
             trial,obs=paired({k:lambda name=k:call(name) for k in buf},rounds=r["rounds"],burst=args.burst)

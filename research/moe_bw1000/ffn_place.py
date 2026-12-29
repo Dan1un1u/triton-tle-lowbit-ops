@@ -15,12 +15,15 @@ import ffn_ops as ops
 def _address(rows,cols,BAND:tl.constexpr,PITCH:tl.constexpr):
     if BAND<0:
         # M126 changes only the positions of a 256-BF16 column panel.
-        if BAND==-1:
+        if BAND==-5:
             return (rows[:,None]*2048+cols[None,:])^((rows[:,None]&7)*256)
+        elif BAND==-1:
+            return rows[:,None]*2048+((cols[None,:]//256)^(rows[:,None]&7))*256+cols[None,:]%256
         elif BAND==-2:
-            return (rows[:,None]*2048+cols[None,:])^(((rows[:,None]>>3)&7)*256)
+            return (rows[:,None]*2048+((cols[None,:]//256)^((rows[:,None]>>3)&7))*256
+                    +cols[None,:]%256)
         elif BAND==-3:
-            return (rows[:,None]*2048+cols[None,:])^(((cols[None,:]>>8)&7)*2048)
+            return (rows[:,None]^(cols[None,:]//256))*2048+cols[None,:]
         else:
             tl.static_assert(BAND==-4)
             return (rows[:,None]//8*16384+(cols[None,:]//256)*2048+
