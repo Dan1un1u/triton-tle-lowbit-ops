@@ -17,6 +17,10 @@ import confirm
 import decision
 import resolution
 import tables
+import casebook
+import tempfile
+import package_results
+import upstream_cases
 import decompose
 from analyse import as_rows
 from export import BINARIES
@@ -115,6 +119,16 @@ def verify_panel(folder):
     equivalent(load(folder/"decision.json"),decision.describe(folder))
     if (folder/"attribution.json").exists():
         equivalent(load(folder/"attribution.json"),decompose.run(data))
+    package_results.check_files(folder)
+    equivalent(load(folder/"retrieval.json"),package_results.retrieval_check(load(folder/"fields.json"),data))
+    if set("NM") <= set(data):
+        ids=load(BASE.parent/"ups.json")
+        equivalent(load(folder/"upstream.json"),upstream_cases.summarize(folder,folder,ids))
+    with tempfile.TemporaryDirectory() as scratch:
+        generated=Path(scratch)/"cases"
+        casebook.generate(folder,generated)
+        assert {p.name:p.read_bytes() for p in generated.glob("*")}=={
+            p.name:p.read_bytes() for p in (folder/"cases").glob("*")}
     print(folder.name,dict(sorted(tasks.items())))
 
 
