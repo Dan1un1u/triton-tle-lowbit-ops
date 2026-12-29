@@ -156,8 +156,15 @@ def trial(engine,report,args,plan):
                 replays=test["audit"]["graph_replays"])
         print("untimed comparison",actual["verified"],flush=True)
     if plan.get("release_row_control"):
-        assert plan["standalone"] and plan["packed_decode"] and not natural and len(arms)==1
-        assert report["projection_audit"]["verified"]["bit_differences"]==0
+        assert plan["standalone"] and plan["packed_decode"] and len(arms)==1
+        if natural:
+            assert plan["audit_dev"] and not plan.get("panel") and 3<=len(cases)<384
+            proofs=report["development_projections"]
+            assert set(proofs)=={"hotpot","squad","lookup"}
+            assert all(t["proof"]["verified"]["bit_differences"]==0 and
+                       t["proof"]["verified"]["launches"]==192 for t in proofs.values())
+        else:
+            assert report["projection_audit"]["verified"]["bit_differences"]==0
         released=report["single_copy"]=rpc(engine,"release_row_control",arms[0])
         if plan.get("pack_per_layer"):
             assert released["per_layer"] and not released["bytes_released"]

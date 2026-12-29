@@ -58,10 +58,47 @@ def summary(path,model=None):
     return data
 
 
+def single_copy(paired,alone):
+    """Validate a reloaded single-slot engine. Only the paired run is a speed comparison."""
+    full,plan=split(paired/"requests.json")
+    compact,solo=split(alone/"requests.json")
+    assert list(full)[0]=="s296" and len(full)==2
+    name,=compact
+    assert name==list(full)[1] and name.endswith("+cross")
+    assert not plan["standalone"] and solo["standalone"] and solo["release_row_control"]
+    assert plan["audit_dev"] and solo["audit_dev"] and plan["telemetry"] and solo["telemetry"]
+    for k in ("study","ref","overlay","launcher","runner","proof","decode_checked",
+              "packed_decode","decode_pair"):
+        assert plan[k]==solo[k],k
+    a=full[name]
+    b=compact[name]
+    assert a["ffn_graphs"]["overrides"]==b["ffn_graphs"]["overrides"]
+    assert b["ffn_graphs"]["capture_slots"]==[1] and b["single_copy"]["copies"]==1
+    reference,items=review(full["s296"])
+    checks={}
+    for k,x in (("paired",a),("standalone",b)):
+        v,inputs=review(x)
+        assert inputs==items and reference["bus"]==v["bus"]
+        v["identical_to_s296"]=sum(l["output_hash"]==r["output_hash"]
+                for l,r in zip(full["s296"]["samples"],x["samples"],strict=True))
+        assert v["identical_to_s296"]==v["n"]
+        assert v["correct"]==reference["correct"]
+        checks[k]=v
+    return dict(development=True,source=plan["study"]["source"],name=name,proof=plan["proof"]["sha256"],
+                paired_sha256=sha(paired/"requests.json"),solo_sha256=sha(alone/"requests.json"),
+                packing=b["ffn_graphs"]["packing"],single_copy=b["single_copy"],
+                paired_s296=reference,checked=checks,graph_replays=127)
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("official",type=Path)
     p.add_argument("dest",type=Path)
     p.add_argument("--model",type=Path)
+    p.add_argument("--single-copy",type=Path,help="Compare two development engines. First argument is the paired run.")
     a=p.parse_args()
-    save(a.dest,summary(a.official,a.model))
+    if a.single_copy:
+        if a.model: p.error("choose either --model or --single-copy")
+        save(a.dest,single_copy(a.official,a.single_copy))
+    else:
+        save(a.dest,summary(a.official,a.model))

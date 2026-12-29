@@ -342,6 +342,13 @@ class AuditTest(unittest.TestCase):
         solo=[x.replace("--decode-pair","--solo-decode") for x in common if x!="s296"]
         self.assertTrue(launch.parse(solo+opt).release_row_control)
         self.assertTrue(launch.parse(solo+["--pack-per-layer"]+opt).pack_per_layer)
+        compact=solo+"--packed-decode 62 --compact-proof z --release-row-control --pack-per-layer".split()
+        a=launch.parse(compact+"--limit 16 --audit-dev natural".split())
+        self.assertTrue(a.solo_decode and a.pack_per_layer and a.audit_dev)
+        for bad in ("--limit 16 natural","--limit 384 --audit-dev natural",
+                    "--limit 1 --audit-dev natural","--limit 4 --verify-projection natural"):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(compact+bad.split())
         for trial in (common,solo):
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
                 launch.parse(trial+["--pack-per-layer"]+opt[:-2]+["fixed"])

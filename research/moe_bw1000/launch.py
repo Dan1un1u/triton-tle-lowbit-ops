@@ -96,9 +96,10 @@ def parse(argv=None):
     from ffn_recipe import physical
     if bool(a.packed_decode)!=bool(a.compact_proof):
         p.error("bind both the actual packed mode and its operator proof")
-    if a.release_row_control and not (a.solo_decode and a.packed_decode and a.verify_projection
-                                      and a.task=="fixed"):
-        p.error("drop the control only after verifying both projections on a packed standalone fixed run")
+    fixed_check=a.task=="fixed" and a.verify_projection
+    natural_check=a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel
+    if a.release_row_control and not (a.solo_decode and a.packed_decode and (fixed_check or natural_check)):
+        p.error("single-copy requires a checked packed solo fixed or audited development run")
     if a.pack_per_layer and not a.release_row_control:
         p.error("per-layer packing requires the complete single-slot projection check")
     if a.task in ("fixed","natural"):
@@ -129,8 +130,8 @@ def parse(argv=None):
     if a.verify_projection and (a.task!="fixed" or len(a.arms)!=required or
             EXACT.get(a.arms[-1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("full projection replay requires the paired optimized Down path")
-    if a.audit_dev and (a.task!="natural" or a.panel or not 3<=a.limit<384 or len(a.arms)!=2 or
-            EXACT.get(a.arms[1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
+    if a.audit_dev and (not natural_check or len(a.arms)!=(1 if a.solo_decode else 2) or
+                        EXACT.get(a.arms[-1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("use --audit-dev only on the development subset with both optimized projections")
     return a
 

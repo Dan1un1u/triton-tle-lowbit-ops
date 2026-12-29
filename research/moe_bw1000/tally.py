@@ -76,7 +76,12 @@ def check_graphs(raw,plan):
     else:
         assert "shared_dw" not in x
     if plan.get("release_row_control"):
-        assert solo and packed and plan["task"]=="fixed" and plan["verify_projection"]
+        assert solo and packed
+        if plan["task"]=="fixed":
+            assert plan["verify_projection"] and not raw["natural"]
+        else:
+            assert plan["task"]=="natural" and raw["natural"] and plan["audit_dev"]
+            assert not plan.get("panel") and 3<=len(raw["samples"])<384
         single=raw["single_copy"]
         assert single["copies"]==1 and single["mode"]==layout
         if plan.get("pack_per_layer"):
@@ -174,7 +179,7 @@ def split(src):
         assert raw["natural"] and not plan.get("panel")
         refs=raw["development_projections"]
         assert set(refs)=={"squad","lookup","hotpot"}
-        candidate=arms[1]
+        candidate=arms[-1]
         for domain,case in refs.items():
             checked=case["proof"]
             assert checked["arm"]==candidate and checked["calls"]==192 and case["replays"]==127
