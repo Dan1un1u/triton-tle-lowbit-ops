@@ -464,3 +464,16 @@ python3 -B "$m/profile_figure.py" "$m/evidence" m140 "$root/BW1000-M140-profile.
 ~~~
 
 生成器按提交号和实测请求记录核对时延，重算同卡配对区间、时间线和厂商单算子比。上方为交替轨迹均值，下方为计时外的另一轮时间线和四组真实投影回放。自然题数据单独核对。
+
+## 核对 HIP 动态库内的实际机器码
+
+在原 DTK 镜像里运行 [hip_decode_isa.py](hip_decode_isa.py)。脚本先将报告与目录内的库文件逐一比对，再从 .hip_fatbin 取出 gfx936 镜像。每个目标函数的反汇编必须覆盖符号的全部字节，逐个指令字需与设备 ELF 的正文吻合。顺序号表示静态指令位置，不能用作周期计数。命令在包含新工具的研究检出中准备，`IMAGE` 为原有本地官方镜像，`SOURCE_DIR` 为该检出绝对路径。
+
+~~~bash
+docker run --rm --pull never --network none --cap-drop ALL --read-only \
+    --tmpfs /tmp:rw,size=512m --mount "type=bind,source=$root/jobs/trial-co,target=/proof,readonly" \
+    --mount "type=bind,source=$SOURCE_DIR/$m,target=/study,readonly" \
+    --entrypoint python3 "$IMAGE" -B /study/hip_decode_isa.py /proof compact > "$root/compact-isa.json"
+~~~
+
+可换成 M171 或 M172 的任务目录，并分别用 `schedule` 与 `handoff`。两个诊断命令都使用 `--lab-compact-control` 指向独立复跑通过的 `trial-co`。如需证明模型加载身份，还应将 `library` 与实际模型的 `ffn-plan.json` 和推理前检查的加载结果对齐。

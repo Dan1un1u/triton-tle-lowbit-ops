@@ -1525,6 +1525,22 @@ class SegmentLayout(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tr.infer(bad)
 
+    def test_final_code_verifies_isa_length_order_and_words(self):
+        from hip_decode_isa import analyze
+        fields={"wavefront_size":64,"sgpr_count":20,"vgpr_count":76,
+                "group_segment_fixed_size":512,"private_segment_fixed_size":0,
+                "vgpr_spill_count":0,"sgpr_spill_count":0}
+        notes="k.kd\n"+"\n".join(f".{k}:   {v}" for k,v in fields.items())
+        text=("0000 <k>:\n  global_load_dword v0 // 0000: DC508000 030C0001\n"
+              "  s_endpgm // 0008: BF810000\n")
+        code=bytes.fromhex("008050dc01000c03000081bf")
+        blob=dict(symbols={"k":(0,len(code))},image=code,meta=notes,offset=0,dis=text)
+        self.assertEqual(analyze(blob,"k")["load32"],[0])
+        for changed in (dict(dis=text.replace("0008:","0004:")),dict(image=code[::-1]),
+                        dict(dis=text.replace("s_endpgm","<unknown>"))):
+            with self.assertRaises(AssertionError):
+                analyze({**blob,**changed},"k")
+
     def test_paired_decode_writer_covers_both_operands_exactly(self):
         exposures=set()
         published=[]
