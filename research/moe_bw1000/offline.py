@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import tempfile
 import warnings
 
 import struct
@@ -40,7 +41,7 @@ def compile_one(f,setting):
     src=json.loads(f.with_suffix(".json").read_bytes())
     target=GPUTarget(**src["target"])
     assert (target.backend,target.arch,target.warp_size)==("hip","gfx936",64)
-    kwargs={k:src[k] for k in ("num_warps","num_stages","enable_fp_fusion","sched_latency") if k in src}
+    kwargs={k:src[k] for k in ("num_warps","num_stages","enable_fp_fusion","sched_latency","kpack") if k in src}
     assert not kwargs["enable_fp_fusion"]
     if setting=="delay": kwargs["sched_latency"]="mmac5-ds6"
     elif setting=="default": kwargs["sched_latency"]="none"
@@ -52,13 +53,34 @@ def compile_one(f,setting):
     elif setting=="wasp":
         kwargs.update(wasp_enabled=True,wasp_num_load_warps=4,wasp_num_mma_warps=kwargs["num_warps"])
     elif setting=="kpack2": kwargs.update(kpack=2)
-    else: assert setting=="control"
+    else: assert setting in ("control","range_none","range_x","range_w","range_out")
     base=f.with_suffix(".hsaco").read_bytes()
-    built=triton.compile(str(f),target=target,options=kwargs)
+    changes=0
+    if setting.startswith("range_"):
+        # Only remove a proof. Never assert that a pointer is narrower than
+        # its true allocation. The data and the runner remain untouched.
+        marker=", tt.pointer_range = 32 : i32"
+        source=f.read_text()
+        key=setting.split("_",1)[1]
+        if key=="none":
+            changed=source.replace(marker,"")
+        else:
+            target_name={"x":"X","w":"W","out":"Y"}[key]
+            changed=re.sub(r"(%"+target_name+r": !tt\.ptr<\w+> \{[^}]*?)"+re.escape(marker),
+                           r"\g<1>",source)
+        changes=source.count(marker)-changed.count(marker)
+        assert changes>0 and (key=="none" or changes==1)
+        with tempfile.TemporaryDirectory() as tmp:
+            ablation=Path(tmp)/f.name
+            ablation.write_text(changed)
+            built=triton.compile(str(ablation),target=target,options=kwargs)
+    else:
+        built=triton.compile(str(f),target=target,options=kwargs)
     text=code(built.asm["hsaco"])
     result=analyze(text,built.asm["amdgcn"],built.metadata.shared)
     result.update(original=sha256(base).hexdigest(),source=sha256(f.read_bytes()).hexdigest(),
                   match=text==code(base),mode=setting,options=kwargs,kernel=f.stem)
+    if changes: result["removed_pointer_proofs"]=changes
     return result
 
 

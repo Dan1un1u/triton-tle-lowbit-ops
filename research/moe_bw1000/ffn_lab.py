@@ -203,6 +203,7 @@ def main():
     parser.add_argument("--stages",action="store_true",help="Matched register, LDS and cache MMAC diagnostic")
     parser.add_argument("--width",action="store_true",help="Coalesce full rows without increasing padding")
     parser.add_argument("--xpanel",action="store_true",help="Token and K blocking on activation reads including re-layout")
+    parser.add_argument("--dwpanel",action="store_true",help="Down lane and persistent weight layouts, measured with merge")
     parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
@@ -241,6 +242,10 @@ def main():
     if args.stripe:
         from ffn_stripe import study
         study(report)
+        return
+    if args.dwpanel:
+        from ffn_dwpanel import study
+        study(paths,report,args,load)
         return
     if args.xpanel:
         from ffn_xpanel import study
