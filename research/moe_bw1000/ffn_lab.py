@@ -290,6 +290,7 @@ def main():
     parser.add_argument("--reduction-tree",action="store_true",help="M147 distinguish addressing from FP32 order")
     parser.add_argument("--return-screen",action="store_true",help="M159 Down-to-merge transport accuracy only")
     parser.add_argument("--transport",action="store_true",help="M160 actual Down publication and merge ablation")
+    parser.add_argument("--ratio-grid",action="store_true",help="M163 verify integer codes over the BF16 exponent range")
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
@@ -364,6 +365,9 @@ def main():
     if args.transport:
         from ffn_return_test import study
         return study(paths,report,args,load)
+    if args.ratio_grid:
+        from ffn_ratio_device import study
+        return study(report)
     if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
         import ffn_round
         ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())

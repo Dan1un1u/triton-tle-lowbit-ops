@@ -401,6 +401,21 @@ class AuditTest(unittest.TestCase):
                     if i<639: seen.add((i,j))
                 self.assertEqual(seen,goal)
 
+    def test_ratio_bound(self):
+        import struct
+        from ffn_exact_ratio import prove,nearest,check_multiplier,MIN_E,MAX_E
+        z=prove()
+        self.assertEqual(z["half"],dict(other=127,power=127))
+        self.assertEqual(z["smallest_gap"],[1,64516])
+        self.assertEqual(nearest(125,2),62)
+        self.assertEqual(nearest(127,2),64)
+        for e in range(MIN_E,MAX_E):
+            self.assertEqual(check_multiplier(e*128+126,(260-e)<<23),0)
+        word=127*128
+        raw=struct.unpack("I",struct.pack("f",z["bias"]))[0]
+        self.assertGreater(check_multiplier(word,raw),0)
+        with self.assertRaises(AssertionError): check_multiplier(word,raw-128)
+
     def test_return_bounds(self):
         from ffn_return_bounds import verify,exponent
         self.assertEqual(verify(),32639)
