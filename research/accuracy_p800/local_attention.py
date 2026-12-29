@@ -80,6 +80,39 @@ def guard(st):
     return mask
 
 
+def exponent_edges(raw,sx,sy,ctr,causal,gain,valid,stable,fast,keep,delta):
+    """Change one operation at a time on the *same* non-repaired rows.
+
+    With causal gain restored the arbitrary row anchor cancels in an exact
+    normalization. Repeat the multiplication order of pv_rounding.fast_weights.
+    Midpoints are analytical decompositions, not separately deployed kernels.
+    """
+    if not bool(keep.any()):
+        return 0,0,0.
+    rg=math.log(gain)
+    scaled=(raw/160000.).half()
+    scaled.mul_((sx*160000.).half()).mul_(sy.half())
+    lower=torch.where(causal,(ctr+rg-20.8125).half(),(ctr-20.8125).half())
+    coord=(scaled-lower).float()[keep]
+    shift=torch.where(causal[keep],rg,0.)
+    visible=valid[keep]
+    assert torch.isfinite(coord[visible]).all()
+    def normalize(z):
+        return torch.softmax(z.masked_fill(~visible,-torch.inf),dim=-1)
+    unscaled=stable[keep]
+    with_scale=normalize(scaled.float()[keep])
+    full=normalize(coord-20.8125+shift)
+    bounded_arg=(coord.clamp(0.,1023/32.)-20.8125).clamp_max(math.log(65504.))
+    bounded=normalize(bounded_arg+shift)
+    delta("scale_chain_P",unscaled,with_scale)
+    delta("coordinate_rounding_P",with_scale,full)
+    delta("coordinate_limits_P",full,bounded)
+    delta("table_rounding_P",bounded,fast)
+    lo=visible&(coord<0)
+    hi=visible&(coord>20.8125+math.log(65504.))
+    return int(lo.sum()),int(hi.sum()),float(full[lo|hi].sum())
+
+
 def compare_rows(cache,st):
     q,k,v,qs,ks = (st[n] for n in ("q","k","v","qs","ks"))
     q0,qc,sq0 = cache["q"]
@@ -96,6 +129,7 @@ def compare_rows(cache,st):
     n = 0
     clipped = 0
     missing = 0.
+    low,high,lost_clip=0,0,0.
     repairs = guard(st)
     inverse = st["inverse"].long().view(512,512)
     centers = st["center"].float().flatten()
@@ -154,14 +188,20 @@ def compare_rows(cache,st):
             denom = live.sum(1,keepdim=True)
             assert (denom[keep]>0.).all() and denom[keep].isfinite().all()
             fast = live[keep]/denom[keep]
+            below,above,weight=exponent_edges(raw,sx,sy,ctr,causal,g,valid,s,fast,keep,delta)
+            low+=below
+            high+=above
+            lost_clip+=weight
             missing += float(s[keep][fast==0].sum())
             n += int(keep.sum())
             delta("EW16_probability_unrepaired",s[keep],fast)
             delta("EW16_PV_unrepaired",yk[keep],fast@vv)
             actual = st["output"][r,head].float()
+            delta("E_writeback_vs_normalized_fast_bf16",(fast@vv).bfloat16(),actual[keep])
             delta("E_vs_D_like_stable_bf16",stable.bfloat16(),actual)
             delta("E_vs_source_stable_bf16",y.bfloat16(),actual)
     return dict(cache_expand_l2=stepdiff,rows=32*len(ROWS),unrepaired=n,near_saturation=clipped,
+                below_table=low,above_limit=high,bounded_mass=lost_clip/max(n,1),
                 missed_mass=missing/max(n,1),l2={k: math.sqrt(a/b) if b else None for k,(a,b) in stats.items()})
 
 

@@ -283,6 +283,15 @@ class Trace:
         from backends.kunlun_p800 import packed_moe, down_sram_runtime, portable_runtime
         run, down, take = packed_moe._run_padded_experts, down_sram_runtime.try_down, portable_runtime._take_codes
 
+        mm=portable_runtime.scaled_int8_gemm
+
+        @wraps(mm)
+        def projected(codes,weight,scales,*args,**kw):
+            if self.current is not None and tuple(codes.shape)==(8192,4096):
+                self.keep("o_code",codes)
+                self.keep("o_step",scales)
+            return mm(codes,weight,scales,*args,**kw)
+
         def read_codes(x):
             ret = take(x)
             if self.current is not None:
@@ -311,6 +320,7 @@ class Trace:
                 self.keep("down", y, self.routes)
             return y
 
+        self.swap(portable_runtime, "scaled_int8_gemm", projected)
         self.swap(portable_runtime, "_take_codes", read_codes)
         self.swap(packed_moe, "_run_padded_experts", witness)
         self.swap(down_sram_runtime, "try_down", observe)

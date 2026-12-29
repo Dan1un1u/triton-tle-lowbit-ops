@@ -45,6 +45,21 @@ def projections(ref,candidate,model,compressed,cfg,layer):
              "input_encoded":relative(comp,actual.float()*steps.float()),
              "input_B_to_custom":relative(r("input_norm"),z("input_norm")),
              "post_B_to_custom":relative(r("post_norm"),z("post_norm"))}
+    # Hold the input of O fixed when comparing the two checkpoint weights.
+    # z("context") need not match r("context") since Attention is intervened on.
+    oc=z("context").float()
+    stored=z("o_code")
+    oscale=z("o_step")
+    assert stored.dtype==torch.int8 and oscale.shape==(len(oc),1)
+    oval=stored.float()*oscale.float()
+    ow,step=compressed(a+"o")
+    ofp=oc@model(a+"o").T
+    ow8=oc@(ow.float()*step.T).T
+    oq=mm8(stored,oscale,(ow,step))
+    score["o"]=dict(weight_only=relative(ofp,ow8),activation_extra=relative(ow8,oq),
+                    both=relative(ofp,oq),context_encoded=relative(oc,oval),
+                    predicted_vs_device=relative(z("output_proj"),nearest(oq)),
+                    B_to_custom_including_context=relative(r("output_proj"),z("output_proj")))
     true = dict(zip("qkv",r("qkv").split((4096,512,512),1)))
     final = dict(zip("qkv",z("qkv").split((4096,512,512),1)))
     slots = torch.tensor(ref[0]["positions"])[None,:] + torch.arange(4)[:,None]*8192
