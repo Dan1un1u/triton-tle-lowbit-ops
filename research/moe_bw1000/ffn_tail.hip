@@ -35,7 +35,17 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     static_assert(!Tune || (kind==60 && Sector==5 && N==4));
     // M134. Keep the 64-byte strip of the weight stationary. Transpose
     // the four activation words and their four consumers within each row.
-    const int source=(Tune&1)?(lane&48)+4*(lane&3)+((lane>>2)&3):lane;
+    // M153. Change which 256-byte strip or 1 KiB K panel each wave
+    // requests first. The physical N16 K64 panel remains unchanged.
+    // An xor of two or four subgroups is its own inverse. Dot partials
+    // are exact int32 so the mirrored permutation of activation words
+    // leaves the scales and all routed BF16 results unchanged.
+    constexpr bool rotate_col=(Tune&4)!=0;
+    constexpr bool rotate_k=(Tune&8)!=0;
+    static_assert(!(rotate_col||rotate_k) || !(Tune&3));
+    const int cphase=rotate_col?(route&3):0;
+    const int kphase=rotate_k?((route>>1)&3):0;
+    const int source=(Tune&1)?(lane&48)+4*(lane&3)+((lane>>2)&3):lane^(kphase<<4);
     constexpr bool Compact=kind>=60;
     constexpr bool Eight=Sector==3 || Sector==4 || Sector==6;
     constexpr bool Single=Sector==7;
@@ -64,15 +74,15 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     const V* weight=reinterpret_cast<const V*>(t.weight)+expert*2048*48;
     if constexpr(P==1) weight=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
     float step;
-    if constexpr(Early) step=t.step[expert*2048+col+Step*(sub%N)];
+    if constexpr(Early) step=t.step[expert*2048+col+Step*((sub%N)^cphase)];
     #pragma unroll
     for(int i=0;i<N;i++)
         #pragma unroll
         for(int k=0;k<Fetch;k++) {
             if constexpr(P==1) v[i][k]=weight[i*48+k*16];
             else {
-                int word=k*(Single?4:(Eight?8:16))+sub;
-                int offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+i*Step)*Q+word%Q;
+                int word=k*(Single?4:(Eight?8:16))+(sub^(kphase<<2));
+                int offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+(i^cphase)*Step)*Q+word%Q;
                 v[i][k]=weight[offset];
             }
         }
@@ -196,7 +206,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
             #pragma unroll
             for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
         }
-        values[route][col-first+Step*sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+        values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
     }
     __syncthreads();
     if(tid<Width && (!(2048%Width) || first+tid>=base)) {
@@ -336,6 +346,9 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         case 96: tail16<60,4,5,1><<<128,512,0,stream>>>(t);break;
         case 100:tail16<60,4,5,2><<<128,512,0,stream>>>(t);break;
         case 104:tail16<60,4,5,3><<<128,512,0,stream>>>(t);break;
+        case 108:tail16<60,4,5,4><<<128,512,0,stream>>>(t);break;
+        case 112:tail16<60,4,5,8><<<128,512,0,stream>>>(t);break;
+        case 116:tail16<60,4,5,12><<<128,512,0,stream>>>(t);break;
         #undef FOUR
         #undef S
         #define COHORT(I,N,P,F) case I: cohort<N,P,F><<<1024/N,64*N,0,stream>>>(t);break

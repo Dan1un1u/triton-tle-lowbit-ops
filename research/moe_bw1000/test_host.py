@@ -23,6 +23,31 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_packed_wave_mirror(self):
+        # At the N16 K64 address verify activation correspondence for
+        # every DOT4 and prove that each logical byte is consumed once.
+        for rotate in (0,4,8,12):
+            for route in range(8):
+                cp=(route&3) if rotate&4 else 0
+                kp=((route>>1)&3) if rotate&8 else 0
+                reads=set()
+                writes=[]
+                for lane in range(64):
+                    sub=(lane&3)+4*(lane//16)
+                    group=(lane//4)%4
+                    if sub<4:
+                        writes.append(group+4*(sub^cp))
+                    for i in range(4):
+                        for k in range(3):
+                            word=16*k+(sub^(kp<<2))
+                            addr=(word//4)*64+(group+(i^cp)*4)*4+word%4
+                            reads.add(addr)
+                            for p in range(4):
+                                act=64*k+((4*sub+p)^(kp<<4))
+                                self.assertEqual(act,4*word+p)
+                self.assertEqual(reads,set(range(16*48)))
+                self.assertEqual(sorted(writes),list(range(16)))
+
     def test_cta_order_is_bijective(self):
         from ffn_cta_table import TILES,WIDTHS,order,window_stats
         for n in (6,8):

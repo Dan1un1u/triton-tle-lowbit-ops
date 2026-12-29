@@ -134,6 +134,8 @@ def decode(cases,paths,plan,r,args):
     if quad: modes=[31,18,*range(quad,96,4)]
     scatter=getattr(args,"scatter_tail",False)
     if scatter: modes=[31,18,64,96,100,104]
+    phase=getattr(args,"phase_tail",False)
+    if phase: modes=[31,18,64,108,112,116]
     r["sector_map"]={m:(18 if m>=52 else 19+(m-40)%3 if m>=40 else m) for m in modes}
     if compact: r["sector_map"]={m:(60+(m-60)%4 if m>=60 else m) for m in modes}
     weights={}
@@ -188,6 +190,6 @@ def decode(cases,paths,plan,r,args):
         print("M85",name,t["us_per_layer"],flush=True)
     r["verified"]=True
     path="ffn-cohort.json" if cohort else "ffn-sectors.json" if sector else "ffn-shared-decode.json"
-    Path("ffn-scatter.json" if scatter else "ffn-quad.json" if quad else
+    Path("ffn-phase.json" if phase else "ffn-scatter.json" if scatter else "ffn-quad.json" if quad else
          "ffn-compact.json" if compact else path).write_text(
         json.dumps(r,allow_nan=False)+"\n")
