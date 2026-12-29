@@ -52,6 +52,8 @@ def split(src):
     raw=read(src)
     assert raw["complete"] and raw["arm"]=="ffn"
     plan=read(parent/"ffn-plan.json")
+    if "ffn_driver.py" in plan["overlay"]:
+        assert read(parent/"ffn-receipt.json")==dict(sha256=sha(src),complete=True)
     arms=raw["arms"]
     cross=any(k.endswith("+cross") for k in arms)
     if cross:

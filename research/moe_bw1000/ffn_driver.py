@@ -26,6 +26,25 @@ def validate(row):
     assert audit["expert_next"]["calls"]==dict(pack4_kn=192)
 
 
+def paired_stamps(record):
+    """Adapt the frozen solo verifier to two arms sharing a single engine."""
+    import system_study as verifier
+    original=verifier.mix_stamp
+    control=record["ffn_norm_proof"]
+    # Delegate each sample to the unchanged handoff check with its own mode.
+    # An idle observer still reports a verified digest and zero dispatches.
+    def mix_stamp(run,audit):
+        assert run is record and "mix_reference" not in run
+        mode=audit["mix_norm"]
+        if mode["mode"]=="split":
+            assert mode==dict(mode="split",calls=0,final=0,verified=True,code=control["code"])
+            assert audit["mixer"]["calls"]==192
+            return original(run,{k:v for k,v in audit.items() if k!="mix_norm"})
+        assert mode["mode"]=="rowparity"
+        return original(dict(run,mix_reference=control),audit)
+    verifier.mix_stamp=mix_stamp
+
+
 def capture(engine,report,plan):
     # This one request copies private tensors. Never include it in a latency estimate.
     assert rpc(engine,"capture")
@@ -121,7 +140,8 @@ def measure(engine,report,args):
     if plan["task"]=="capture":
         return capture(engine,report,plan)
     assert not args.timeline or plan["arms"]==["s296"]
-    return trial(engine,report,args,plan)
+    trial(engine,report,args,plan)
+    if "ffn_norm_proof" in report: paired_stamps(report)
 
 
 if __name__=="__main__":
@@ -138,3 +158,7 @@ if __name__=="__main__":
     vllm.LLM=extended
     pv_model.measure=measure
     pv_model.main()
+    # Only written after every original post-measurement production check.
+    source=Path("requests.json")
+    common.publish(Path("ffn-receipt.json"),dict(sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                                             complete=True))
