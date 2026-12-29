@@ -1,0 +1,132 @@
+"""MoE experiments layered on the exact qualified S296 source tree.
+
+Uses the handoff lock, device guards, image, runtime and device-local proofs.
+The overlay only adds ffn_* files and a small, hashed experiment plan.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+LAB=Path(__file__).resolve().parent
+ROOT=LAB.parents[1]
+PV=LAB.parent/"bw1000_pv"
+S296="bb1be271d6321ded5dea8f1c070b77fc6a4bc05d"
+sys.path.insert(0,str(PV))
+import next_run
+import runner
+import checkout_receipt
+
+
+def parse(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--gpu",required=True)
+    p.add_argument("--ref-src",type=Path,required=True,help="Clean worktree at "+S296[:8])
+    p.add_argument("--root",type=Path,required=True,help="Directory of original S296 proofs")
+    p.add_argument("--cases",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--inputs",type=Path,help="S296 MoE capture for operator benchmarks")
+    p.add_argument("--arms",nargs="+",default=["s296"])
+    p.add_argument("--op-proof",type=Path)
+    p.add_argument("--rounds",type=int,default=8)
+    p.add_argument("--limit",type=int,default=0)
+    p.add_argument("--timeline",action="store_true")
+    p.add_argument("--plan",action="store_true")
+    p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
+    p.add_argument("extra",nargs=argparse.REMAINDER)
+    a=p.parse_args(argv)
+    if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
+    if not 0<=a.limit<=384 or (a.limit and a.task not in ("natural","bf16","native")):
+        p.error("Use limit only on development generation panels")
+    if a.task in ("capture","bf16","native") and a.arms!=["s296"]: p.error("unexpected overlay")
+    if len(set(a.arms))!=len(a.arms) or a.rounds<1: p.error("duplicate arms or zero rounds")
+    if a.task=="lab" and not a.inputs: p.error("provide S296 capture with --inputs")
+    if a.task in ("natural","fixed") and any(x!="s296" for x in a.arms) and not a.op_proof:
+        p.error("bind a same-device verified operator result with --op-proof")
+    if a.timeline and (a.task!="fixed" or len(a.arms)!=1):
+        p.error("profile one fixed arm at a time, outside timing")
+    return a
+
+
+def command(a):
+    head=["--gpu",a.gpu,"--out",str(a.out.resolve())]
+    if a.task=="lab":
+        return head+["--inputs",str(a.inputs.resolve()),"moe",*a.extra]
+    if a.task in ("bf16","native"):
+        return head+["--inputs",str(a.cases.resolve()),a.task,"--natural","--limit",str(a.limit)]
+    step="bridge-natural" if a.task=="natural" else "bridge-fixed"
+    args=next_run.parser().parse_args([
+        "--gpu",a.gpu,"--root",str(a.root),"--cases",str(a.cases),"--arm","panel",
+        "--page","flip8","--policy","guard43","--gate","pack4_kn","--matched-controls",
+        "--rank-gate","87","--qkv-layout","dpp16","--o-rows","--epilogues","hidden","router","tail",
+        "--steps",step])
+    (raw,),_=next_run.design(args)
+    cmd=head+raw[raw.index("--out")+2:]
+    if step=="bridge-fixed":
+        if not a.timeline: cmd.remove("--timeline")
+        cmd[cmd.index("--rounds")+1]=str(1 if a.task=="capture" else a.rounds)
+    else:
+        cmd+=["--limit",str(a.limit)]
+    return cmd
+
+
+def digest(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+class Study:
+    def __init__(self,a):
+        self.args=a
+        self.ref=a.ref_src.resolve()/"research/bw1000_pv"
+        verify=checkout_receipt.check(a.ref_src,S296)
+        revision=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+        current=checkout_receipt.check(ROOT,revision)
+        assert digest(runner.REPLAY)==digest(a.ref_src/runner.REPLAY.relative_to(ROOT))
+        self.plan=dict(version=1,ref=verify,study=current,task=a.task,arms=a.arms,rounds=a.rounds,
+                       launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)))
+        self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
+        assert self.files and not any((self.ref/x.name).exists() for x in self.files)
+        self.plan["overlay"]={x.name:digest(x) for x in self.files}
+        if a.op_proof:
+            d=a.op_proof.resolve(strict=True)
+            assert (d/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
+            r=json.loads((d/"ffn-lab.json").read_bytes())
+            assert r["verified"] and r["ref"]==S296 and len(r["tests"])>=4
+            for x in self.files:
+                if x.name in r["contracts"]:
+                    assert digest(x)==r["contracts"][x.name]
+            assert set(a.arms)<=set(r["arms"])
+            self.plan["proof"]=dict(sha256=digest(d/"ffn-lab.json"),
+                                    binaries={k:r["binaries"][k] for k in a.arms})
+        if a.task=="lab":
+            assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
+            self.plan["index"]=digest(a.inputs/"index.json")
+
+    def stage(self,ns,commands):
+        if ns.action in ("model","stage"):
+            commands[ns.action][2]="/work/ffn_driver.py"
+        elif ns.action=="moe":
+            commands["moe"]=["ffn-lab","custom","/work/ffn_lab.py"]
+        else:
+            assert ns.action in ("bf16","native")
+        cmd="cp "+shlex.join([str(x) for x in self.files])+' "$out"/\n'
+        return cmd+"printf '%s\\n' "+shlex.quote(json.dumps(self.plan))+' > "$out/ffn-plan.json"\n'
+
+
+def main():
+    if not __debug__: raise RuntimeError("Assertions must be enabled")
+    a=parse()
+    cmd=command(a)
+    if a.plan:
+        print(shlex.join(cmd))
+        return
+    study=Study(a)
+    sys.argv=[str(PV/"runner.py"),*cmd]
+    runner.launch(HERE=study.ref,study=study)
+
+
+if __name__=="__main__":
+    main()

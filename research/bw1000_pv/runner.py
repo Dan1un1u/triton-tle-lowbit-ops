@@ -100,7 +100,8 @@ def stage_peer(peer, tested, current, source):
     return text, dict(source=pin["source"], proof=checks, primary=live, pci=a["pci"], image=a["image"])
 
 
-def launch():
+def launch(*, HERE=HERE, study=None):
+    """Optional research overlay. The default path and all proof checks stay intact."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--gpu", type=Path, required=True, help="An idle /dev/dri/renderD* node")
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
@@ -395,7 +396,7 @@ def launch():
         for filename in overlays[a.action]:
             base += 'cp "$repo"/research/bw1000_pv/' + filename + ' "$out"/\n'
     else:
-        base += '\ncp "$repo"/research/bw1000_pv/*.{hip,py,sh} "$out"/\n'
+        base += '\ncp ' + shlex.quote(str(source)) + '/*.{hip,py,sh} "$out"/\n'
     base += (
         "printf '%s\\n' "
         + shlex.quote(
@@ -758,6 +759,8 @@ def launch():
         assert all(r["with_mix"]["check"]["mix256"]["out_exact"] for r in report["tests"])
         assert len({r["mix256"]["sha256"] for r in report["tests"]}) == 1
         base += "cp " + shlex.quote(str(src / "moe.json")) + ' "$out/moe-proof.json"\n'
+    if study is not None:
+        base += study.stage(a, commands)
     if a.action in commands:
         base += (
             "docker_case "

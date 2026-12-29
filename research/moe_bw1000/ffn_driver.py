@@ -1,0 +1,97 @@
+"""Bind the research payload only after the original S296 shadow gates have passed."""
+import hashlib
+import json
+from pathlib import Path
+import statistics
+
+import pv_common as common
+import pv_model
+
+
+def rpc(engine,what,arm="s296"):
+    from ffn_live import control
+    value,=engine.collective_rpc(control,args=(what,arm),timeout=600)
+    return value
+
+
+def validate(row):
+    audit=row["audit"]
+    assert audit["graph_replays"]==127 and audit["pv"]["calls"]==192
+    assert [v for v in audit["scheduled_items"] if v>1]==[8192]*4
+    assert audit["decode_mv"]["modes"]["gate"]==87
+    assert audit["producer"]["method"]=="dpp16"
+    assert all(not audit[name]["shadow"] for name in ("hidden_qkv","norm_router","wave_tail"))
+    assert audit["expert_next"]["calls"]==dict(pack4_kn=192)
+
+
+def capture(engine,report,plan):
+    # This one request copies private tensors. Never include it in a latency estimate.
+    assert rpc(engine,"capture")
+    row=common.sample_request(engine,common.inputs()[0],common.sampler(),-2)
+    rec=rpc(engine,"finish")
+    validate(row)
+    audit=row["audit"]
+    rec["stamps"].update(gate=audit["expert_next"]["code"]["pack4_kn"],mix=audit["mixer"]["code"])
+    rec.update(profile="s296",graph_replays=127,reference=plan["ref"]["source"],
+               pv=report["binary"],dataflow=report["dataflow"])
+    common.publish(Path("moe-input/index.json"),rec)
+    common.publish(Path("untimed.json"),dict(untimed=True,audit=audit,record=rec))
+    report.update(arm="capture",capture_only=True,complete=True)
+    common.publish(Path("requests.json"),report)
+
+
+def trial(engine,report,args,plan):
+    arms=plan["arms"]
+    prompt=common.inputs()[0]
+    natural=args.natural
+    params=common.sampler(natural)
+    if natural:
+        cases,grade=common.read_inputs(args.shards,args.limit)
+        report["case_set"]=common.CASE_HASH
+        report["sampling"]=dict(temperature=params.temperature,min_tokens=params.min_tokens,
+                                max_tokens=params.max_tokens,ignore_eos=params.ignore_eos)
+    else:
+        cases=[None]*args.rounds
+    report.update(arm="ffn",arms=arms,ffn_proof=plan.get("proof"),order="alternating")
+    assert 1<=len(arms)<=2
+    for i in range(-2,len(cases)):
+        for arm in (arms if i%2==0 else reversed(arms)):
+            if arm!="s296": assert rpc(engine,"select",arm)
+            if natural:
+                item=cases[i][2] if i>=0 else None
+                row,ids=common.natural_request(engine,params,item[1] if item else prompt)
+                if item:
+                    row.update(shard=cases[i][0],index=cases[i][1],domain=item[0],score=grade(item,ids))
+            else:
+                row=common.sample_request(engine,prompt,params,i)
+            if arm!="s296":
+                obs=rpc(engine,"finish")
+                assert obs["arm"]==arm and obs["calls"]==192
+                assert obs["binaries"]==plan["proof"]["binaries"][arm]
+                row["ffn"]=obs
+            row.update(pair=i,arm=arm)
+            validate(row)
+            report["warmup" if i<0 else "samples"].append(row)
+            print(arm,i,*(round(row[k],6) for k in ("prefill_s","decode_s","wall_s")),flush=True)
+        if i<4 or i%8==7: common.publish(Path("requests.json"),report)
+    report["median"]={a:{k:statistics.median(s[k] for s in report["samples"] if s["arm"]==a)
+                         for k in ("prefill_s","decode_s","wall_s")} for a in arms}
+    report["complete"]=True
+    common.publish(Path("requests.json"),report)
+
+
+def measure(engine,report,args):
+    plan=json.loads(Path("ffn-plan.json").read_bytes())
+    assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in plan["overlay"].items())
+    assert args.mv_gate==87 and args.decode_pages=="flip8" and args.qkv_layout=="dpp16"
+    assert args.hidden_qkv and args.norm_router and args.wave_tail and args.o_rows
+    assert report["dataflow"]=="1153/256/pack4_kn" and args.prefill_map
+    if plan["task"]=="capture":
+        return capture(engine,report,plan)
+    assert not args.timeline or plan["arms"]==["s296"]
+    return trial(engine,report,args,plan)
+
+
+if __name__=="__main__":
+    pv_model.measure=measure
+    pv_model.main()

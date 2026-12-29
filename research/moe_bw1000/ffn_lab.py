@@ -1,0 +1,169 @@
+"""AB/BA graph measurements from the S296 route fixtures. Never publish private tensors."""
+import argparse
+import gc
+import hashlib
+import json
+import os
+from pathlib import Path
+import statistics
+import time
+
+import torch
+
+import gate_panel
+import moe_replay
+import moe_next
+from bench_five import paired
+import ffn_ops as ops
+from ffn_isa import inspect
+
+
+def check(d,ref,got):
+    c,s,y,z=got
+    rc,rs,ry,rz=ref
+    score=dict(code_diff=int((c!=d["mid"]).sum()),scale_diff=int((s!=d["scale"]).sum()),
+               down_diff=int((y!=d["down"]).sum()),out_diff=int((z!=d["out"]).sum()),
+               product_l2=moe_replay.l2(c.float()*s[:,None],rc.float()*rs[:,None]),
+               down_l2=moe_replay.l2(y,ry),output_l2=moe_replay.l2(z,rz))
+    score["exact"]=not any(score[n] for n in ("code_diff","scale_diff","down_diff","out_diff"))
+    score["ok"]=all(0<=score[n]<.01 for n in ("product_l2","down_l2","output_l2"))
+    return score
+
+
+def benchmark(fns,n,burst):
+    a,b=paired(fns,rounds=n,burst=burst)
+    del b
+    return a
+
+
+def utilization(counts):
+    n=counts.cpu().long()
+    result={}
+    for m in (32,64,128):
+        rounded=(n+m-1)//m*m
+        result[str(m)]=dict(util=float(n.sum()/rounded.sum()),rows=int(rounded.sum()),
+                            empty=int((n==0).sum()),underfilled=int(((n%m)>0).sum()),
+                            half_or_less=int((((n%m)>0)&(n%m<=m//2)).sum()))
+    return result
+
+
+def load(path):
+    raw=torch.load(path,weights_only=True,map_location="cpu")
+    d={k:t.cuda() if isinstance(t,torch.Tensor) else t for k,t in raw.items()}
+    assert torch.equal(d["inverse"][d["order"]],torch.arange(65536,device="cuda",dtype=torch.int32))
+    exp=torch.repeat_interleave(torch.arange(128,dtype=torch.int32,device="cuda"),d["counts"],
+                                output_size=65536)
+    d["ids"]=exp[d["inverse"].long()].view(8192,8)
+    order,counts=ops.sorting(d["ids"])
+    assert torch.equal(order,d["order"]) and torch.equal(counts,d["counts"])
+    return d
+
+
+def oracle(d):
+    w=gate_panel.original(d["w"],(16,64))
+    assert torch.equal(gate_panel.weight(w,(16,64)),d["w"])
+    return moe_replay.oracle(dict(d,w=w))
+
+
+def one(d,report,args):
+    name=d["call"]
+    ref=oracle(d)
+    stats=dict(site=name,load=utilization(d["counts"]),checks={},first_use_s={})
+    for arm in report["arms"]:
+        kernels={}
+        torch.cuda.synchronize()
+        t=time.perf_counter()
+        out=ops.forward(d,arm,kernels)
+        torch.cuda.synchronize()
+        stats["first_use_s"][arm]=time.perf_counter()-t
+        hashes={k:moe_next.binary_id(h) for k,h in kernels.items()}
+        if arm=="s296":
+            assert hashes==report["reference"],(hashes,report["reference"])
+        assert report["binaries"].setdefault(arm,hashes)==hashes
+        for tag,handle in kernels.items():
+            digest=hashes[tag]["sha256"]
+            if digest not in report["isa"]: report["isa"][digest]=inspect(handle)
+        score=check(d,ref,out)
+        stats["checks"][arm]=score
+        print("verify",name,arm,score,flush=True)
+        assert score["ok"] and score["exact"],score
+        del out
+    del ref
+    meta=ops.maps(d["counts"])
+    h=ops.gate(d,meta)
+    part={
+        "sort":lambda:ops.sorting(d["ids"]),
+        "invert":lambda:ops.invert(d["order"]),
+        "maps":lambda:ops.maps(d["counts"]),
+        "gate_swiglu":lambda:ops.gate(d,meta),
+        "encode":lambda:ops.encode(h),
+        "down":lambda:ops.down(d["mid"],d["scale"],d["dw"],d["dws"],meta),
+        "mix":lambda:ops.merge(d["down"],d["weights"],d["inverse"],d["factor"]),
+    }
+    if args.parts:
+        stats["parts"]=benchmark(part,report["rounds"],args.burst)
+        print("parts",name,stats["parts"]["median_us"],flush=True)
+    if args.vendor:
+        from ffn_vendor import compare
+        stats["vendor"]=compare(d,report["rounds"],args.burst)
+    fns={arm:lambda a=arm:ops.forward(d,a) for arm in report["arms"]}
+    stats["experts"]=benchmark(fns,report["rounds"],args.burst)
+    print("experts",name,stats["experts"]["median_us"],flush=True)
+    with_sort={arm:lambda a=arm:ops.full(d,a,d["ids"]) for arm in report["arms"]}
+    stats["from_topk"]=benchmark(with_sort,report["rounds"],args.burst)
+    print("from_topk",name,stats["from_topk"]["median_us"],flush=True)
+    return stats
+
+
+@torch.no_grad()
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--burst",type=int,default=3)
+    parser.add_argument("--parts",action="store_true")
+    parser.add_argument("--vendor",action="store_true")
+    parser.add_argument("--pmc",action="store_true")
+    args=parser.parse_args()
+    assert __debug__ and torch.cuda.device_count()==1
+    torch.set_num_threads(4)
+    plan=json.loads(Path("ffn-plan.json").read_bytes())
+    assert plan["task"]=="lab" and plan["arms"][0]=="s296"
+    assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in plan["overlay"].items())
+    cases=Path("/cases")
+    raw=(cases/"index.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest()==plan["index"]
+    info=json.loads(raw)
+    assert info["profile"]=="s296" and info["reference"]==plan["ref"]["source"]
+    card=torch.cuda.get_device_properties(0)
+    cap={k:getattr(card,k,None) for k in ("name","gcnArchName","multi_processor_count",
+         "total_memory","warp_size","max_threads_per_multi_processor","L2_cache_size","shared_memory_per_block")}
+    print("device",cap,flush=True)
+    report=dict(verified=False,reference=info["stamps"],arms=plan["arms"],ref=info["reference"],
+                contracts=plan["overlay"],device=cap,rounds=plan["rounds"],index=plan["index"],
+                tests=[],isa={},binaries={},study=plan["study"]["source"],
+                bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]))
+    counts=torch.load(cases/"counts.pt",weights_only=True,map_location="cpu")
+    report["model_load"]=utilization(counts)
+    paths=sorted(cases.glob("block*-layer*.pt"))
+    assert len(paths)==4 and plan["rounds"]>=3 and args.burst>=1
+    if args.pmc:
+        from ffn_pmc import profile
+        profile(load(paths[-1]),report)
+        return
+    for path in paths:
+        torch.cuda.reset_peak_memory_stats()
+        d=load(path)
+        site=one(d,report,args)
+        site["peak_bytes"]=torch.cuda.max_memory_allocated()
+        report["tests"].append(site)
+        del d
+        gc.collect()
+        torch.cuda.empty_cache()
+        Path("ffn-lab.json").write_text(json.dumps(report,allow_nan=False))
+    assert [x["site"] for x in report["tests"]]==[0,60,120,191]
+    report["verified"]=True
+    Path("ffn-lab.json").write_text(json.dumps(report,allow_nan=False)+"\n")
+    print("all four model sites and graphs verified",flush=True)
+
+
+if __name__=="__main__":
+    main()
