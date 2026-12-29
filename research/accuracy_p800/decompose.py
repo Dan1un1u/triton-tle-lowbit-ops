@@ -125,7 +125,7 @@ def main():
     p.add_argument("folder",type=Path)
     args=p.parse_args()
     result=run(load(args.folder))
-    (args.folder/"attribution.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+    (args.folder/"attribution.json").write_bytes((json.dumps(result,indent=2,allow_nan=False)+"\n").encode("utf-8"))
     for name,rec in result["steps"].items():
         print(name,rec["n"],"lost",rec["lost"],"gained",rec["gained"],
               "delta pp %.3f [%.3f, %.3f]"%tuple(100*n for n in [rec["change"],*rec["ci"]]))

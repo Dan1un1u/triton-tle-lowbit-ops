@@ -37,6 +37,9 @@ def speed_delta(left, right, draws=20000, seed=20261229):
     diff = q[sample].mean(axis=1)
     mean = x[:,2].reshape(-1,4).mean(axis=1)[sample].mean(axis=1)
     return dict(n=len(x), saved_ms=(x-y).mean(axis=0).tolist(),
+                median_paired_ms=np.median(x-y,axis=0).tolist(),
+                left_overhead=float(x[:,2].mean()/y[:,2].mean()-1),
+                left_overhead_ci=interval(diff[:,2]/(mean-diff[:,2])),
                 saved_ci=[interval(d) for d in diff.T], saved_fraction=1-float(y[:,2].mean()/x[:,2].mean()),
                 saved_fraction_ci=interval(diff[:,2]/mean), left_over_right=float(x[:,2].mean()/y[:,2].mean()),
                 n_faster=int((y[:,2]<x[:,2]).sum()))
@@ -94,6 +97,8 @@ def analyse(root):
                 pair["speed"] = speed_delta(left,right)
             if a+b == "EF":
                 assert all(r["table"] == "24" for r in left) and all(r["table"] == "29" for r in right)
+                if len(ids)>4 and all(r["run"]=="ef" for r in left+right):
+                    pair["sensitivity_excluding_first_quartet"] = speed_delta(left[4:],right[4:])
                 pair["repair_changes"] = sum(x["fallback_layers"] != y["fallback_layers"] for x,y in zip(left,right))
                 for order in (True, False):
                     visits = [(x,y) for x,y in zip(left,right) if (int(x["seq"]) < int(y["seq"])) == order]
@@ -127,7 +132,7 @@ def analyse(root):
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     result = analyse(folder)
-    (folder/"analysis.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    (folder/"analysis.json").write_bytes((json.dumps(result,indent=2,allow_nan=False)+"\n").encode("utf-8"))
     for arm, v in result["primary"].items():
         print(arm, v["n"], {d:t["correct"] for d,t in v["scores"]["tasks"].items()},
               round(100*v["scores"]["macro"],2), round(v["timing_ms"]["wall"]["mean"],2))

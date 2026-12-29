@@ -1,0 +1,742 @@
+{
+  "primary": {
+    "E": {
+      "n": 384,
+      "scores": {
+        "tasks": {
+          "hotpot": {
+            "n": 192,
+            "correct": 89,
+            "aux": 0.6087769690481087
+          },
+          "squad": {
+            "n": 96,
+            "correct": 59,
+            "aux": 0.7460843884187227
+          },
+          "lookup": {
+            "n": 96,
+            "correct": 50,
+            "aux": 0.8424479166666666
+          }
+        },
+        "macro": 0.5329861111111112
+      },
+      "timing_ms": {
+        "prefill": {
+          "mean": 3006.8100116962646,
+          "median": 2982.639384455979,
+          "p95": 3021.4248561766
+        },
+        "decode": {
+          "mean": 1395.2640492643695,
+          "median": 1397.6712790317833,
+          "p95": 1404.5554162468761
+        },
+        "wall": {
+          "mean": 4405.246189790584,
+          "median": 4389.54752497375,
+          "p95": 4426.699950220063
+        }
+      },
+      "shadow": false
+    },
+    "F": {
+      "n": 384,
+      "scores": {
+        "tasks": {
+          "hotpot": {
+            "n": 192,
+            "correct": 88,
+            "aux": 0.6043168169317066
+          },
+          "squad": {
+            "n": 96,
+            "correct": 58,
+            "aux": 0.7402902974525706
+          },
+          "lookup": {
+            "n": 96,
+            "correct": 53,
+            "aux": 0.8502604166666666
+          }
+        },
+        "macro": 0.5381944444444445
+      },
+      "timing_ms": {
+        "prefill": {
+          "mean": 2971.3821608262756,
+          "median": 2969.9937188997865,
+          "p95": 3009.1151186730713
+        },
+        "decode": {
+          "mean": 1395.076249318663,
+          "median": 1397.6047136820853,
+          "p95": 1404.3754341080785
+        },
+        "wall": {
+          "mean": 4369.6272302477155,
+          "median": 4374.608400277793,
+          "p95": 4415.017192065716
+        }
+      },
+      "shadow": false
+    }
+  },
+  "ef": {
+    "by_domain": {
+      "hotpot": {
+        "n": 192,
+        "left": 89,
+        "right": 88,
+        "lost": 3,
+        "gained": 2,
+        "change": -0.005208333333333333,
+        "ci": [
+          -0.026041666666666668,
+          0.015625
+        ],
+        "discordance_exact_p": 1.0
+      },
+      "squad": {
+        "n": 96,
+        "left": 59,
+        "right": 58,
+        "lost": 2,
+        "gained": 1,
+        "change": -0.010416666666666666,
+        "ci": [
+          -0.052083333333333336,
+          0.020833333333333332
+        ],
+        "discordance_exact_p": 1.0
+      },
+      "lookup": {
+        "n": 96,
+        "left": 50,
+        "right": 53,
+        "lost": 2,
+        "gained": 5,
+        "change": 0.03125,
+        "ci": [
+          -0.020833333333333332,
+          0.08333333333333333
+        ],
+        "discordance_exact_p": 0.453125
+      }
+    },
+    "left": 0.5329861111111112,
+    "right": 0.5381944444444444,
+    "change": 0.005208333333333259,
+    "ci": [
+      -0.017361111111111112,
+      0.027777777777777776
+    ],
+    "n": 384,
+    "losses": [
+      32,
+      50,
+      123,
+      234,
+      285,
+      332,
+      378
+    ],
+    "gains": [
+      98,
+      230,
+      232,
+      248,
+      264,
+      331,
+      348,
+      358
+    ],
+    "differing_outputs": 276,
+    "matched_pages": 384,
+    "speed": {
+      "n": 384,
+      "saved_ms": [
+        35.42785086998871,
+        0.1877999457065016,
+        35.618959542868346
+      ],
+      "median_paired_ms": [
+        12.012999504804611,
+        0.05933362990617752,
+        11.972431093454361
+      ],
+      "left_overhead": 0.008151486995573665,
+      "left_overhead_ci": [
+        0.0027026873812832013,
+        0.018898095281320124
+      ],
+      "saved_ci": [
+        [
+          11.689785849375767,
+          82.35226131000672
+        ],
+        [
+          0.03938180028247492,
+          0.37500392397002236
+        ],
+        [
+          11.80644485260321,
+          82.611718609769
+        ]
+      ],
+      "saved_fraction": 0.00808557751560346,
+      "saved_fraction_ci": [
+        0.0026954025508213885,
+        0.018547581322246855
+      ],
+      "left_over_right": 1.0081514869955737,
+      "n_faster": 379
+    },
+    "sensitivity_excluding_first_quartet": {
+      "n": 380,
+      "saved_ms": [
+        12.155437817502962,
+        0.19247927212793575,
+        12.350705153259792
+      ],
+      "median_paired_ms": [
+        12.00518012046814,
+        0.05933362990617752,
+        11.972431093454361
+      ],
+      "left_overhead": 0.0028273768378388464,
+      "left_overhead_ci": [
+        0.002662491451540425,
+        0.0030197221534814757
+      ],
+      "saved_ci": [
+        [
+          11.5210626279249,
+          12.836200007739917
+        ],
+        [
+          0.044196011486316196,
+          0.38602224159005377
+        ],
+        [
+          11.632337325656982,
+          13.189766607614919
+        ]
+      ],
+      "saved_fraction": 0.0028194053165504496,
+      "saved_fraction_ci": [
+        0.0026554214147231,
+        0.0030106308847029565
+      ],
+      "left_over_right": 1.0028273768378388,
+      "n_faster": 376
+    },
+    "repair_changes": 303,
+    "E_first": 61.6380002417524,
+    "F_first": 9.599918843984293
+  },
+  "checks": {
+    "E/E.repeat": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 0,
+      "matched_pages": 32
+    },
+    "E/E.rotate": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 16,
+      "matched_pages": 0
+    },
+    "E.repeat/E.rotate": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 16,
+      "matched_pages": 0
+    },
+    "E.repeat/F.repeat": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 18,
+      "matched_pages": 32
+    },
+    "E.rotate/F.rotate": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 22,
+      "matched_pages": 32
+    },
+    "F/F.repeat": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 0,
+      "matched_pages": 32
+    },
+    "F/F.rotate": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 19,
+      "matched_pages": 0
+    },
+    "F.repeat/F.rotate": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 5,
+          "right": 5,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 10,
+          "left": 6,
+          "right": 6,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 6,
+          "left": 4,
+          "right": 4,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.5263888888888889,
+      "right": 0.5263888888888889,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "n": 32,
+      "losses": [],
+      "gains": [],
+      "differing_outputs": 19,
+      "matched_pages": 0
+    },
+    "vs_prior_F": {
+      "n": 384,
+      "lost": 0,
+      "gained": 0
+    }
+  },
+  "forks": {
+    "E/E.repeat": {
+      "n": 32,
+      "before_or_at_eos": 0,
+      "at_zero": 0,
+      "median_first": null
+    },
+    "E/E.rotate": {
+      "n": 32,
+      "before_or_at_eos": 1,
+      "at_zero": 0,
+      "median_first": 19.0
+    },
+    "E/F": {
+      "n": 384,
+      "before_or_at_eos": 60,
+      "at_zero": 29,
+      "median_first": 1.0
+    },
+    "E.repeat/E.rotate": {
+      "n": 32,
+      "before_or_at_eos": 1,
+      "at_zero": 0,
+      "median_first": 19.0
+    },
+    "E.repeat/F.repeat": {
+      "n": 32,
+      "before_or_at_eos": 3,
+      "at_zero": 1,
+      "median_first": 21.0
+    },
+    "E.rotate/F.rotate": {
+      "n": 32,
+      "before_or_at_eos": 3,
+      "at_zero": 1,
+      "median_first": 20.0
+    },
+    "F/F.repeat": {
+      "n": 32,
+      "before_or_at_eos": 0,
+      "at_zero": 0,
+      "median_first": null
+    },
+    "F/F.rotate": {
+      "n": 32,
+      "before_or_at_eos": 1,
+      "at_zero": 0,
+      "median_first": 19.0
+    },
+    "F.repeat/F.rotate": {
+      "n": 32,
+      "before_or_at_eos": 1,
+      "at_zero": 0,
+      "median_first": 19.0
+    }
+  }
+}
