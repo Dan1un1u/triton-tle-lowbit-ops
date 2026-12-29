@@ -23,6 +23,14 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_product_block_contrast(self):
+        from product_pairs import stats
+        r=stats([[100+i,108+i,112+i,104+i] for i in range(16)])
+        self.assertEqual(r["wins"],16)
+        self.assertEqual(r["block_interval_ms"],[8.,8.])
+        self.assertEqual(r["net_ms"],8.)
+        self.assertEqual(stats([[99,100,100,101]]*16)["net_ms"],0.)
+
     def test_product_contract(self):
         import io,contextlib,launch
         import ffn_product_link as wire
