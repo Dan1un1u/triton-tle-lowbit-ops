@@ -11,6 +11,7 @@ import opportunity
 import summary
 import screening
 import ffn_recipe
+import ffn_ordering
 
 
 def load():
@@ -18,6 +19,22 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_balance(self):
+        for a in [0,1,31,32,63,64,127,128,149,512,639]:
+            for b in range(129):
+                hot=list(range(1,a+1))
+                tail=list(range(a+1,a+b+1))
+                w=ffn_ordering.spread(hot,tail)
+                self.assertEqual([v for v in w if v<=a],hot)
+                self.assertEqual([v for v in w if v>a],tail)
+        for counts in ([512]*128,[8192]*8+[0]*120,[8191]*8+[0]*119+[8],
+                       [513]*127+[385],[1]*120+[8177]*8):
+            orders,r=ffn_ordering.variants(counts)
+            for v in orders.values():
+                self.assertEqual(sum(w>>23 for w in v),65536)
+                self.assertEqual(len(v),639)
+                self.assertEqual(len(set(v[:r["tiles"]])),r["tiles"])
+
     def test_proof_binding(self):
         original={"kernels":{"pack4_kn":"known"},"sha256":"stage"}
         a=dict(gate="known",encode="r",down="d",mix="m")

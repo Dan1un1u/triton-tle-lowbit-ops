@@ -191,6 +191,8 @@ def main():
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
+    parser.add_argument("--balance",action="store_true",help="Reorder expert descriptors with identical executable code")
+    parser.add_argument("--partial",action="store_true",help="Compare inline and concurrent expert tail handling")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
     assert __debug__ and torch.cuda.device_count()==1
@@ -219,6 +221,14 @@ def main():
         import ffn_round
         ffn_round.exhaustive(report)
         for name in report["arms"]: validate_grid(name,report)
+    if args.partial:
+        from ffn_partial import trial
+        trial(paths,report,args,load)
+        return
+    if args.balance:
+        from ffn_balance import study
+        study(paths,report,args,load)
+        return
     if args.side:
         from ffn_side import trial
         trial(paths,report,args,load,oracle,check)
