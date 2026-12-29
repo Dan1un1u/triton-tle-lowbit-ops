@@ -31,6 +31,7 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
         raise ValueError("Python -O disables required checks")
     assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "H", "O", "J", "K", "C", "M", "N", "P", "D", "V", "Q", "R", "T"}
     assert not out.exists() and src.is_dir()
+    assert arms not in ("C","M","N") or preheat
     assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0
     assert 0 <= repeat <= len(indices)//4 and 0 <= rotate <= len(indices)//4
     assert not all_pages or (pages and rotate > 0 and dataset=="diagnostic")

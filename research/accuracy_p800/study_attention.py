@@ -8,6 +8,84 @@ from backends.kunlun_p800 import portable_runtime as runtime
 from p800_chunk_profile_worker import PackedDecodeWorker
 
 
+def refresh_decode_boundary(worker):
+    """Keep both edges of the Attention -> O interface consistent in C/M/N.
+
+    The normal Decode merge publishes *both* BF16 output and precomputed INT8
+    O input. Overwriting only BF16 leaves the O GEMM connected to the original
+    custom Attention. Re-run the very same merge encoder with one exact BF16
+    contribution and 32 zero contributions. Inspect both actual GEMM operands
+    and the hidden BF16 source inside the replay. This is diagnosis only.
+    """
+    from backends.kunlun_p800.decode_attention_o_quant import publish_decode_o_activation
+    take,gemm=runtime.take_decode_o_activation,runtime.scaled_int8_gemm
+    worker._o_observations={}
+    worker._o_checks=[]
+    worker._o_layer=None
+    pending=[]
+
+    def encode(rows):
+        old=take(rows)
+        if rows.shape!=(1,4096):
+            assert old is None
+            return old
+        capture=torch.cuda.is_current_stream_capturing()
+        if old is None:
+            assert not capture
+            return None
+        assert not pending and rows.dtype==torch.bfloat16
+        partial=torch.zeros((32,33,128),dtype=torch.float32,device=rows.device)
+        partial[:,0,:].copy_(rows.view(32,128).float())
+        output=torch.empty_like(rows)
+        publish_decode_o_activation(partial, output)
+        fresh=take(output)
+        assert fresh is not None
+        if capture:
+            assert worker._o_layer is not None
+            pending.append((worker._o_layer,rows,output,old,fresh))
+            worker._o_layer=None
+        return fresh
+
+    def audit_gemm(codes,weights,steps,*args,**kw):
+        if tuple(codes.shape)==(1,4096) and torch.cuda.is_current_stream_capturing():
+            name,source,output,old,new=pending.pop()
+            assert codes.data_ptr()==new.codes.data_ptr() and steps.data_ptr()==new.scales.data_ptr()
+            assert codes.data_ptr()!=old.codes.data_ptr() and steps.data_ptr()!=old.scales.data_ptr()
+            worker._o_observations[name]=(source.clone(), output, old.codes, old.scales, codes, steps)
+        return gemm(codes,weights,steps,*args,**kw)
+
+    runtime.take_decode_o_activation=encode
+    runtime.scaled_int8_gemm=audit_gemm
+
+
+def check_o_replay(worker):
+    import hashlib
+    if len(worker._o_checks)<2:
+        snapshots=worker._o_observations
+        assert snapshots.keys()==worker._capture_layers and len(snapshots)==48
+        src,encoded,old,old_step,used,scale=(
+            torch.cat([x.detach().cpu().reshape(1,-1) for x in group])
+            for group in zip(*(snapshots[k] for k in sorted(snapshots)))
+        )
+        assert src.shape==used.shape==(48,4096) and scale.shape==(48,1)
+        assert torch.isfinite(src).all() and torch.equal(src,encoded)
+        step=src.float().abs().amax(-1,keepdim=True)/127.
+        assert (step>0).all() and torch.allclose(scale,step,atol=0.,rtol=2.e-6)
+        ratio=src.float()/scale
+        ties=used.float()!=ratio.round().clamp(-127,127)
+        assert ((used.float()-ratio).abs()<=.5001).all()
+        changed=((old!=used).any(1)|(old_step!=scale).any(1)).sum().item()
+        assert changed>0
+        receipt=dict(layers=len(snapshots),code_changes=int((old!=used).sum()),
+                     layer_changes=int(changed),tie_cases=int(ties.sum()),
+                     digest=hashlib.sha256(used.numpy().tobytes()).hexdigest())
+        if worker._o_checks:
+            assert receipt["digest"]!=worker._o_checks[0]["digest"]
+        print("SHADOW_O_GEMM",dict(receipt,digest=receipt["digest"][:10]),flush=True)
+        worker._o_checks.append(receipt)
+    return worker._o_checks
+
+
 def vendor_attention(worker, arm):
     """C overwrites both phases. P overwrites just prefill with vendor BF16."""
     from vllm_xpu.v1.attention.backends.kunlun_attention import KunlunAttentionImpl
@@ -15,6 +93,8 @@ def vendor_attention(worker, arm):
     native = KunlunAttentionImpl.forward
     production = runtime._attention
     assert native is not production
+    if arm in ("C","M","N"):
+        refresh_decode_boundary(worker)
     caches = {}
     current = []
     if arm in ("V", "Q"):
@@ -57,6 +137,8 @@ def vendor_attention(worker, arm):
             caches[layer] = torch.empty((2, n, 4, 128, 128), dtype=torch.bfloat16, device=query.device)
         if is_decode:
             if torch.cuda.is_current_stream_capturing():
+                assert worker._o_layer is None
+                worker._o_layer=layer.layer_name
                 worker._capture_layers.add(layer.layer_name)
         else:
             worker._replace_counts[int(attn_metadata.max_kv_len)] += 1

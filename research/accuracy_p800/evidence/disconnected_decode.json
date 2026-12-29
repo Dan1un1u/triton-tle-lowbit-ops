@@ -1,0 +1,10 @@
+{
+  "status": "excluded",
+  "commit": "980114aa",
+  "preliminary_arm": "C0",
+  "control": "P",
+  "question_count": 384,
+  "changed_128_token_sequences": 0,
+  "matched_pages": 384,
+  "reason": "BF16 output replaced, pending INT8 O input retained; cannot estimate the Decode intervention."
+}

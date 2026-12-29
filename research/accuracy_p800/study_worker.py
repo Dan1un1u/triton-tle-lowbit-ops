@@ -104,7 +104,12 @@ class Switch:
             proof = dict(prefill=dict(self._shadow_prefill),capture=graph)
         if arm == "D":
             assert len(self._stable_checks) == 4
-        return dict(layers=counts, decode_layers=len(self._capture_layers), stable=self._stable_checks,upstream=proof)
+        receipt=[]
+        if arm in ("C","M","N"):
+            from study_attention import check_o_replay
+            receipt=check_o_replay(self)
+        return dict(layers=counts,decode_layers=len(self._capture_layers),stable=self._stable_checks,
+                    upstream=proof,o_consumer=receipt)
 
     def switch_policy(self, key):
         import compact_full as full

@@ -40,6 +40,12 @@ def first(a, b):
     return next((i for i, (p, q) in enumerate(zip(a, b)) if p != q), -1)
 
 
+def verify_o_consumer(shadow):
+    receipt=shadow.get("o_consumer",[])
+    assert len(receipt)==len({s["digest"] for s in receipt})==2, "Decode O not verified"
+    assert all(s["layers"]==48 and s["layer_changes"]>0 for s in receipt)
+
+
 def public(row, cfg, run, seq):
     assert row["arm"] in cfg["arms"] and row["case"] in cfg["indices"]
     assert row["token_sha"] == stamp(row["ids"]) and len(row["ids"]) == 128
@@ -64,6 +70,8 @@ def public(row, cfg, run, seq):
             v = row["shadow"]
             assert v["layers"] == {str(8192*j): 48 for j in range(1, 5)}
             assert v["decode_layers"] == (48 if row["arm"] in ("C","M","N") else 0)
+            if row["arm"] in ("C","M","N"):
+                verify_o_consumer(v)
             if row["arm"] in ("M","N"):
                 names=("expert","qkv","o") if row["arm"]=="N" else ("expert",)
                 assert v["upstream"] == {"prefill":{op:192 for op in names},"capture":{op:48 for op in names}}

@@ -66,6 +66,14 @@ class TestStudy(unittest.TestCase):
         self.assertEqual(summary["routes"]["tight_rate"],.5)
         self.assertEqual(summary["routes"]["other_rate"],.125)
 
+    def test_disconnected_decode(self):
+        from export import verify_o_consumer
+        r=dict(layers=48,layer_changes=22,digest="a")
+        for invalid in [{},{"o_consumer":[r,r]},{"o_consumer":[r,dict(r,layer_changes=0,digest="b")]}]:
+            with self.assertRaises(AssertionError):
+                verify_o_consumer(invalid)
+        verify_o_consumer({"o_consumer":[r,dict(r,digest="b")]})
+
     def test_grid(self):
         import variant as v
         for kind in ("reverse", "shift"):
