@@ -289,6 +289,7 @@ def main():
     parser.add_argument("--reduction-tree",action="store_true",help="M147 distinguish addressing from FP32 order")
     parser.add_argument("--return-screen",action="store_true",help="M159 Down-to-merge transport accuracy only")
     parser.add_argument("--transport",action="store_true",help="M160 actual Down publication and merge ablation")
+    parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
@@ -308,6 +309,7 @@ def main():
     if args.compiler_arm!="pd16": assert args.compiler_pair
     if args.exchange_ir: assert args.compiler_pair
     if args.lead_ir: assert args.map_ir and args.compiler_pair
+    if args.row_receive: assert args.transport
     if args.stretch_ir: assert args.map_ir and args.compiler_pair and not args.lead_ir
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode

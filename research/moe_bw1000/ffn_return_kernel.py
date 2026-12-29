@@ -71,8 +71,29 @@ def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr):
 
 
 @triton.jit
+def _decode_one(A,H,row,col,G:tl.constexpr):
+    q=tl.load(A+row*2048+col)
+    if G==0:
+        v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
+    elif G<0:
+        step=tl.load(H+row*(2048//(-G))+col//(-G)).to(tl.int32)
+        v=q.to(tl.float32)*(step<<23).to(tl.float32,bitcast=True)
+    else:
+        peak=tl.load(H+row*(2048//G)+col//G).to(tl.float32)
+        v=_bf(q.to(tl.float32)*(peak*(1./127.)),True).to(tl.float32)
+    return v
+
+
+@triton.jit
+def _term(A,H,Prob,Inv,route,col,G:tl.constexpr):
+    row=tl.load(Inv+route)
+    prob=tl.load(Prob+route).to(tl.float32)
+    return _decode_one(A,H,row,col,G)*prob
+
+
+@triton.jit
 def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
-             G:tl.constexpr,NORM:tl.constexpr):
+             G:tl.constexpr,NORM:tl.constexpr,ROW:tl.constexpr):
     pid=tl.program_id(0)
     if NORM:
         token=pid
@@ -80,21 +101,24 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
     else:
         token=pid//8
         col=pid%8*256+tl.arange(0,256)
-    route=token*8+tl.arange(0,8)
-    row=tl.load(Inv+route)
-    prob=tl.load(Prob+route).to(tl.float32)
-    q=tl.load(A+row[:,None]*2048+col[None,:])
-    if G==0:
-        v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
-    elif G<0:
-        step=tl.load(H+row[:,None]*(2048//(-G))+col[None,:]//(-G)).to(tl.int32)
-        v=q.to(tl.float32)*(step<<23).to(tl.float32,bitcast=True)
+    if ROW:
+        even=_term(A,H,Prob,Inv,token*8,col,G)
+        odd=_term(A,H,Prob,Inv,token*8+1,col,G)
+        for i in tl.static_range(1,4):
+            even+=_term(A,H,Prob,Inv,token*8+2*i,col,G)
+            odd+=_term(A,H,Prob,Inv,token*8+2*i+1,col,G)
+        mix=even+odd
     else:
-        peak=tl.load(H+row[:,None]*(2048//G)+col[None,:]//G).to(tl.float32)
-        v=_bf(q.to(tl.float32)*(peak*(1./127.)),True).to(tl.float32)
+        route=token*8+tl.arange(0,8)
+        row=tl.load(Inv+route)
+        prob=tl.load(Prob+route).to(tl.float32)
+        v=_decode_one(A,H,row[:,None],col[None,:],G)
+        if NORM:
+            mix=_parity_sum(v*prob[:,None],2048)
+        else:
+            mix=tl.sum(v*prob[:,None],axis=0)
     off=token*2048+col
     if NORM:
-        mix=_parity_sum(v*prob[:,None],2048)
         y=(mix*Factor).to(tl.bfloat16).to(tl.float32)
         total=y+tl.load(Residual+off).to(tl.float32)
         tl.store(Skip+off,total.to(tl.bfloat16))
@@ -113,7 +137,6 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
         tl.store(Codes.to(tl.pointer_type(tl.uint16))+dst,packed,cache_modifier=".cs")
         tl.store(Scales+token,peak2*(1./127.))
     else:
-        mix=tl.sum(v*prob[:,None],axis=0)
         tl.store(Skip+off,mix*Factor)
 
 
@@ -127,12 +150,12 @@ def send(c,w,s,u,packet,g,info=None):
     return (q,h) if g else (q,)
 
 
-def receive(pair,d,norm,g,info=None):
+def receive(pair,d,norm,g,info=None,row=False):
     y=torch.empty_like(d["out"])
     codes=torch.empty_like(y,dtype=torch.int8) if norm else None
     s=y.new_empty((8192,),dtype=torch.float32) if norm else None
     obj=_receive[(8192 if norm else 65536,)](pair[0],pair[1] if g else None,d["weights"],d["inverse"],
              d["skip"] if norm else None,d["next_gamma"] if norm else None,y,codes,s,d["factor"],
-             g,norm,num_warps=4 if norm else 1,num_stages=1,enable_fp_fusion=False)
+             g,norm,row,num_warps=4 if norm else 1,num_stages=1,enable_fp_fusion=False)
     if info is not None: info["next" if norm else "mix"]=obj
     return (y,codes,s) if norm else (y,)

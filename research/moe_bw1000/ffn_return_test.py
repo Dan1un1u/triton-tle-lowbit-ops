@@ -36,8 +36,7 @@ def reference(source,g):
     return (q,h),math.unpack(q,s,"linear")
 
 
-def checks(d,buf,consumer,tag,sample):
-    g=CASES[tag]
+def checks(d,buf,consumer,tag,sample,g):
     ref,v=reference(d["down"],g)
     wrong=[int(mismatch(a,b)) for a,b in zip(buf,ref,strict=True)]
     # Reference mix uses PyTorch with the experimentally identified FP32
@@ -71,22 +70,27 @@ def one(d,report,args):
     sample=dict(site=d["call"],checks={})
     known={}
     expected={}
-    handles={k:{} for k in CASES}
+    choices=report["formats"]
+    handles={k:{} for k in choices}
 
     def send(k,probe=False):
         stamp=handles[k] if probe else None
         if k==BASE:
             return (restore(d["mid"],d["scale"],w,d["dws"],packet,BASE,stamp),)
-        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],CASES[k],stamp)
+        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],choices[k],stamp)
 
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
         if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
-        return kernels.receive(buf,d,norm,CASES[k],stamp)
+        return kernels.receive(buf,d,norm,choices[k],stamp,row=k.endswith("_row"))
 
-    for k in CASES:
+    for k in choices:
         known[k]=send(k,True)
-        expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample)
+        expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample,choices[k])
+        if k.endswith("_row"):
+            same=k.removesuffix("_row")
+            assert binary_id(handles[k]["send"])==binary_id(handles[same]["send"])
+            assert all(not mismatch(a,b) for a,b in zip(known[k],known[same],strict=True))
         for name,h in handles[k].items():
             a=binary_id(h)
             assert report["binaries"].setdefault(k+"_"+name,a)==a
@@ -99,7 +103,7 @@ def one(d,report,args):
 
     # Diagnostic results are saved even when a compressed-message arm
     # changes arithmetic. Do not time unverified messages as optimizations.
-    allowed=[k for k in CASES if sample["checks"][k]["ok"]]
+    allowed=[k for k in choices if sample["checks"][k]["ok"]]
     assert allowed and allowed[0]==BASE
     if len(allowed)<2: raise AssertionError("no valid compressed-message implementation")
     for metric,call in (("down",lambda k:send(k)),
@@ -116,7 +120,10 @@ def one(d,report,args):
 
 
 def study(paths,report,args,load):
-    report.update(diagnostic=True,formats=CASES,limits={},control=BASE,scope="transport research only")
+    formats=dict(CASES)
+    if args.row_receive:
+        formats.update({k+"_row":v for k,v in CASES.items() if v is not None})
+    report.update(diagnostic=True,formats=formats,limits={},control=BASE,scope="transport research only")
     for path in paths:
         report["tests"].append(one(load(path),report,args))
         Path("ffn-transport.json").write_text(json.dumps(report,allow_nan=False)+"\n")
