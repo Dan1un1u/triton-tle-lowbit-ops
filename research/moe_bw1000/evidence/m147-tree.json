@@ -1,0 +1,470 @@
+{
+ "verified": true,
+ "index": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "ref": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+ "study": "12f8c07f96f58668ecc42a254638eec74c155028",
+ "triples": 168,
+ "scope": "reduction order and vector loads only",
+ "tests": [
+  {
+   "site": 0,
+   "keys": {
+    "xor_column": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0,
+      0,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "raw_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          0,
+          4
+         ],
+         [
+          2,
+          6
+         ]
+        ],
+        [
+         [
+          1,
+          5
+         ],
+         [
+          3,
+          7
+         ]
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      82,
+      9,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "hint_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0,
+      0,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    }
+   }
+  },
+  {
+   "site": 60,
+   "keys": {
+    "xor_column": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0,
+      0,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "raw_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          0,
+          4
+         ],
+         [
+          2,
+          6
+         ]
+        ],
+        [
+         [
+          1,
+          5
+         ],
+         [
+          3,
+          7
+         ]
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      48,
+      6,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "hint_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0,
+      0,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    }
+   }
+  },
+  {
+   "site": 120,
+   "keys": {
+    "xor_column": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0,
+      0,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "raw_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          0,
+          4
+         ],
+         [
+          2,
+          6
+         ]
+        ],
+        [
+         [
+          1,
+          5
+         ],
+         [
+          3,
+          7
+         ]
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      58,
+      3,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "hint_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0,
+      0,
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    }
+   }
+  },
+  {
+   "site": 191,
+   "keys": {
+    "xor_column": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "raw_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          0,
+          4
+         ],
+         [
+          2,
+          6
+         ]
+        ],
+        [
+         [
+          1,
+          5
+         ],
+         [
+          3,
+          7
+         ]
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      322
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    },
+    "hint_xor": {
+     "groups": [
+      {
+       "tree": [
+        [
+         [
+          [
+           0,
+           2
+          ],
+          4
+         ],
+         6
+        ],
+        [
+         [
+          [
+           1,
+           3
+          ],
+          5
+         ],
+         7
+        ]
+       ],
+       "columns": 2048
+      }
+     ],
+     "outputs_vs_production": [
+      0
+     ],
+     "slot_values_checked": 134217728,
+     "inferred_vs_kernel": 0,
+     "predicted_numel": 16777216
+    }
+   }
+  }
+ ],
+ "diagnostic": true,
+ "raw_sha256": "6179335c6e3c8b26b46c00492c780676fa85de5e9b9160f65b25d78eb9996e12"
+}

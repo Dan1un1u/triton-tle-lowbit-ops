@@ -1,0 +1,54 @@
+{
+ "fragment": 128,
+ "peak_options": 8192,
+ "distinguished_peaks": 8128,
+ "class_histogram": {
+  "2043": 5440,
+  "2045": 2752
+ },
+ "selected_histogram": {
+  "2043": 5440,
+  "2045": 2688
+ },
+ "distinguishable_fragments": "5178325894854052905033668445798719200777020093385595687405062876649835599675932250631427086225504898407455968078057028578310454289053142621191147608774878851951963216257384658790259979155237135134116344636090523919607839710692007593944436900715839847510638823134426234371426157396734489786270796082607577507471139900545109299143491087486311752998837061083521166215207513989227186842784280379734696828224521922456814991232499712",
+ "bits": 1418,
+ "bytes": 178,
+ "beyond_11_bits": 10,
+ "bits_per_coordinate": 11.078125,
+ "minimum_16B_sectors": 12,
+ "single_peak": 2045,
+ "full_domain": {
+  "global_bounds_log2": [
+   -32,
+   40
+  ],
+  "lowest_word": 11136,
+  "offset_max": 10239,
+  "verified_signed_pairs": 103818240,
+  "launches": 18,
+  "upper_bound_exclusive": true,
+  "zero_tail": true
+ },
+ "peak_bits": 13,
+ "position_and_sign": 8,
+ "remaining_delta_bits": 1397,
+ "constructive_bits": 1418,
+ "zero_from_delta": 1023,
+ "encoding": {
+  "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+  "size": 11112,
+  "vgprs": 131,
+  "spills": 0
+ },
+ "source": "S296 encode_product",
+ "global_peaks": 9216,
+ "used_rows": 55296,
+ "observations": 37767168,
+ "peak_bounds_log2": [
+  -32,
+  32
+ ],
+ "guaranteed_zero_from": 1024,
+ "measured_offset": 2048,
+ "rule": "one fixed message with no local peak side data, global peak free"
+}
