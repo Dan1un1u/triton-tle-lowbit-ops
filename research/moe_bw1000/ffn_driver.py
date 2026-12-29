@@ -116,7 +116,8 @@ def trial(engine,report,args,plan):
         cases=[None]*args.rounds
     report.update(arm="ffn",arms=arms,ffn_proof=plan.get("proof"),
                   order="standalone" if plan.get("standalone") else "alternating")
-    assert 1<=len(arms)<=2
+    assert 1<=len(arms)<=2 or (len(arms)==3 and not natural and arms[0]=="s296" and
+                               all(k.endswith("+cross") for k in arms[1:]))
     cross=any(a.endswith("+cross") for a in arms)
     if cross:
         assert common.rpc(engine,"select_mix_norm","shadow")=="shadow"

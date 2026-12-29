@@ -16,10 +16,12 @@ WRAP={
 
 # Columns doubled at fixed four 16-channel expert panel pairs. Test one
 # change from the M51 winner at a time. All retain the M49 Down kernel.
+PITCH={"pitch99":2112}
 WIDE={
     "wide61":(8,False,False),
     "pipe61":(8,True,False),
     "tier61":(8,False,True),
+    **{k:(8,False,True) for k in PITCH},
 }
 
 SCALES={
@@ -113,6 +115,7 @@ def own_proof(arm,control,reference,verified,digest=None):
     assert control["kernels"]["pack4_kn"]==reference["gate"]
     assert verified["mix"]==reference["mix"]
     assert verified["encode"]==reference["encode"]
+    assert ("rms" in verified)==(arm.removesuffix("+cross") in PITCH)
     gate,down=EXACT.get(arm.removesuffix("+cross"),(-1,"s296"))
     assert (verified["gate"]==reference["gate"])==(gate<0)
     assert (verified["down"]==reference["down"])==(down=="s296")

@@ -11,7 +11,8 @@ import triton
 import triton.language as tl
 
 from bench_five import paired
-from row_kernels import encode_rows,swiglu_rows
+from row_kernels import encode_rows,swiglu_rows,_write
+from ffn_recipe import PITCH
 from moe_replay import integer_mm,l2
 from backends.hygon_bw1000.prefill_moe import gate_weight_column_order,_down_projection
 import gate_panel
@@ -107,7 +108,21 @@ def _sw_restored(Gate,Y,ROWS:tl.constexpr):
     tl.store(Y+i[:,None]*768+j[None,:],code.to(tl.float32)*step[:,None],m)
 
 
-def encode(x):
+@triton.jit
+def _write_padded(X,Out,S,P:tl.constexpr):
+    r=tl.program_id(0)*4+tl.arange(0,4)
+    c=tl.arange(0,2048)
+    y=tl.load(X+r[:,None]*2048+c[None,:]).to(tl.float32)
+    valid=(r[:,None]<8192)&(c[None,:]<2048)
+    _write(y,Out,S,r[:,None]*P+c[None,:],r,valid,r<8192,True,1)
+
+
+def encode(x,arm=None):
+    if arm in PITCH:
+        c=x.new_empty((8192,PITCH[arm]),dtype=torch.int8)
+        s=x.new_empty(8192,dtype=torch.float32)
+        _write_padded[(2048,)](x,c,s,PITCH[arm],num_warps=4,enable_fp_fusion=False)
+        return c[:,:2048],s
     c=torch.empty_like(x,dtype=torch.int8)
     s=torch.empty(8192,dtype=torch.float32,device=x.device)
     encode_rows[(2048,)](x,c,s,8192,2048,4,2048,num_warps=4,enable_fp_fusion=False)
@@ -251,7 +266,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
         _sw_restored[(16384,)](g,z,4,num_warps=4,enable_fp_fusion=False)
         return z
     def all_moe(arm="s296"):
-        c,s=encode(x)
+        c,s=encode(x,arm)
         return ops.full(dict(d,x=c,xs=s),arm,ids).half()
     router=d["router_w"].half().contiguous()
     assert router.shape==(128,2048)
@@ -261,7 +276,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False):
                 global_num_experts=128,use_shuffle=sh,solution_id=sol,routed_scaling_factor=d["factor"])
     def custom_routed(arm="s296"):
         _,mass,path=dispatch(x,router)
-        c,s=encode(x)
+        c,s=encode(x,arm)
         return ops.full(dict(d,x=c,xs=s,weights=mass),arm,path).half()
     vendor_gate()
     vendor_sw()

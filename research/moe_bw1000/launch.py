@@ -57,6 +57,12 @@ def parse(argv=None):
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
+    triple=(a.task=="fixed" and len(a.arms)==3 and a.arms[0]=="s296" and
+            all(k.endswith("+cross") and k.removesuffix("+cross") in EXACT for k in a.arms[1:]))
+    if a.task in ("natural","fixed") and len(a.arms)>2:
+        if not triple or a.rounds<4 or a.rounds%2 or a.pool_pairs!=1 or a.candidate_first:
+            p.error("Three arms require fixed ABC/CBA, two verified expert kernels and one shared candidate graph")
+    required=1 if a.solo_decode else (3 if triple else 2)
     if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
     if a.pool_pairs>1 and (a.task!="fixed" or len(a.arms)!=2 or not a.decode_pair or
                            a.solo_decode or a.candidate_first or a.timeline or a.verify_projection or
@@ -70,13 +76,13 @@ def parse(argv=None):
                 (a.task=="natural" and not 0<a.limit<384)):
             p.error("standalone Decode is only for one candidate on fixed or development inputs")
         a.decode_pair=a.solo_decode
-    elif a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
+    elif a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>required):
         p.error("double capture requires S296 with at most one Prefill candidate")
     if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
     if a.candidate_first and (not a.decode_pair or a.panel or (a.task=="natural" and not 0<a.limit<384)):
         p.error("reversed capture is only for a two-graph diagnostic on fixed or development inputs")
     if a.decode_pair not in (None,"duplicate"):
-        if len(a.arms)!=(1 if a.solo_decode else 2) or not a.decode_proof:
+        if len(a.arms)!=required or not a.decode_proof:
             p.error("bind the candidate and verified Decode chain")
     elif a.decode_proof:
         p.error("use --decode-proof with a Decode candidate")
@@ -96,7 +102,7 @@ def parse(argv=None):
         p.error("this trace is for S296 only")
     if a.profile_pair and (a.timeline or a.task!="fixed" or len(a.arms)!=2):
         p.error("pair traces require a two-arm fixed replay")
-    if a.verify_projection and (a.task!="fixed" or len(a.arms)!=(1 if a.solo_decode else 2) or
+    if a.verify_projection and (a.task!="fixed" or len(a.arms)!=required or
             EXACT.get(a.arms[-1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("full projection replay requires the paired optimized Down path")
     if a.audit_dev and (a.task!="natural" or a.panel or not 3<=a.limit<384 or len(a.arms)!=2 or

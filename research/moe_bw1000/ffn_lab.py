@@ -69,20 +69,25 @@ def oracle(d):
 
 
 def one(d,report,args):
+    from ffn_recipe import PITCH
     name=d["call"]
     ref=oracle(d)
     stats=dict(site=name,load=utilization(d["counts"]),checks={},first_use_s={},
                tensors={k:dict(dtype=str(v.dtype),shape=list(v.shape),stride=list(v.stride()),
                                logical_bytes=v.numel()*v.element_size())
                         for k,v in d.items() if isinstance(v,torch.Tensor)})
+    batches={arm:d for arm in report["arms"]}
     for arm in report["arms"]:
         kernels={}
+        if arm in PITCH:
+            from ffn_pitch_live import prepare
+            batches[arm]=prepare(d,arm,kernels)
         torch.cuda.synchronize()
         t=time.perf_counter()
         if routing(arm) in ("bucket","bucket_maps"):
             from ffn_candidate import routed
             from ffn_native import bucket_call
-            out=routed(d,arm,d["ids"],kernels,validate=True)
+            out=routed(batches[arm],arm,d["ids"],kernels,validate=True)
             report["libraries"]["ffn_route"]=bucket_call()[1]
         else:
             out=ops.forward(d,arm,kernels)
@@ -120,12 +125,12 @@ def one(d,report,args):
             from ffn_candidate import project,restore,mapped
             # Count every intermediate BF16 element, not only rounded codes.
             lm=mapped(meta,arm)
-            trial_gate=project(d,lm,arm)
+            trial_gate=project(batches[arm],lm,arm)
             assert torch.equal(trial_gate.view(torch.int16),h.view(torch.int16))
             assert torch.isfinite(trial_gate).all()
             stats["checks"][arm]["gate_bits"]=trial_gate.numel()
             del trial_gate
-            part["gate_"+arm]=lambda a=arm,j=lm:project(d,j,a)
+            part["gate_"+arm]=lambda a=arm,j=lm:project(batches[a],j,a)
             part["down_"+arm]=lambda a=arm,j=lm:restore(d["mid"],d["scale"],d["dw"],d["dws"],j,a)
             from ffn_native import bucket
             from ffn_recipe import layout
@@ -153,13 +158,13 @@ def one(d,report,args):
     if args.boundary:
         from ffn_boundary import trial
         trial(d,report,stats,args)
-    fns={arm:lambda a=arm:ops.forward(d,a) for arm in report["arms"]}
+    fns={arm:lambda a=arm:ops.forward(batches[a],a) for arm in report["arms"]}
     stats["experts"],outputs=paired(fns,rounds=report["rounds"],burst=args.burst)
     for arm,(c,s,_,z) in outputs.items():
         assert torch.equal(z,d["out"]) and torch.equal(c,d["mid"]) and torch.equal(s,d["scale"]),arm
     del outputs
     print("experts",name,stats["experts"]["median_us"],flush=True)
-    with_sort={arm:lambda a=arm:ops.full(d,a,d["ids"]) for arm in report["arms"]}
+    with_sort={arm:lambda a=arm:ops.full(batches[a],a,d["ids"]) for arm in report["arms"]}
     stats["from_topk"],outputs=paired(with_sort,rounds=report["rounds"],burst=args.burst)
     for arm,z in outputs.items(): assert torch.equal(z,d["out"]),arm
     stats["timed_output_exact"]=True

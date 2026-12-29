@@ -20,6 +20,24 @@ def by_order(delta,repeats=20000):
                 positive_blocks=sum(v>0 for v in pairs),n_blocks=len(pairs))
 
 
+def ablation(raw):
+    """Fixed trajectories only. Compare two candidates using the same graph."""
+    assert raw["graph_replays"]==127 and not raw["natural"] and len(raw["comparisons"])==2
+    a,b=raw["comparisons"]
+    assert a.endswith("+cross") and b.endswith("+cross")
+    d=dict(control=a,candidate=b,unit="ms",n=raw["n"])
+    for t in TIMES:
+        q0,q1=[raw["comparisons"][k][t]["pairs_ms"] for k in (a,b)]
+        # (S296-b) - (S296-a) is a - b in the very same triplet.
+        dt=[v-u for u,v in zip(q0,q1,strict=True)]
+        assert len(dt)==d["n"]
+        w=d[t[:-2]]=by_order(dt)
+        for arm in (a,b):
+            w[arm]=raw["summary"][arm]["mean"][t]*1e3
+        assert abs(w[a]-w[b]-w["saved_ms"])<1.e-6
+    return d
+
+
 def summarize(raw):
     assert raw["graph_replays"]==127 and len(raw["comparisons"])==1
     key,=raw["comparisons"]

@@ -5,7 +5,7 @@ import triton.language as tl
 
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
-from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority
+from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH
 
 
 @triton.jit
@@ -78,6 +78,9 @@ def view(meta,arm,gate):
 
 def project(d,meta,arm,store=None):
     from ffn_recipe import WIDE
+    if arm in PITCH:
+        from ffn_pitch import produce
+        return produce(d["x"],d["w"],d["xs"],d["ws"],d["order"],meta[2],PITCH[arm],True,store)
     if arm in WIDE:
         from ffn_width import full_gate
         return full_gate(d,meta,arm,store)
@@ -176,6 +179,10 @@ class Live:
         self.old=Method.apply
         self.arm=arm
         self.variant=arm.removesuffix("+cross")
+        self.writer=None
+        if self.variant in PITCH:
+            from ffn_pitch_live import Writer
+            self.writer=Writer(worker,self.variant,verify)
         self.route=routing(self.variant)
         self.gate_mode,self.down_mode=EXACT.get(self.variant,(-1,"s296"))
         self.verify=verify
@@ -197,6 +204,7 @@ class Live:
 
     def install(self):
         from ffn_live import Stamp
+        if self.writer: self.writer.install()
         self.encode=Stamp(ops.gate_panel,"_encode_product")
         if self.down_mode=="s296":
             self.down=Stamp(ops.expert,"_down_projection")
@@ -223,7 +231,7 @@ class Live:
         k={}
         h=project(dict(x=x,w=w,xs=xs,ws=ws,order=order),self.maps,self.variant,k)
         if self.verify:
-            control=ops.gate(dict(x=x,w=w,xs=xs,ws=ws,order=order),self.reference_meta,
+            control=ops.gate(dict(x=x.contiguous(),w=w,xs=xs,ws=ws,order=order),self.reference_meta,
                              self.reference_handles)
             assert torch.isfinite(control).all() and torch.isfinite(h).all()
             assert torch.equal(control.view(torch.int16),h.view(torch.int16)),self.calls
@@ -287,9 +295,11 @@ class Live:
         assert self.calls==192 and self.maps is None
         binaries=dict(gate=self.panel.digests["pack4_kn"],mix=self.mixer.binary,
                       encode=self.encode.finish(),down=self.down.finish())
+        if self.writer: binaries["rms"]=self.writer.finish()
         if self.gate_mode!=-1:
             self.panel.handles,self.panel.digests=self.old_handles
         result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
+        if self.writer: result["pitch"]={"calls":self.writer.calls,"stride":self.writer.pitch}
         if packet(self.variant): result.update(descriptor=descriptor(self.variant))
         if self.verify:
             from moe_next import binary_id

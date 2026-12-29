@@ -49,7 +49,7 @@ def normalize(x,residual,gamma,pitch,ptr=None):
 
 
 def produce(x,w,sx,sw,order,packet,pitch,third,ptr=None):
-    assert x.shape==(8192,pitch) and x.is_contiguous()
+    assert x.shape in ((8192,pitch),(8192,2048)) and x.stride()==(pitch,1)
     y=x.new_empty((65536,768),dtype=torch.bfloat16)
     obj=_wide[(639*6,)](x,w,sx,sw,order,packet,y,True,False,64,third,
                          0 if pitch==2112 else 1,num_warps=8,num_stages=2,enable_fp_fusion=False)

@@ -133,6 +133,10 @@ def split(src):
     assert plan["ref"]["source"]==REVS["s296"] and plan["arms"]==arms
     if plan.get("standalone"):
         assert not plan.get("panel") and len(arms)==1 and arms[0]!="s296"
+    elif len(arms)==3:
+        assert not raw["natural"] and plan["task"]=="fixed" and arms[0]=="s296"
+        assert len(set(arms))==3 and all(k.endswith("+cross") for k in arms[1:])
+        assert plan["rounds"]>=4 and plan["rounds"]%2==0 and len(raw["samples"])==3*plan["rounds"]
     else: assert [*arms][:1]==["s296"] and len(arms)<=2
     assert raw["ffn_proof"]==plan.get("proof")
     assert ("development_projections" in raw)==bool(plan.get("audit_dev"))
@@ -190,6 +194,10 @@ def split(src):
                 continue
             h=row["ffn"]
             assert h["calls"]==192 and h["arm"]==row["arm"]
+            from ffn_recipe import PITCH
+            key=row["arm"].removesuffix("+cross")
+            if key in PITCH:
+                assert h["pitch"]=={"calls":192,"stride":PITCH[key]} and "rms" in h["binaries"]
             assert h["binaries"]==plan["proof"]["binaries"][row["arm"]]
             assert ("descriptor" in h)==packet(row["arm"].removesuffix("+cross"))
             if "descriptor" in h: assert h["descriptor"]==descriptor(row["arm"].removesuffix("+cross"))

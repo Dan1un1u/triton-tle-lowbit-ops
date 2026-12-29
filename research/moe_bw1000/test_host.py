@@ -393,6 +393,37 @@ class AuditTest(unittest.TestCase):
             self.assertTrue(ffn_recipe.load_priority(k,False))
             self.assertEqual(ffn_recipe.EXACT[k],ffn_recipe.EXACT["seed45p"])
 
+    def test_optional_hidden_and_pitch(self):
+        import launch,ffn_recipe,io
+        import contextlib
+        opts="--gpu render --ref-src src --root ref --cases qa --out path".split()
+        self.assertTrue(launch.parse(opts+["--trace-decode","--trace-hidden","capture"]).trace_hidden)
+        for tail in (["--trace-hidden","capture"],["--trace-hidden","fixed"]):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(opts+tail)
+        r=dict(gate="g",mix="m",encode="q",down="d")
+        ctrl={"kernels":{"pack4_kn":"g"}}
+        for name in ffn_recipe.PITCH:
+            self.assertEqual(ffn_recipe.SHORT[name],ffn_recipe.SHORT["tier61"])
+            v=dict(r,gate="padded",down="short")
+            with self.assertRaises(AssertionError):
+                ffn_recipe.own_proof(name+"+cross",ctrl,r,v)
+            ffn_recipe.own_proof(name+"+cross",ctrl,r,dict(v,rms="writer"))
+
+    def test_fixed_three_arm(self):
+        import launch,screening,contextlib,io
+        opts=("--gpu render --ref-src src --root ref --cases qa --out probe "
+              "--arms s296 tier61+cross pitch99+cross --op-proof x --decode-proof y --decode-pair rgt").split()
+        self.assertEqual(len(launch.parse(opts+["--verify-projection","fixed"]).arms),3)
+        for tail in (["--rounds","7","fixed"],["--profile-pair","fixed"],["natural"]):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(opts+tail)
+        s=dict(summary={},comparisons={},n=4,natural=False,graph_replays=127)
+        for some,v in (("a+cross",12),("b+cross",15)):
+            s["summary"][some]={"mean":{t:(3000-v)/1000 for t in screening.TIMES}}
+            s["comparisons"][some]={t:{"pairs_ms":[v]*4} for t in screening.TIMES}
+        self.assertEqual(screening.ablation(s)["wall"]["ci95_block_ms"],[3.,3.])
+
     def test_telemetry(self):
         with self.assertRaises(ValueError):
             device_stats.sensors("gpu7")
