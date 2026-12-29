@@ -294,6 +294,7 @@ def main():
     parser.add_argument("--reduction-tree",action="store_true",help="M147 distinguish addressing from FP32 order")
     parser.add_argument("--return-screen",action="store_true",help="M159 Down-to-merge transport accuracy only")
     parser.add_argument("--transport",action="store_true",help="M160 actual Down publication and merge ablation")
+    parser.add_argument("--escape",action="store_true",help="M175 lossless BF16 Down exponent escape bytes")
     parser.add_argument("--ratio-grid",action="store_true",help="M163 verify integer codes over the BF16 exponent range")
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
     parser.add_argument("--direct-peak",action="store_true",help="M164 bitwise quotient and direct ratio pairs")
@@ -323,6 +324,7 @@ def main():
     if args.exchange_ir: assert args.compiler_pair
     if args.lead_ir: assert args.map_ir and args.compiler_pair
     if args.row_receive: assert args.transport
+    if args.escape: assert args.transport and not (args.row_receive or args.lane_transport or args.direct_peak)
     if args.direct_peak: assert args.transport
     if args.lane_transport: assert args.transport and not args.direct_peak and not args.row_receive
     if args.fractional_steps: assert args.lane_transport

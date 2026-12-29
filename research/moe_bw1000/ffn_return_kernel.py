@@ -11,6 +11,7 @@ import triton.language as tl
 from ffn_scaled import _multiply,_bf,_restore
 from ffn_ratio_device import _multiplier,_round_product
 from mix_norm import _parity_sum
+from ffn_escape import _put,_bits
 
 
 @triton.jit
@@ -72,7 +73,9 @@ def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr
     if N==PUB:
         col=first+tl.arange(0,N)
         z=_bf(_restore(A,S,W,M,N,1),True)
-        if G==-404 or G==-804 or G==-1204:
+        if G<=-2000:
+            _put(Y,H,z,row,first,valid,M,N,-G-2000)
+        elif G==-404 or G==-804 or G==-1204:
             _lane4(Y,H,z,row,first,valid,M,G,N)
         else:
             if G==0:
@@ -139,7 +142,9 @@ def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
 @triton.jit
 def _decode_one(A,H,row,col,G:tl.constexpr):
     q=tl.load(A+row*2048+col)
-    if G==0:
+    if G<=-2000:
+        v=_bits(q,H,row,col,-G-2000).to(tl.bfloat16,bitcast=True).to(tl.float32)
+    elif G==0:
         v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
     elif G==-1204:
         step=tl.load(H+row*512+col//4).to(tl.int32)
@@ -220,12 +225,16 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
 
 
 def send(c,w,s,u,packet,g,info=None,fast=False,publish=64):
-    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204))
+    escape=-2254<=g<=-2015
+    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204) or escape)
     assert not fast or g>0
     assert publish==64 or (g==-1204 and publish in (128,256))
-    q=c.new_empty((65536,2048),dtype=torch.int8 if g else torch.uint8)
+    q=c.new_empty((65536,2048),dtype=torch.int8 if g and not escape else torch.uint8)
     width=4 if g in (-404,-804,-1204) else abs(g)
-    h=c.new_empty((65536,2048//width),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
+    if escape:
+        h=q.new_empty((65536*3072,))
+    else:
+        h=c.new_empty((65536,2048//width),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
     kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,fast,publish,num_warps=8,num_stages=2,
                          sched_latency="mmac5-ds10",enable_fp_fusion=False)
     if info is not None: info["send"]=kernel

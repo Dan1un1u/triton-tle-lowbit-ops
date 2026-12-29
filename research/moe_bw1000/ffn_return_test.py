@@ -67,8 +67,14 @@ def reference(source,g):
 
 
 def checks(d,buf,consumer,tag,sample,g):
-    ref,v=reference(d["down"],g)
-    wrong=[int(mismatch(a,b)) for a,b in zip(buf,ref,strict=True)]
+    escape=g is not None and g<=-2000
+    if escape:
+        import ffn_escape
+        v,info=ffn_escape.audit(d,buf,-g-2000)
+        wrong=info["wrong"]
+    else:
+        ref,v=reference(d["down"],g)
+        wrong=[int(mismatch(a,b)) for a,b in zip(buf,ref,strict=True)]
     # Reference mix uses PyTorch with the experimentally identified FP32
     # tree. Independently apply the original consumer to the decoded data.
     ref_mix=math.merge(v,d["inverse"],d["weights"],d["factor"])
@@ -101,6 +107,9 @@ def checks(d,buf,consumer,tag,sample,g):
         spot["next_residual"]=math.distance(rated[0],finish(d["down"],"tier61",d,norm)[0])
     spot["exact"]=not any(wrong+post+[spot["merge_mismatch"]])
     spot["ok"]=spot["exact"] and same["l2"]<.01
+    if escape:
+        spot.update(escape=info,transport="BF16 exponent window, exact")
+        assert deviation["l2"]==0 and spot["down"]["l2"]==0
     if g==-1204:
         assert not spot["down"]["zero_bad"] and spot["down"]["max"]<=1./102.+1.e-6
         spot["transport"]="4x int8, 6+2 scale, FP32 reconstructed, nearest ties away"
@@ -129,7 +138,8 @@ def one(d,report,args):
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
         if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
-        return kernels.receive(buf,d,norm,choices[k],stamp,row=k.endswith("_row") or args.lane_transport)
+        return kernels.receive(buf,d,norm,choices[k],stamp,
+                               row=k.endswith("_row") or args.lane_transport or args.escape)
 
     for k in choices:
         if "_direct" in k:
@@ -188,7 +198,11 @@ def one(d,report,args):
         t,res=paired({k:lambda k=k:call(k) for k in allowed},rounds=report["rounds"],burst=args.burst)
         for k,z in res.items():
             ref=(known if metric=="down" else expected)[k]
-            assert all(not mismatch(a,b) for a,b in zip(z,ref,strict=True))
+            if metric=="down" and args.escape and k!=BASE:
+                import ffn_escape
+                assert ffn_escape.same(z,ref)
+            else:
+                assert all(not mismatch(a,b) for a,b in zip(z,ref,strict=True))
         sample[metric]=t
         print("M160",d["call"],metric,t["median_us"],flush=True)
         del res
@@ -197,6 +211,10 @@ def one(d,report,args):
 
 def study(paths,report,args,load):
     formats=formats_for(args.direct_peak,args.row_receive,args.lane_transport)
+    if args.escape:
+        import ffn_escape
+        report["sweep"]={str(t):ffn_escape.check_all("cuda",t) for t in (126,134)}
+        formats={BASE:None,"exp126":-2126,"exp134":-2134}
     if args.fractional_steps:
         from ffn_lane_probe import grid
         report["four_codes"]=grid()
