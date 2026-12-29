@@ -1,0 +1,487 @@
+{
+ "0edf8d8dfcdeb5824ee9cb42dfc3bdb18b05cea9be207168722ae7712b028f60": {
+  "source": "57c5ddad3d7b53d7b5f3b7bef9b6db627e161adce0dcdf6479fd2adaebc5b27f",
+  "instructions": 1713,
+  "mmac": 112,
+  "waits": 104,
+  "barriers": 25,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 32,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 4,
+     "v2": 1,
+     "W": 3,
+     "v0": 1,
+     "M": 8
+    },
+    "before_first_M": "...Vl0BVVRRRR....l0Bv2Wv0WW",
+    "op_sequence": "...Vl0BVVRRRR....l0Bv2Wv0WWMMMMMMMM."
+   },
+   {
+    "count": 42,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 6,
+     "M": 16,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR....l0",
+    "op_sequence": "...Vl0BVVRRRRRR....l0MMMMMMMMMMMMMMMMBv2Wv0WW."
+   },
+   {
+    "count": 63,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l2": 1,
+     "M": 32,
+     "l1": 2,
+     "v0": 1,
+     "W": 4
+    },
+    "before_first_M": "...Vl0BVVRRRR....l2",
+    "op_sequence": "...Vl0BVVRRRR....l2MMl1MMMMMMRl1MMMMRMMMMRRl0Bv0WWWWMMMMMMMMMMMMMMMM."
+   }
+  ]
+ },
+ "6422da803bf3610625441074253b48d6275fac9807ea81ec368fe65340d40219": {
+  "source": "b8e343e13d8b8199103cda1e165f286425e5dbd53ec6b97d58dabf50c4bc8201",
+  "instructions": 1901,
+  "mmac": 64,
+  "waits": 45,
+  "barriers": 7,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 72,
+    "counts": {
+     ".": 12,
+     "V": 4,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l6": 1,
+     "M": 32,
+     "l5": 1,
+     "l4": 1,
+     "l2": 1,
+     "l1": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "....VVl0BVV.RRRRRRRR..l6",
+    "op_sequence": "....VVl0BVV.RRRRRRRR..l6MMl5MMMMMMl4MMMMMMMM....l2MMl1MMMMMMl0MMMMMMMMl0Bv2WWv0WW."
+   }
+  ]
+ },
+ "6ba39b5f6759ab017245ad42b20858a25fa42334a16ccf4210020eece5d4aa23": {
+  "source": "64bea1292859e44a185edf57b2ba0cfb8cc2c0186a9fcccc7beb45e3adbea22d",
+  "instructions": 1710,
+  "mmac": 112,
+  "waits": 104,
+  "barriers": 25,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 32,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 4,
+     "v2": 1,
+     "W": 3,
+     "v0": 1,
+     "M": 8
+    },
+    "before_first_M": "...Vl0BVVRRRR....l0Bv2Wv0WW",
+    "op_sequence": "...Vl0BVVRRRR....l0Bv2Wv0WWMMMMMMMM."
+   },
+   {
+    "count": 42,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 6,
+     "M": 16,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR....l0",
+    "op_sequence": "...Vl0BVVRRRRRR....l0MMMMMMMMMMMMMMMMBv2Wv0WW."
+   },
+   {
+    "count": 63,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l2": 1,
+     "M": 32,
+     "l1": 2,
+     "v0": 1,
+     "W": 4
+    },
+    "before_first_M": "...Vl0BVVRRRR....l2",
+    "op_sequence": "...Vl0BVVRRRR....l2MMl1MMMMMMRl1MMMMRMMMMRRl0Bv0WWWWMMMMMMMMMMMMMMMM."
+   }
+  ]
+ },
+ "845dcc5746bb4fa5e9fee522c24f390da61327c53c4ab4c1355e9e150860d403": {
+  "source": "5ce9be104c0ca2b80c693e980202ddb52c938360bf6a20cbba4d0077cd2cedd7",
+  "instructions": 1713,
+  "mmac": 112,
+  "waits": 104,
+  "barriers": 25,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 32,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 4,
+     "v2": 1,
+     "W": 3,
+     "v0": 1,
+     "M": 8
+    },
+    "before_first_M": "...Vl0BVVRRRR....l0Bv2Wv0WW",
+    "op_sequence": "...Vl0BVVRRRR....l0Bv2Wv0WWMMMMMMMM."
+   },
+   {
+    "count": 42,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 6,
+     "M": 16,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR....l0",
+    "op_sequence": "...Vl0BVVRRRRRR....l0MMMMMMMMMMMMMMMMBv2Wv0WW."
+   },
+   {
+    "count": 63,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l2": 1,
+     "M": 32,
+     "l1": 2,
+     "v0": 1,
+     "W": 4
+    },
+    "before_first_M": "...Vl0BVVRRRR....l2",
+    "op_sequence": "...Vl0BVVRRRR....l2MMl1MMMMMMRl1MMMMRMMMMRRl0Bv0WWWWMMMMMMMMMMMMMMMM."
+   }
+  ]
+ },
+ "8c8a166aae356962243b95d8d2ebc2f0cefa5230bd3b0bc79541e440acf079ad": {
+  "source": "d5ff0813cd428950f740f12d9a4e26286850daa888a646a1b460bf3f892130cf",
+  "instructions": 802,
+  "mmac": 64,
+  "waits": 36,
+  "barriers": 5,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 78,
+    "counts": {
+     ".": 13,
+     "V": 4,
+     "l0": 9,
+     "B": 2,
+     "R": 12,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "..........VVl0BVVRR..l0",
+    "op_sequence": "..........VVl0BVVRR..l0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ },
+ "996169adaaa0c2a9f87d8dd06592a2e514d8b5fcb73071a4c5bfdf7482d382a5": {
+  "source": "d9f405e7fdf894dece2493334886b429df21522fa6ff551cbc0843a19573b01c",
+  "instructions": 1274,
+  "mmac": 120,
+  "waits": 89,
+  "barriers": 17,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 37,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l4": 1,
+     "M": 8,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": ".....Vl0BVVRRRRRR..l4",
+    "op_sequence": ".....Vl0BVVRRRRRR..l4MMRRl0BMMv2Wv0WWMMMM."
+   },
+   {
+    "count": 49,
+    "counts": {
+     ".": 10,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l4": 1,
+     "M": 16,
+     "l3": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": ".....Vl0BVVRRRRRR....l4",
+    "op_sequence": ".....Vl0BVVRRRRRR....l4MMMMRRl3MMMMl0MMMMBMMMMv2WWv0WW."
+   },
+   {
+    "count": 74,
+    "counts": {
+     ".": 9,
+     "V": 4,
+     "l0": 7,
+     "B": 2,
+     "R": 12,
+     "l2": 2,
+     "M": 32,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "..VVl0BRRRR......l2",
+    "op_sequence": "..VVl0BRRRR......l2MMMMRl2MMMMVVl0MMMMRl0MMMMRRl0MMMMRl0MMMMRRl0MMMMRl0Bv2WWv0WWMMMM."
+   }
+  ]
+ },
+ "b1e5fc7d99b8fe59ebcf3bcaa759fb9483cf2b48551f976b45808eaa692b1016": {
+  "source": "d21a3e83f9c772e6b1767a9e888e62ea0ef2c95ef3e30dafccdbdfe9ce46a2c1",
+  "instructions": 1713,
+  "mmac": 112,
+  "waits": 104,
+  "barriers": 25,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 32,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 4,
+     "v2": 1,
+     "W": 3,
+     "v0": 1,
+     "M": 8
+    },
+    "before_first_M": "...Vl0BVVRRRR....l0Bv2Wv0WW",
+    "op_sequence": "...Vl0BVVRRRR....l0Bv2Wv0WWMMMMMMMM."
+   },
+   {
+    "count": 42,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 6,
+     "M": 16,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR....l0",
+    "op_sequence": "...Vl0BVVRRRRRR....l0MMMMMMMMMMMMMMMMBv2Wv0WW."
+   },
+   {
+    "count": 63,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 2,
+     "B": 2,
+     "R": 8,
+     "l2": 1,
+     "M": 32,
+     "l1": 2,
+     "v0": 1,
+     "W": 4
+    },
+    "before_first_M": "...Vl0BVVRRRR....l2",
+    "op_sequence": "...Vl0BVVRRRR....l2MMl1MMMMMMRl1MMMMRMMMMRRl0Bv0WWWWMMMMMMMMMMMMMMMM."
+   }
+  ]
+ },
+ "dd12611b90d69610a0631b12bf8b5643a5ee3c22e6b9af43489952c47b4efc06": {
+  "source": "dbe365ed33c53e925efd6dfb54bff031db44411dfd749a79442c547584dc70c5",
+  "instructions": 2555,
+  "mmac": 112,
+  "waits": 108,
+  "barriers": 17,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 44,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 6,
+     "l1": 1,
+     "M": 16,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR...l1",
+    "op_sequence": "...Vl0BVVRRRRRR...l1MMMMMMMM.l0MMMMMMMMl0Bv2Wv0WW."
+   },
+   {
+    "count": 34,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 4,
+     "l1": 1,
+     "M": 8,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRR...l1",
+    "op_sequence": "...Vl0BVVRRRR...l1MMMM.l0MMMMl0Bv2Wv0WW."
+   },
+   {
+    "count": 67,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l6": 1,
+     "M": 32,
+     "l5": 1,
+     "l4": 1,
+     "l2": 1,
+     "l1": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRRRR.l6",
+    "op_sequence": "...Vl0BVVRRRRRRRR.l6MMl5MMMMMMl4MMMMMMMM...l2MMl1MMMMMMl0MMMMMMMMl0Bv2WWv0WW."
+   }
+  ]
+ },
+ "fe13c45c5bdb34c80c195606f5387b09f8a2312dc20ee79e8dd9072e35bffc89": {
+  "source": "5fe68c58acf889fe08caa975d564bda45afdc3f1792cd2f758607ca37516500f",
+  "instructions": 2559,
+  "mmac": 112,
+  "waits": 108,
+  "barriers": 17,
+  "scratch": 0,
+  "loops": [
+   {
+    "count": 44,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 6,
+     "l1": 1,
+     "M": 16,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRR...l1",
+    "op_sequence": "...Vl0BVVRRRRRR...l1MMMMMMMM.l0MMMMMMMMl0Bv2Wv0WW."
+   },
+   {
+    "count": 34,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 4,
+     "l1": 1,
+     "M": 8,
+     "v2": 1,
+     "W": 3,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRR...l1",
+    "op_sequence": "...Vl0BVVRRRR...l1MMMM.l0MMMMl0Bv2Wv0WW."
+   },
+   {
+    "count": 67,
+    "counts": {
+     ".": 8,
+     "V": 3,
+     "l0": 3,
+     "B": 2,
+     "R": 8,
+     "l6": 1,
+     "M": 32,
+     "l5": 1,
+     "l4": 1,
+     "l2": 1,
+     "l1": 1,
+     "v2": 1,
+     "W": 4,
+     "v0": 1
+    },
+    "before_first_M": "...Vl0BVVRRRRRRRR.l6",
+    "op_sequence": "...Vl0BVVRRRRRRRR.l6MMl5MMMMMMl4MMMMMMMM...l2MMl1MMMMMMl0MMMMMMMMl0Bv2WWv0WW."
+   }
+  ]
+ }
+}

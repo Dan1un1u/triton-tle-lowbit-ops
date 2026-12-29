@@ -22,10 +22,48 @@ def label(x):
     return "."
 
 
+def loop_members(code,symbols,begin,end):
+    """An earlier target may be an exit block laid out before another tile.
+
+    Retain only instructions on a path from the target to this latch. This
+    is a static CFG check within the interval, not dynamic instruction counts.
+    """
+    reverse={}
+    seen=set()
+    stack=[begin]
+    while stack:
+        i=stack.pop()
+        if i in seen or not begin<=i<=end:
+            continue
+        seen.add(i)
+        words=code[i].split()
+        op=words[0]
+        jumps=[]
+        if op not in ("s_branch","s_endpgm","s_setpc_b64"):
+            jumps.append(i+1)
+        if "branch" in op and words[-1] in symbols:
+            jumps.append(symbols[words[-1]])
+        for j in jumps:
+            if begin<=j<=end:
+                reverse.setdefault(j,set()).add(i)
+                stack.append(j)
+    if end not in seen:
+        return []
+    members=set()
+    stack=[end]
+    while stack:
+        i=stack.pop()
+        if i not in members:
+            members.add(i)
+            stack.extend(reverse.get(i,()))
+    return sorted(members)
+
+
 def parse(raw):
     code=[]
     symbols={}
     loops=[]
+    branches=[]
     for s in raw.splitlines():
         line=s.partition(";")[0].strip()
         if re.fullmatch(r"\.LBB[0-9_]+:",line): symbols[line[:-1]]=len(code)
@@ -34,12 +72,14 @@ def parse(raw):
         if "branch" in line.split()[0]:
             name=line.split()[-1]
             if name in symbols:
-                values=list(map(label,code[symbols[name]:]))
-                if "M" not in values:continue
-                reads=values.index("M")
-                loops.append(dict(count=len(values),counts=dict(Counter(values)),
-                     before_first_M="".join(values[:reads]),
-                     op_sequence="".join(values)))
+                branches.append((symbols[name],len(code)-1))
+    for begin,end in branches:
+        values=[label(code[i]) for i in loop_members(code,symbols,begin,end)]
+        if "M" not in values:continue
+        reads=values.index("M")
+        loops.append(dict(count=len(values),counts=dict(Counter(values)),
+                          before_first_M="".join(values[:reads]),
+                          op_sequence="".join(values)))
     all_ops=Counter(line.split()[0] for line in code)
     return dict(instructions=len(code),mmac=all_ops["v_mmac_i32_16x16x32_i8"],
                 waits=all_ops["s_waitcnt"],barriers=all_ops["s_barrier"],

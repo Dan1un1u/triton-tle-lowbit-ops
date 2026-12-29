@@ -446,6 +446,17 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(reads,set(range(8192)))
 
     def test_isa_loop(self):
+        # A physically earlier branch target may be an exit block.
+        src="""
+    s_branch .LBB0_2
+.LBB0_1:
+    s_endpgm
+.LBB0_2:
+    v_mmac_i32_16x16x32_i8 v[0:3],v[4:5],v[6:7],v[0:3]
+    s_cbranch_scc0 .LBB0_2
+    s_branch .LBB0_1
+"""
+        self.assertEqual([x["counts"]["M"] for x in loops.parse(src)["loops"]],[1])
         r=loops.parse("""  .LBB0_3: ; main
     buffer_load_dwordx4 v[3:6], v9
     ds_read_b128 v[0:3], v0
