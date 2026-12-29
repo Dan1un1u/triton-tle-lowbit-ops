@@ -183,7 +183,11 @@ def study(paths,r,args,load,oracle,check):
         assert torch.equal(target,ops.gate(d,ops.maps(d["counts"])))
         assert torch.equal(wanted,d["down"])
         if not i:
-            actor=reproduce(jit,r["compilers"],args.exchange_ir)
+            if args.map_ir:
+                from ffn_hcu_map import reproduce as variations
+                actor=variations(jit,r["compilers"])
+            else:
+                actor=reproduce(jit,r["compilers"],args.exchange_ir)
             modules=[]
             gates={k:bind(t["gate"],639*6,k+"_gate",768) for k,t in actor.items()}
             downs={k:bind(t["down"],639*8,k+"_down",2048) for k,t in actor.items()}
@@ -208,6 +212,8 @@ def study(paths,r,args,load,oracle,check):
             # Change Down only in the full-chain comparison.
             modes=dict(flag=("flag","flag"),down_only=("flag","dtk"),
                        flag_dtk=("flag","flag_dtk"),dtk_flag=("flag","dtk_flag"))
+        if args.map_ir:
+            modes={k:(k,k) for k in actor}
         row=dict(site=d["call"],checks={})
         for name,v in modes.items():
             got=chain(*v)

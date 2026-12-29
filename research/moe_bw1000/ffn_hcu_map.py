@@ -1,0 +1,141 @@
+"""M151. Intra-CTA reuse vs LDS lane conflicts, holding the math fixed.
+
+Compile-only interventions on the actual emitted HCU dialect. Never used
+to load or rewrite the production compiler or to advertise model speed.
+"""
+from pathlib import Path
+from types import SimpleNamespace
+from hashlib import sha256
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from ffn_compiler_ab import code_hash
+
+MODES=("original","more_a","more_b","a_phase1","b_phase1")
+
+
+def edit(text,kind):
+    assert kind in MODES
+    if kind=="original": return text
+    lines=text.splitlines(keepends=True)
+    if kind.startswith("more_"):
+        alias="#mma = #ttg.amd_mfma"
+        needle="warpsPerCTA = [2, 4]"
+        replacement="warpsPerCTA = "+("[1, 8]" if kind=="more_a" else "[4, 2]")
+    else:
+        alias=("#shared" if kind=="a_phase1" else "#shared1")+" = #ttg.swizzled_shared"
+        needle="vec = 8, perPhase = 2, maxPhase = 8"
+        replacement="vec = 8, perPhase = 1, maxPhase = 8"
+    index,=[i for i,s in enumerate(lines) if s.startswith(alias)]
+    assert lines[index].count(needle)==1
+    lines[index]=lines[index].replace(needle,replacement)
+    return "".join(lines)
+
+
+def proxy(m,n,k,wr,wc):
+    """Operand delivery from shared storage in an ideal rectangular CTA."""
+    assert wr*wc==8 and m%(16*wr)==0 and n%(16*wc)==0
+    a,b=m*k*wc,n*k*wr
+    return dict(a=a,b=b,payload=a+b,accumulators=m*n//512)
+
+
+def generate(tmp):
+    import triton
+    from triton._C.libtriton import ir
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler.compiler import make_backend,IRSource
+    target=GPUTarget("hip","gfx936",64)
+    triton.runtime.driver.set_active(SimpleNamespace(get_current_target=lambda:target))
+    backend=make_backend(target)
+    assert type(backend).__module__.endswith("hcu.compiler_hcu")
+    specs=json.loads((tmp/"inputs.json").read_bytes())
+    details={}
+    for label,options in specs.items():
+        opt=backend.parse_options(options)
+        text=(tmp/(label+".ttgir")).read_text()
+        out=details[label]={}
+        for key in MODES:
+            folder=tmp/(label+"_"+key)
+            source=edit(text,key)
+            path=folder.with_suffix(".ttgir")
+            path.write_text(source)
+            ctx=ir.context()
+            obj=IRSource(str(path),ctx,backend)
+            obj.module.context=ctx
+            meta={}
+            ll=backend.make_llir(obj.module,meta,opt)
+            asm=backend.make_amdgcn(ll,meta,opt)
+            raw=backend.make_hsaco(asm,meta,opt)
+            folder.with_suffix(".hsaco").write_bytes(raw)
+            folder.with_suffix(".s").write_text(asm)
+            stats={i:int(j) for i,j in re.findall(r"; (\w+): (\d+)",asm)
+                   if i in ("NumVgprs","NumSgprs","Occupancy","ScratchSize")}
+            out[key]=dict(ttgir=sha256(source.encode()).hexdigest(),name=meta["name"],
+                binary=sha256(raw).hexdigest(),code=code_hash(raw),shared=meta["shared"],
+                stats=stats,ops={k:asm.count(k) for k in (
+                    "v_mmac_i32_16x16x32_i8","ds_read","ds_write","s_waitcnt","s_barrier","v_xor")})
+            print(label,key,out[key]["code"][:10],stats["NumVgprs"],meta["shared"],stats["ScratchSize"],flush=True)
+    (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
+
+
+def reproduce(jit,cert):
+    from moe_next import binary_id
+    result={"flag":jit,**{m:{} for m in MODES[1:]}}
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as work:
+        tmp=Path(work)
+        options={}
+        for label,h in jit.items():
+            options[label]={k:getattr(h.metadata,k) for k in
+                ("num_warps","num_stages","num_ctas","kpack","sched_latency","enable_fp_fusion")}
+            (tmp/(label+".ttgir")).write_text(h.asm["ttgir"])
+        (tmp/"inputs.json").write_text(json.dumps(options))
+        subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work],check=True,
+                    env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
+        parsed=json.loads((tmp/"mapped.json").read_bytes())
+        for k in MODES:
+            for name,h in jit.items():
+                v=parsed[name][k]
+                assert v["name"]==h.name and v["stats"]["ScratchSize"]==0
+                assert v["ops"]["v_mmac_i32_16x16x32_i8"]==112
+                assert 0<v["shared"]<=65536
+                if k=="original":
+                    assert v["code"]==code_hash(h.asm["hsaco"]) and v["shared"]==h.metadata.shared
+                    continue
+                p=tmp/(name+"_"+k)
+                binary=p.with_suffix(".hsaco").read_bytes()
+                assert sha256(binary).hexdigest()==v["binary"]
+                result[k][name]=SimpleNamespace(name=h.name,asm=dict(hsaco=binary,
+                    amdgcn=p.with_suffix(".s").read_text()),
+                    metadata=SimpleNamespace(shared=v["shared"],num_warps=h.metadata.num_warps))
+        cert.update(jit={k:binary_id(v) for k,v in jit.items()},objects=parsed,options=options,
+            work={k:proxy(128,256,64,*w) for k,w in zip(MODES[:3],((2,4),(1,8),(4,2)))})
+    return result
+
+
+def controls(record,d,report):
+    from ffn_dw_live import pack_checked
+    from ffn_pitch_live import prepare
+    from ffn_candidate import mapped,project,restore
+    import ffn_ops as ops
+    arm="p_u1"
+    a=prepare(d,arm,{})
+    a["dw"]=pack_checked(d["dw"],60)
+    packet=mapped(ops.maps(a["counts"]),arm)
+    st={}
+    gate=project(a,packet,arm,st)
+    down=restore(d["mid"],d["scale"],a["dw"],a["dws"],packet,arm,st)
+    cert={}
+    compiled=reproduce(st,cert)
+    pitch=a["x"].as_strided((8192,2112),(2112,1))
+    for k,v in compiled.items():
+        record("gate_"+k,639*6,v["gate"],[pitch,a["w"],a["xs"],a["ws"],d["order"],packet[2]],gate)
+        record("down_"+k,639*8,v["down"],[d["mid"],a["dw"],d["scale"],a["dws"],packet[2]],down)
+    report["map_cert"]=cert
+
+
+if __name__=="__main__":
+    generate(Path(sys.argv[1]))

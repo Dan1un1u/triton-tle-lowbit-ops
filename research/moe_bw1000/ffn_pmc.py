@@ -68,7 +68,10 @@ def prepare(root,d,report):
     if report.get("edge_pmc"):
         from ffn_edge_pmc import prepare as edges
         edges(record,d,report)
-    if len(report["arms"])>1:
+    if report.get("map_ir"):
+        from ffn_hcu_map import controls
+        controls(record,d,report)
+    elif len(report["arms"])>1:
         from ffn_candidate import counters
         counters(record,d,meta,h,c,s,y,z,report["arms"][1:])
     (root/"record.json").write_text(json.dumps(opset))
@@ -83,6 +86,7 @@ def profile(d,report):
     with tempfile.TemporaryDirectory(dir="/dev/shm") as name:
         folder=Path(name)
         kernels=prepare(folder,d,report)
+        if "map_cert" in report: record["map_cert"]=report["map_cert"]
         if "edge_timing" in report: record["edge_timing"]=report["edge_timing"]
         record["kernels"]=[{k:v for k,v in item.items() if k not in ("inputs","result")} for item in kernels]
         launch=[sys.executable,"-B",str(Path(pmc.__file__).resolve()),"--replay",name]

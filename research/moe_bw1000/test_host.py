@@ -322,6 +322,19 @@ class AuditTest(unittest.TestCase):
                     if i<639: seen.add((i,j))
                 self.assertEqual(seen,goal)
 
+    def test_map_ir(self):
+        from ffn_hcu_map import MODES,edit,proxy
+        text=("#mma = #ttg.amd_mfma<{warpsPerCTA = [2, 4]}>\n"
+              "#mma1 = #ttg.amd_mfma<{warpsPerCTA = [1, 8]}>\n"
+              "#shared = #ttg.swizzled_shared<{vec = 8, perPhase = 2, maxPhase = 8}>\n"
+              "#shared1 = #ttg.swizzled_shared<{vec = 8, perPhase = 2, maxPhase = 8}>\n")
+        for key in MODES:
+            new=edit(text,key)
+            delta=[i for i,(a,b) in enumerate(zip(text.splitlines(),new.splitlines())) if a!=b]
+            self.assertEqual(delta,{"original":[],"more_a":[0],"more_b":[0],
+                                    "a_phase1":[2],"b_phase1":[3]}[key])
+        assert [proxy(128,256,64,*w)["payload"] for w in ((2,4),(1,8),(4,2))]==[65536,81920,81920]
+
     def test_selection_study_is_development_only(self):
         import contextlib,io,launch
         from ffn_recipe import DW,DOWN_PAIR,PITCH
