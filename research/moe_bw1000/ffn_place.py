@@ -199,7 +199,9 @@ def study(paths,r,args,load,oracle,check):
             else: print(name,mismatch_next,test,flush=True)
             del z,view,got,out
         assert "tier61" in allowed and "normal" in allowed
-        for metric,call in (("down",lambda k:store(d,meta,k)),
+        # Exclude unused, intentionally unwritten padding from replay equality.
+        # This slice is a view, never a copy. Consumer retains the original pitch.
+        for metric,call in (("down",lambda k:store(d,meta,k)[:,:2048]),
                             ("consume",lambda k:finish(buf[k],k,d,norm)),
                             ("down_to_next",lambda k:finish(store(d,meta,k),k,d,norm))):
             tr,outputs=paired({k:lambda k=k:call(k) for k in allowed},rounds=r["rounds"],burst=args.burst)

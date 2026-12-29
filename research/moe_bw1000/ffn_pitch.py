@@ -108,14 +108,20 @@ def trial(paths,r,args,load,oracle,check):
             assert report["ok"] and report["exact"],report
             row["checks"][name]=dict(**report,routing=st,
                                         padding_bytes=(pitch-2048)*8192 if pitch else 0)
-            if third: calls["norm"][name]=lambda p=pitch:norm(p)
+            if third:
+                def norm_view(p=pitch):
+                    v,r0,(z,t0)=norm(p)
+                    return v,r0,z[:,:2048],t0
+                calls["norm"][name]=norm_view
             calls["gate"][name]=gate
             calls["norm_to_code"][name]=lambda p=pitch,h=third:chain(p,h)
             calls["norm_to_mix"][name]=lambda p=pitch,h=third:chain(p,h,True)
         for key,entries in calls.items():
             trials,raw=paired(entries,rounds=r["rounds"],burst=args.burst)
             for name,q in raw.items():
-                if key=="norm": assert not mismatch(q[2][0][:,:2048],d["x"])
+                if key=="norm":
+                    assert not mismatch(q[0],d["gate_input"]) and not mismatch(q[2],d["x"])
+                    assert not mismatch(q[1],u) and not mismatch(q[3],d["xs"].reshape(-1))
                 elif key=="gate": assert not mismatch(q,expected)
                 else:
                     assert not mismatch(q[0],d["mid"])
