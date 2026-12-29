@@ -89,6 +89,15 @@ def capture(engine,report,plan):
     common.publish(Path("requests.json"),report)
 
 
+def audit_examples(cases):
+    """One untimed probe per domain, without changing scored order or membership."""
+    chosen={}
+    for item in cases:
+        chosen.setdefault(item[2][0],item)
+    assert set(chosen)=={"hotpot","squad","lookup"}
+    return list(chosen.values())
+
+
 def trial(engine,report,args,plan):
     arms=plan["arms"]
     if plan.get("decode_pair"):
@@ -129,10 +138,9 @@ def trial(engine,report,args,plan):
                              code=plan["proof"]["norm"]["rowparity"])
     if plan.get("audit_dev"):
         assert natural and not plan.get("panel")
-        assert {x[2][0] for x in cases[:3]}=={"hotpot","squad","lookup"}
         report["development_projections"]={}
     inspect_inputs=([None] if plan.get("verify_projection") else
-                    cases[:3] if plan.get("audit_dev") else [])
+                    audit_examples(cases) if plan.get("audit_dev") else [])
     for inspected in inspect_inputs:
         arm=arms[-1]
         if cross: assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"

@@ -1525,6 +1525,24 @@ class SegmentLayout(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tr.infer(bad)
 
+    def test_untimed_probe_handles_full_panel_order(self):
+        import ast
+        from pathlib import Path
+        # Load just the selection rule, without importing the vLLM runtime.
+        path=Path(__file__).with_name("ffn_driver.py")
+        node,=[x for x in ast.parse(path.read_text(encoding="utf8")).body
+               if isinstance(x,ast.FunctionDef) and x.name=="audit_examples"]
+        scope={}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),"exec"),scope)
+        pick=scope["audit_examples"]
+        initial=("hotpot","squad","squad","squad","hotpot","squad","hotpot","hotpot","lookup")
+        rows=[(0,i,(v,)) for i,v in enumerate(initial)]
+        snapshot=rows[:]
+        self.assertEqual(pick(rows),[rows[0],rows[1],rows[8]])
+        self.assertEqual(rows,snapshot)
+        self.assertEqual(pick(pick(rows)),pick(rows))
+        with self.assertRaises(AssertionError):pick(rows[:-1])
+
     def test_host_interval_is_subset_of_all_admissible_stage_intervals(self):
         from sensor_panel import interior
         p,d=70,30
