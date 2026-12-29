@@ -54,7 +54,7 @@ trial A bf16 A --preheat "$run/diag" --repeat 8 --rotate 8
 for arm in X Y H O J K; do
     trial "$arm" w8a8 "$arm" --preheat "$run/diag"
 done
-for arm in C P V Q; do
+for arm in N M C P V Q; do
     trial "$arm" custom "$arm" --preheat "$run/diag"
 done
 trial D1 custom D --ids "$u/subset1.json"
@@ -63,8 +63,8 @@ python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
-python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,C,P,V,Q,D1,D2}
-for script in analyse decompose decision; do
+python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,C,P,V,Q,D1,D2}
+for script in analyse decompose decision resolution; do
     python3 -B "$u/$script.py" "$run/diagnostic"
 done
 ~~~
@@ -144,11 +144,8 @@ python3 -B "$u/lookup_effect.py" "$run/slots.json" "$run/slots-stats.json"
 
 ~~~bash
 python3 -B "$u/upstream_cases.py" "$run/diagnostic" "$run/ups.json"
-for arm in N M; do
-    trial "$arm" custom "$arm" --ids "$run/ups.json" --preheat "$run/diag"
-done
-python3 -B "$u/export.py" "$run/up" "$run/custom" "$run/N" "$run/M"
-python3 -B "$u/upstream_cases.py" "$run/diagnostic" "$run/ups.json" --replay "$run/up" "$run/upstream.json"
+# 复用上面 384 题 N、M 的结果，严格抽取预先选定的 64 题。
+python3 -B "$u/upstream_cases.py" "$run/diagnostic" "$run/ups.json" --replay "$run/diagnostic" "$run/upstream.json"
 python3 -B "$u/check_zero.py" "$run/custom" "$run/zero" > "$run/zero-audit.json"
 python3 -B "$u/casebook.py" "$run/diagnostic" "$run/patterns"
 python3 -B "$u/trace_summary.py" "$run/diagnostic" "$run/traj" "$run/ts"

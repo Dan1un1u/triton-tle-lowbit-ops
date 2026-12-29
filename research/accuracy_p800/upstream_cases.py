@@ -32,8 +32,8 @@ def summarize(diag,subset,ids):
     assert ids==select(diag)
     data={k:d[k] for k in "BCEF"}
     for arm in "NM":
-        assert sorted(extra[arm])==sorted(ids)
-        data[arm]=extra[arm]
+        assert sorted(extra[arm]) in (sorted(ids),list(range(384)))
+        data[arm]={i:extra[arm][i] for i in ids}
     order,tasks,y=aligned(data,"BNMCEF")
     assert order==sorted(ids)
     rows=[]
