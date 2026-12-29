@@ -12,7 +12,7 @@ import expert_pmc as pmc
 P=ct.c_void_p
 
 
-def dump(tmp,rows,libs):
+def dump(tmp,rows,libs,packed=None,extra=None):
     import torch
     def store(x):
         v=x.contiguous().view(torch.uint8).cpu().numpy().tobytes()
@@ -30,19 +30,23 @@ def dump(tmp,rows,libs):
         x=dict(layer=layer,factor=d["factor"],x=store(d["x"][:1]),xs=store(d["xs"][:1]))
         for name in ("logits","ws","dws","ids","prob","gates","output"):
             x[name]=store(d[name])
-        for name in ("w","dw"):
-            a=d[name]
+        for name in (("w","dw","pw") if packed else ("w","dw")):
+            a=packed[len(src)]["dw"] if name=="pw" else d[name]
             assert a.shape[0]==128 and a.dtype==torch.int8 and a.is_contiguous()
             x[name]=dict(pitch=a[0].numel(),blocks={k:store(a[k]) for k in ids})
         src.append(x)
     ops=[]
-    for i,(lib,fn,mode,entry,symbol) in enumerate([
+    kernels=[
          ("wave_mv","decode_rank_gate",7,"gate","rank_wave_mv"),
          ("down_tail","tail",31,"tail","tail_wave_mv"),
          ("ffn_rank","ffn_rank",10,"newgate","selected_mv"),
-         ("ffn_tail","ffn_tail",18,"newtail","tail16")]):
+         ("ffn_tail","ffn_tail",18,"newtail","tail16")]
+    if packed:
+        assert len(packed)==4 and 60<=extra<80
+        kernels.append(("ffn_tail","ffn_tail",extra,"packedtail","tail16"))
+    for lib,fn,mode,entry,symbol in kernels:
         for j,row in enumerate(src):
-            gate=i%2==0
+            gate=entry.endswith("gate")
             ops.append(dict(name=entry+str(j),part=entry,layer=row["layer"],row=j,
                     lib=lib,fn=fn,mode=mode,symbol=symbol,
                     grid=96*8 if gate else 128,threads=128 if gate else 512))
@@ -90,6 +94,8 @@ def replay(folder):
         lib[file]=ct.CDLL(str(path))
     inp=[{k:load(row[k]) for k in ("x","xs","w","ws","logits","dw","dws","ids","prob","gates")}
          for row in args["params"]]
+    for item,row in zip(inp,args["params"],strict=True):
+        if "pw" in row: item["pw"]=load(row["pw"])
     jobs=[]
     for arg in args["ops"]:
         row=args["params"][arg["row"]]
@@ -105,7 +111,8 @@ def replay(folder):
             func.argtypes=[P]*10+[ct.c_float,ct.c_int,ct.c_int,P]
             keys=("output",)
             dst=[alloc(len(read(row["output"])))]
-            params=(d["gates"],None,None,d["dw"],d["dws"],d["ids"],d["prob"],dst[0],
+            w=d["pw"] if arg["part"]=="packedtail" else d["dw"]
+            params=(d["gates"],None,None,w,d["dws"],d["ids"],d["prob"],dst[0],
                     None,None,row["factor"],arg["mode"],2,stream)
         jobs.append((func,params,[(p,read(row[k])) for p,k in zip(dst,keys,strict=True)]))
     for repeat in range(pmc.N):
@@ -137,12 +144,22 @@ def study(cases,paths,plan,r,args):
     b.restype,b.argtypes=a.restype,a.argtypes
     rows=decode_rows(cases,paths)
     sub=[rows[i,126] for i in (0,12,24,47)]
+    choices=["gate","tail","newgate","newtail"]
+    extra=args.tail_pmc
+    packed=None
+    if extra:
+        from ffn_dw_live import pack_checked
+        layout=60+(extra-60)%4
+        packed=[dict(d,dw=pack_checked(d["dw"],layout)) for d in sub]
+        choices.append("packedtail")
     def run(key):
+        if key=="packedtail":
+            return tuple(dispatch(a,b,d,extra) for d in packed)
         if key.endswith("gate"):
             mode=0 if key=="gate" else 10
             return tuple(gate(d,mode,g if mode else f,(d["x"][:1],d["xs"][:1],d["logits"]))[0] for d in sub)
         return tuple(dispatch(a,b,d,31 if key=="tail" else 18) for d in sub)
-    timing,out=paired({k:lambda k=k:run(k) for k in ("gate","tail","newgate","newtail")},
+    timing,out=paired({k:lambda k=k:run(k) for k in choices},
                       rounds=r["rounds"],burst=args.burst)
     for name,vv in out.items():
         ref="gates" if name.endswith("gate") else "output"
@@ -153,10 +170,11 @@ def study(cases,paths,plan,r,args):
     dt=Path("/opt/dtk/rocprofiler/bin/rocprof")
     result=dict(study=r["study"],index=r["index"],bus=r["bus"],complete=False,step=126,
                 binaries=libs,timing=timing,metrics={})
+    if packed: result.update(packed_mode=extra,layout=layout)
     def save(): Path("ffn-dec-pmc.json").write_text(json.dumps(result,allow_nan=False)+"\n")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
         folder=Path(tmp)
-        ops=dump(folder,rows,libs)
+        ops=dump(folder,rows,libs,packed,extra)
         result["kernels"]=ops
         save()
         torch.cuda.synchronize()

@@ -259,6 +259,7 @@ def screen(src):
     h="output_hash" if base["natural"] else "output_token_sha256"
     if "projection_audit" in base: out["projection_audit"]=base["projection_audit"]
     if "ffn_graphs" in base: out["decode_capture"]=base["ffn_graphs"]
+    if "single_copy" in base: out["single_copy"]=base["single_copy"]
     if plan.get("standalone"): out["standalone"]=True
     if "development_projections" in base:
         out["development_projections"]={key:entry["proof"] for key,entry in base["development_projections"].items()}

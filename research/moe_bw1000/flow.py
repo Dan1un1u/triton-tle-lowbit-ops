@@ -132,7 +132,11 @@ def candidates(lab,profile):
 def decode_metrics(rows,cal):
     """Four disjoint real expert sets per pass. Keep graph timing separate."""
     assert rows["complete"] and rows["bus"]==cal["bus"] and rows["index"]==cal["index"]
-    assert rows["repeats"]>=4 and len(rows["kernels"])==16
+    packed=rows.get("packed_mode")
+    if packed:
+        assert 60<=packed<80 and 60+(packed-60)%4==rows["layout"]
+        assert {q["mode"] for q in rows["kernels"] if q["part"]=="packedtail"}=={packed}
+    assert rows["repeats"]>=4 and len(rows["kernels"])==(20 if packed else 16)
     baseline=machine(cal)
     assert all(0.85*1024<f<1.15*1024 for f in baseline["raw_per_MiB"].values())
     blend={}
@@ -143,6 +147,7 @@ def decode_metrics(rows,cal):
     report=dict(study=rows["study"],bus=rows["bus"],index=rows["index"],step=rows["step"],
                 compiled=rows["binaries"],runs=rows["repeats"],calibration=cal["study"],
                 per_layer=q["kernels"],projection={})
+    if packed: report.update(packed_mode=packed,layout=rows["layout"])
     for key,t in rows["timing"]["us_per_layer"].items():
         body=[i for i in rows["kernels"] if i["part"]==key]
         assert len(body)==4 and {item["layer"] for item in body}=={0,12,24,47}

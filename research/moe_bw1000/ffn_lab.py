@@ -218,6 +218,8 @@ def main():
     parser.add_argument("--window",type=int,choices=[0,60,61,62,63],
                         help="CTA grouping for row Gate (0) or a packed Down panel")
     parser.add_argument("--restore4",type=int,choices=[60,61,62,63])
+    parser.add_argument("--tail-pmc",type=int,choices=range(60,80),
+                        help="Add the selected packed Down mode to the same four DTK replay cases")
     parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
     parser.add_argument("--quarter-dw",action="store_true")
@@ -257,6 +259,7 @@ def main():
     parser.add_argument("--graph-ops",action="store_true",help="Check isolated reversible HIP graph kernel selection")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
+    if args.tail_pmc: assert args.decode and args.pmc
     if args.sectors: assert args.decode and args.shared_dw
     if args.cohort: assert args.decode and args.shared_dw and not args.sectors
     if args.compact_tail: assert args.decode and args.shared_dw and not (args.sectors or args.cohort)

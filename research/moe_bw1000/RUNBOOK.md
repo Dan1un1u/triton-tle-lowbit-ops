@@ -305,3 +305,26 @@ cli rgtslots "${pf[@]}" "${rg[@]}" --arms s296 tier61+cross --pool-pairs 4 --pro
 ~~~
 
 三臂同时运行只用于固定轨迹，按 ABC/CBA 轮换，两个候选共享一张 Decode 图。多图池为诊断，每个逻辑版本捕获四次，交替先后次序。不能取其中最快的图作验收。
+
+## M109 到 M113　完整 Down 与两种消费者
+
+继续使用前面定义的 cli、root、cap。这里的 post 是一次带真实归一化原始输入和 Decode 环的采集目录。每组新代码都要用对应工作树重做 op、dec 和 co 的证明。相邻 RMSNorm 的跨层边界沿用原 188 次。下方以 d16 与 tail 64 说明参数对应，未预选最优参数。
+
+```bash
+post="$root/jobs/m69cap/moe-input"
+common=(--inputs "$post" --arms s296 tier61 d16)
+cli ops "${common[@]}" --rounds 21 lab --parts --boundary --burst 3 --vendor-solution 13001+23001 --materialized
+cli dec --inputs "$post" --rounds 49 lab --decode --decode-chain --burst 4
+cli co --inputs "$post" --rounds 61 lab --decode --shared-dw --compact-tail --burst 4
+args=(--telemetry --op-proof "$root/jobs/ops" --decode-proof "$root/jobs/dec")
+dec=(--packed-decode 64 --compact-proof "$root/jobs/co")
+cli ab0 "${args[@]}" --arms s296 tier61+cross d16+cross --decode-pair rgt --rounds 16 --verify-projection fixed
+cli ab1 "${args[@]}" "${dec[@]}" --arms s296 d16+cross --decode-pair rgt --rounds 16 --verify-projection --profile-pair fixed
+cli solo "${args[@]}" "${dec[@]}" --arms d16+cross --solo-decode rgt --rounds 12 --verify-projection --release-row-control fixed
+cli pmc "${common[@]}" --rounds 5 lab --pmc
+cli decpmc --inputs "$post" --rounds 51 lab --decode --pmc --tail-pmc 64 --burst 4
+python3 -B "$m/flow.py" "$root/jobs/ops/ffn-lab.json" op-flow.json --profile "$root/jobs/pmc/ffn-pmc.json" --candidates
+python3 -B "$m/flow.py" "$root/jobs/decpmc/ffn-dec-pmc.json" decode-flow.json --profile "$root/jobs/pmc/ffn-pmc.json" --decode
+```
+
+若在个人机器没有相应采集，用 `cli m69cap --trace-decode --trace-post capture`。每个 job 名只能用一次。M110 的释放命令仅适用于单独候选图、已经实机逐位检查且所有 Prefill 均为 8192 的一次性进程。重启会从干净的原始检查点再加载。双臂严禁释放对照。物理宽度 16、32、128、2048 分别对应标签 d16、d32、d128、d2048，叠加行距 2112 时加前缀 p。Decode 的 60 至 79 模式每四个按相同顺序切换物理宽度。核对计划中的 packed_decode、运行回执中 overrides.tail.mode 和 packing，不能只看继承自 S296 的 wave_tail.mode。
