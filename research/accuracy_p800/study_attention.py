@@ -16,6 +16,28 @@ def vendor_attention(worker, arm):
     production = runtime._attention
     assert native is not production
     caches = {}
+    current = []
+    if arm in ("V", "Q"):
+        import compact_live
+        live = compact_live.run_tail
+
+        def unpack(q, k, v, qs, ks, out, *args, **kwargs):
+            if worker._stable_enabled:
+                assert not current and q.dtype == k.dtype == torch.int8 and v.dtype == torch.bfloat16
+                # Counterfactuals use vendor floating QK. V uses the actual
+                # read-back V, Q additionally exposes quantization of Q and K.
+                size = q.size(1)
+                assert size == 8192
+                vv = v[:, -size:].transpose(0,1).contiguous()
+                if arm == "Q":
+                    q0 = (q.float() * qs[..., None]).transpose(0,1).contiguous()
+                    k0 = (k[:, -size:].float() * ks[:, -size:, None]).transpose(0,1).contiguous().bfloat16()
+                else:
+                    q0 = k0 = None
+                current.append((q0, k0, vv))
+            return live(q, k, v, qs, ks, out, *args, **kwargs)
+
+        compact_live.run_tail = unpack
 
     def double(self, layer, query, key, value, kv_cache, attn_metadata,
                k_scale=1.0, v_scale=1.0, output=None, output_scale=None, output_block_scale=None):
@@ -26,7 +48,7 @@ def vendor_attention(worker, arm):
         if attn_metadata is None:
             return out
         is_decode = attn_metadata.num_prefill_tokens == 0
-        if is_decode and arm == "P":
+        if is_decode and arm != "C":
             return out
         assert kv_cache.shape[0] == 2 and query.dtype == key.dtype == value.dtype == torch.bfloat16
         assert not any(v is not None for v in extra)
@@ -38,6 +60,13 @@ def vendor_attention(worker, arm):
                 worker._capture_layers.add(layer.layer_name)
         else:
             worker._replace_counts[int(attn_metadata.max_kv_len)] += 1
+        if worker._stable_enabled and arm in ("V", "Q"):
+            q0, k0, vv = current.pop()
+            assert not is_decode and vv.shape == (8192, 4, 128)
+            if arm == "Q":
+                query = (q0 / float(self.scale)).bfloat16().view_as(query)
+                key = k0.view_as(key)
+            shape_args = self, layer, query, key, vv.view_as(value)
         dest = output if output is not None else out.view(-1, 32, 128)
         result = native(*shape_args, caches[layer], attn_metadata, k_scale, v_scale, dest, *extra)
         assert result.data_ptr() == out.data_ptr()
@@ -112,7 +141,7 @@ class CounterfactualWorker(PackedDecodeWorker):
         self._capture_layers = set()
         self._stable_enabled = False
         self._stable_checks = {}
-        if arm in ("C", "P"):
+        if arm in ("C", "P", "V", "Q"):
             vendor_attention(self, arm)
         elif arm == "D":
             stable_attention(self)

@@ -80,7 +80,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 key = 29 if arm == "F" else 24
                 pv.POLICY = key
                 assert rpc(engine, "switch_policy", key) == [sig[key]]
-            if arm in ("C", "P", "D"):
+            if arm in ("C", "P", "D", "V", "Q"):
                 assert rpc(engine, "start_overwrite") == [0]
             assert rpc(engine, "pages_start", cfg["pages"]) == [0]
             row = ask(item[1], i)
@@ -102,7 +102,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                            for d in row["pv_dispatch"].values())
                 sample.update(region=observation, repaired=row["repair_merges"],
                               targeted=row["repair_targeted"], qk=192, long=[96,96], early=[48,48])
-            if arm in ("C", "P", "D"):
+            if arm in ("C", "P", "D", "V", "Q"):
                 sample["shadow"], = rpc(engine, "read_overwrite", arm)
             rows.append(sample)
             if len(rows) == 1 or len(rows) % 16 == 0:

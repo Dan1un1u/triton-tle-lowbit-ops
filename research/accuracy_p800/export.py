@@ -1,0 +1,157 @@
+"""Validate private runs and remove all token IDs, questions, responses and UUIDs."""
+import argparse
+from collections import Counter
+import csv
+from hashlib import sha256
+import json
+from pathlib import Path
+
+STEM = "p800_history_640_depth3"
+N = (24576, 32768)
+SHORT = "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e"
+LONG = "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72"
+SAMPLE = "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+BINARIES = dict(binary=LONG, early=SHORT, sampler=SAMPLE)
+# Wall time includes service overhead; never synthesize it from the other two.
+CLOCKS = ("prefill_s", "decode_s", "wall_s")
+
+
+def stamp(x):
+    return sha256(json.dumps(x, separators=(",", ":")).encode()).hexdigest()
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def dump(path, obj):
+    path.write_bytes((json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False)+"\n").encode())
+
+
+def csv_write(path, rows):
+    with path.open("w", newline="", encoding="utf-8") as f:
+        out = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
+        out.writeheader()
+        out.writerows(rows)
+
+
+def first(a, b):
+    assert len(a) == len(b) == 128
+    return next((i for i, (p, q) in enumerate(zip(a, b)) if p != q), -1)
+
+
+def public(row, cfg, run, seq):
+    assert row["arm"] in cfg["arms"] and row["case"] in cfg["indices"]
+    assert row["token_sha"] == stamp(row["ids"]) and len(row["ids"]) == 128
+    assert row["graph_replays"] == 127 and len(row["input_hash"]) == 64
+    assert all(0 < row[k] < 3600 for k in CLOCKS)
+    if cfg["pages"]:
+        assert len(row["page"]) == 64
+    score = row["score"]
+    assert type(score["correct"]) is bool and 0 <= score["response_tokens"] <= 128
+    rec = dict(run=run, seq=seq, case=row["case"], task=row["domain"], arm=row["arm"],
+               phase=row["phase"], slot=row["slot"], page=row["page"] or "",
+               input_sha256=row["input_hash"], output_sha256=row["token_sha"],
+               correct=int(score["correct"]), aux=score.get("token_f1", score.get("fields")),
+               before_eos=score["response_tokens"], replays=row["graph_replays"],
+               **{k: row[k] for k in CLOCKS})
+    if cfg["engine"] == "portable":
+        assert (row["early"],row["long"],row["qk"]) == ([48]*2,[96]*2,192)
+        m = row["region"]
+        assert m["reads"] == 96
+        assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] == "F" else (24, [0,0]))
+        if row["arm"] in ("C", "P", "D", "V", "Q"):
+            v = row["shadow"]
+            assert v["layers"] == {str(8192*j): 48 for j in range(1, 5)}
+            assert v["decode_layers"] == (48 if row["arm"] == "C" else 0)
+        totals = [sum(row[k].values()) for k in ("repaired", "targeted")]
+        rec.update(table=m["key"], fallback_layers=totals[0], targeted_layers=totals[1])
+    else:
+        rec.update(table="", fallback_layers="", targeted_layers="")
+    return rec
+
+
+def export(out, paths, anchor, strict=True):
+    assert __debug__
+    out.mkdir(parents=True, exist_ok=False)
+    anchor_data = load(anchor / (STEM+".json"))
+    card = anchor_data["144"]["device_uuid"]
+    assert card and anchor_data["191"]["device_uuid"] == card
+    metadata, table, seen, by_case, signatures = {}, [], {}, {}, {}
+    for src in paths:
+        data = load(src/"results/study.json")
+        assert data["device_uuid"] == card and data["graph"] == "FULL_DECODE_ONLY"
+        assert data["completed"] and len(data["samples"]) > 0
+        cfg = data["config"]
+        assert cfg["engine"] != "portable" or data["binaries"] == BINARIES
+        if cfg["engine"] == "portable":
+            log = src.with_suffix(".log")
+            audits = log.read_bytes().count(b"P800_MOE_SCALE_AUDIT ok gate_up down")
+            assert audits == 48, (src.name, audits)
+        else:
+            audits = 0
+        if cfg["pages"]:
+            assert len(set(data["pages"].values())) == 4
+        metadata[src.name] = dict(graph=data["graph"], vllm=data["vllm"],
+                                  binaries=data["binaries"], signatures=data["signatures"],
+                                  n=len(data["samples"]), config=cfg, audited_layers=audits)
+        if "vendor_factor" in data:
+            metadata[src.name]["vendor_factor"] = data["vendor_factor"]
+        if cfg["arms"] == "D":
+            metadata[src.name]["stable_checks"] = data["samples"][0]["shadow"]["stable"]
+        if data.get("native"):
+            metadata[src.name]["methods"] = {
+                k: data["native"][k]["method"] for k in ("dense_probe","moe_probe")}
+        step = set()
+        for seq, row in enumerate(data["samples"]):
+            i, arm, phase = row["case"], row["arm"], row["phase"]
+            key = (i, arm, phase)
+            assert key not in step
+            step.add(key)
+            if cfg["pages"]:
+                assert data["pages"][str(seq % 4)] == row["page"]
+                assert row["slot"] == seq % 4
+            if cfg["engine"] == "portable":
+                m = row["region"]
+                assert data["signatures"][str(m["key"])] == m["table"]
+                assert signatures.setdefault(m["key"],m["table"]) == m["table"]
+            assert seen.setdefault(i, (row["input_hash"],row["domain"])) == (row["input_hash"],row["domain"])
+            row_key = arm if phase == "main" else arm+"."+phase
+            assert row_key not in by_case.setdefault(i, {})
+            by_case[i][row_key] = row
+            table.append(public(row, cfg, src.name, seq))
+        for p, items in (("main",cfg["indices"]),("repeat",cfg["indices"][:cfg["repeat"]*4]),
+                         ("rotate",cfg["indices"][:cfg["rotate"]*4])):
+            assert {(i,a) for i,a,t in step if t == p} == {(i,a) for a in cfg["arms"] for i in items}
+    assert len({v[0] for v in seen.values()}) == len(seen)
+    assert len({v["config"]["dataset"] for v in metadata.values()}) == 1
+    changes = []
+    for case, items in sorted(by_case.items()):
+        letters = sorted(items)
+        for j, x in enumerate(letters):
+            for y in letters[j+1:]:
+                a, b = items[x], items[y]
+                if a["arm"] != b["arm"] and a["phase"] != b["phase"]:
+                    continue
+                same = a["page"] == b["page"] if a["page"] and b["page"] else None
+                if strict and same is not None:
+                    assert same == ((a["phase"] == "rotate") == (b["phase"] == "rotate")), (case,x,y)
+                index = first(a["ids"], b["ids"])
+                changes.append(dict(case=case, left=x, right=y, page_equal=same, first=index,
+                                    by_eos=int(0 <= index <= min(a["score"]["response_tokens"],
+                                                                b["score"]["response_tokens"]))))
+    dump(out/"runs.json", dict(same_physical_device=True, runs=metadata))
+    csv_write(out/"requests.csv", table)
+    if changes:
+        csv_write(out/"forks.csv", changes)
+    print("EXPORTED", len(table), len(changes), Counter(r["arm"] for r in table))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    parser.add_argument("anchor", type=Path)
+    parser.add_argument("runs", nargs="+", type=Path)
+    parser.add_argument("--allow-different-pages", action="store_true")
+    args = parser.parse_args()
+    export(args.out, args.runs, args.anchor, not args.allow_different_pages)
