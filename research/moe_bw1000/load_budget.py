@@ -7,8 +7,9 @@ import argparse
 from math import sqrt
 from pathlib import Path
 from statistics import fmean, median
-import json
-import subprocess
+import pickletools
+import struct
+import zipfile
 
 from paired_trace import visits, prefill
 from tally import sha, read, save, split
@@ -16,21 +17,21 @@ from flow import H, R, D
 
 
 def trace_counts(folder):
-    from runner import HERE, REPLAY, SHELL_HASH
-    import re
-    assert sha(REPLAY)==SHELL_HASH
-    image=next(t.split("=",1)[1] for t in REPLAY.read_text().splitlines() if t.startswith("image="))
-    assert re.search(r"@sha256:[a-f0-9]{64}$",image)
+    # Single contiguous CPU tensor saved by the pinned capture worker.
+    # Inspect metadata without unpickling or importing a GPU runtime.
     path=folder/"moe-input"/"counts.pt"
     assert path.is_file() and not path.is_symlink()
-    code="""import json,torch
-n=torch.load('/counts.pt',map_location='cpu',weights_only=True)
-assert n.shape==(192,128) and n.dtype in (torch.int32,torch.int64)
-print(json.dumps(n.tolist()))"""
-    cmd=["docker","run","--rm","--pull","never","--network","none","--read-only","--cap-drop","ALL",
-         "-v",str(path.resolve())+":/counts.pt:ro","-e","OMP_NUM_THREADS=1","--entrypoint","python3",
-         image,"-B","-c",code]
-    return json.loads(subprocess.check_output(cmd)),sha(path)
+    with zipfile.ZipFile(path) as z:
+        assert z.read("counts/byteorder")==b"little"
+        assert z.getinfo("counts/data.pkl").file_size<4096
+        ops=[(o.name,v) for o,v,_ in pickletools.genops(z.read("counts/data.pkl"))]
+        assert [v for o,v in ops if o=="GLOBAL"]==[
+            "torch._utils _rebuild_tensor_v2","torch IntStorage","collections OrderedDict"]
+        assert [v for o,v in ops if o=="BINUNICODE"]==["storage","0","cpu"]
+        assert [v for o,v in ops if o.startswith("BININT")]==[192*128,0,192,128,128,1]
+        assert z.getinfo("counts/data/0").file_size==192*128*4
+        rows=[list(r) for r in struct.iter_unpack("<128i",z.read("counts/data/0"))]
+    return rows,sha(path)
 
 
 def work(counts):
