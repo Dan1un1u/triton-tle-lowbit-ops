@@ -1,0 +1,330 @@
+{
+ "kind": "issue",
+ "graph_id": "1a799c0572a406175a7ee7921da2fe5238e481b55ed138b64704b3a7ec8f79e7",
+ "matched": 72,
+ "timed": 64,
+ "unit": "development prompt",
+ "n": 16,
+ "replicates": 10000,
+ "seed": 197,
+ "stats": {
+  "prefill_s": {
+   "means_ms": [
+    1987.2429344104603,
+    1980.4994964506477
+   ],
+   "saved_ms": 6.7434379598125815,
+   "wins": 16,
+   "by_order_ms": [
+    6.863924209028482,
+    6.622951710596681
+   ],
+   "ci95_ms": [
+    6.403750739991665,
+    7.119103451259434
+   ],
+   "two_prompt_ci95_ms": [
+    6.507427780888975,
+    6.966766552068293
+   ]
+  },
+  "decode_s": {
+   "means_ms": [
+    894.6004273602739,
+    895.2143400674686
+   ],
+   "saved_ms": -0.6139127071946859,
+   "wins": 10,
+   "by_order_ms": [
+    -0.08052773773670197,
+    -1.14729767665267
+   ],
+   "ci95_ms": [
+    -2.2637421498075128,
+    0.5526656750589609
+   ],
+   "two_prompt_ci95_ms": [
+    -2.178243128582835,
+    0.6274132756516337
+   ]
+  },
+  "wall_s": {
+   "means_ms": [
+    2886.2568577751517,
+    2880.1216459833086
+   ],
+   "saved_ms": 6.135211791843176,
+   "wins": 15,
+   "by_order_ms": [
+    6.875639082863927,
+    5.394784500822425
+   ],
+   "ci95_ms": [
+    4.584616865031421,
+    7.3419236578047276
+   ],
+   "two_prompt_ci95_ms": [
+    4.6009308425709605,
+    7.427046308293939
+   ]
+  }
+ },
+ "diagnostic": true,
+ "source": "9f0bfb7a0aa6a2897a6ce7597adb3a7fe2bfba46",
+ "request_sha": "89d88a9080e5b3c33d225c12f86847a3b7c9399b30894cfc9fa6ed87c5bf1628",
+ "crossover_sha": "ef9665ff438ffe4477497711c6239fa043ea7c45262c5cef2bf6b510cc847b88",
+ "proof": "6566171a81f5fe4f02ad4252dbd3db331fca2e50ef7dde7150c2d6c6f17bcd6e",
+ "objects": [
+  {
+   "sha256": "fe13c45c5bdb34c80c195606f5387b09f8a2312dc20ee79e8dd9072e35bffc89",
+   "size": 27232,
+   "vgprs": 137,
+   "spills": 0
+  },
+  {
+   "sha256": "559f14458a4f6a64c7279908d55ca15f784b922bd07e07b1d6d394dcc2a0cdfb",
+   "size": 28096,
+   "vgprs": 149,
+   "spills": 0
+  }
+ ],
+ "trace": {
+  "separate_replay": true,
+  "requests": [
+   {
+    "prompt": 0,
+    "policy": 0,
+    "sha": "bf7a46815fbb3f573a58002ed246d43b16addb3df8d73bb3c2c188493b2dcdca",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "prefill": {
+     "post_norm": 27.60266799999999,
+     "router": 10.592602,
+     "topk": 2.763168000000001,
+     "dispatch": 3.2662980000000004,
+     "gate_swiglu": 202.26626200000007,
+     "encode": 26.134026000000013,
+     "down": 118.51252800000003,
+     "weighted_merge_and_next_norm": 65.016584,
+     "whole_span": 456.2098525390625,
+     "whole_union": 456.1518017578125,
+     "whole_idle": 0.05805078125,
+     "router_to_norm_span": 428.5978662109375,
+     "router_to_norm_union": 428.5491416015625,
+     "router_to_norm_idle": 0.048724609375
+    },
+    "decode": {
+     "router_norm": 31.09900199999741,
+     "gate": 138.08038699999688,
+     "tail": 77.8554640000015,
+     "hidden": 72.67030800000333
+    },
+    "graph": {
+     "span": 713.0226796875,
+     "union": 712.9667333984376,
+     "idle": 0.0559462890625,
+     "between": 207.052041015625
+    }
+   },
+   {
+    "prompt": 0,
+    "policy": 1,
+    "sha": "e6ccdb66dc4d1c985eb1db153e1582e5c6702c3f853e22b2a45a1e2de4e1093d",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "prefill": {
+     "post_norm": 28.24251200000001,
+     "router": 10.607646,
+     "topk": 2.7615680000000027,
+     "dispatch": 3.271422,
+     "gate_swiglu": 195.81888999999993,
+     "encode": 26.108919999999998,
+     "down": 118.51333999999999,
+     "weighted_merge_and_next_norm": 65.259764,
+     "whole_span": 450.6382744140625,
+     "whole_union": 450.5840791015625,
+     "whole_idle": 0.0541953125,
+     "router_to_norm_span": 422.3864541015625,
+     "router_to_norm_union": 422.3415693359375,
+     "router_to_norm_idle": 0.044884765625
+    },
+    "decode": {
+     "router_norm": 31.077249999997402,
+     "gate": 138.1643809999968,
+     "tail": 77.8783270000019,
+     "hidden": 72.71687200000348
+    },
+    "graph": {
+     "span": 713.63468359375,
+     "union": 713.57889453125,
+     "idle": 0.0557890625,
+     "between": 208.0817685546875
+    }
+   },
+   {
+    "prompt": 1,
+    "policy": 1,
+    "sha": "63cab797a6de2ab2c4fc8af031e229c34b077bb48efbff9fd710ec927140dc0e",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "prefill": {
+     "post_norm": 27.749229999999994,
+     "router": 10.584768000000002,
+     "topk": 2.7450860000000037,
+     "dispatch": 3.1917420000000005,
+     "gate_swiglu": 196.232834,
+     "encode": 26.118993999999994,
+     "down": 118.88005600000005,
+     "weighted_merge_and_next_norm": 65.404728,
+     "whole_span": 450.960912109375,
+     "whole_union": 450.9073515625,
+     "whole_idle": 0.053560546875,
+     "router_to_norm_span": 423.2023740234375,
+     "router_to_norm_union": 423.1581240234375,
+     "router_to_norm_idle": 0.04425
+    },
+    "decode": {
+     "router_norm": 31.074524999997408,
+     "gate": 138.10758299999713,
+     "tail": 77.84121400000181,
+     "hidden": 72.70582900000359
+    },
+    "graph": {
+     "span": 713.0955947265625,
+     "union": 713.03939453125,
+     "idle": 0.0562001953125,
+     "between": 208.9212890625
+    }
+   },
+   {
+    "prompt": 1,
+    "policy": 0,
+    "sha": "40115887d7c3daa64d87193675290c55da109f6e98c19d13176a4ca9908c5d92",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "prefill": {
+     "post_norm": 27.235959999999995,
+     "router": 10.602681999999993,
+     "topk": 2.764448000000003,
+     "dispatch": 3.2307839999999985,
+     "gate_swiglu": 202.74753599999994,
+     "encode": 26.136590000000012,
+     "down": 118.84742600000007,
+     "weighted_merge_and_next_norm": 65.11559999999999,
+     "whole_span": 456.7349072265625,
+     "whole_union": 456.6810107421875,
+     "whole_idle": 0.053896484375,
+     "router_to_norm_span": 429.489642578125,
+     "router_to_norm_union": 429.4450546875,
+     "router_to_norm_idle": 0.044587890625
+    },
+    "decode": {
+     "router_norm": 31.0854119999974,
+     "gate": 138.2034229999971,
+     "tail": 77.89545800000158,
+     "hidden": 72.7640690000035
+    },
+    "graph": {
+     "span": 713.7952236328125,
+     "union": 713.739306640625,
+     "idle": 0.0559169921875,
+     "between": 208.437603515625
+    }
+   },
+   {
+    "prompt": 2,
+    "policy": 0,
+    "sha": "147cbd043a8ff5ef27ae274c4260cbe1006dc37b8583de56b95c407bc2a0bf91",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "prefill": {
+     "post_norm": 27.27755799999999,
+     "router": 10.604762000000006,
+     "topk": 2.7687660000000007,
+     "dispatch": 3.2994239999999997,
+     "gate_swiglu": 197.72322600000004,
+     "encode": 26.141866000000004,
+     "down": 115.17863799999998,
+     "weighted_merge_and_next_norm": 65.132884,
+     "whole_span": 448.18038671875,
+     "whole_union": 448.1234111328125,
+     "whole_idle": 0.0569755859375,
+     "router_to_norm_span": 420.8933564453125,
+     "router_to_norm_union": 420.8458564453125,
+     "router_to_norm_idle": 0.0475
+    },
+    "decode": {
+     "router_norm": 31.1012459999974,
+     "gate": 137.55670199999707,
+     "tail": 77.74474300000178,
+     "hidden": 72.72982400000343
+    },
+    "graph": {
+     "span": 712.64548828125,
+     "union": 712.58938671875,
+     "idle": 0.0561015625,
+     "between": 209.3096044921875
+    }
+   },
+   {
+    "prompt": 2,
+    "policy": 1,
+    "sha": "61008633035188057854cd0f0626b53015f07be1ddbb002bf95e867f55d1a254",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "prefill": {
+     "post_norm": 27.839465999999998,
+     "router": 10.598841999999998,
+     "topk": 2.7686080000000026,
+     "dispatch": 3.3095020000000015,
+     "gate_swiglu": 191.2779600000001,
+     "encode": 26.120741999999993,
+     "down": 115.16614599999997,
+     "weighted_merge_and_next_norm": 65.02120000000002,
+     "whole_span": 442.1548427734375,
+     "whole_union": 442.1004912109375,
+     "whole_idle": 0.0543515625,
+     "router_to_norm_span": 414.3059111328125,
+     "router_to_norm_union": 414.26102734375,
+     "router_to_norm_idle": 0.0448837890625
+    },
+    "decode": {
+     "router_norm": 31.0802849999974,
+     "gate": 137.64246199999755,
+     "tail": 77.82938700000153,
+     "hidden": 72.76278800000348
+    },
+    "graph": {
+     "span": 713.225853515625,
+     "union": 713.16450390625,
+     "idle": 0.061349609375,
+     "between": 209.2074248046875
+    }
+   }
+  ],
+  "mean_saved_ms": {
+   "prefill": {
+    "post_norm": -0.5716740000000087,
+    "router": 0.002929999999999211,
+    "topk": 0.007039999999998603,
+    "dispatch": 0.007946666666665584,
+    "gate_swiglu": 6.469113333333344,
+    "encode": 0.02127533333334834,
+    "down": -0.006983333333309361,
+    "weighted_merge_and_next_norm": -0.14020800000001543,
+    "whole_span": 5.790372395833344,
+    "whole_union": 5.788100585937495,
+    "whole_idle": 0.0022718098958333355,
+    "router_to_norm_span": 6.36204199218749,
+    "router_to_norm_union": 6.359777343749992,
+    "router_to_norm_idle": 0.0022646484375000004
+   },
+   "decode": {
+    "router_norm": 0.017866666666666475,
+    "gate": -0.02463800000015226,
+    "tail": -0.01775433333346162,
+    "hidden": -0.007096000000094212
+   },
+   "graph": {
+    "span": -0.16424674479162604,
+    "union": -0.16245540364578423,
+    "idle": -0.0017913411458333334,
+    "between": -0.4704111328124914
+   }
+  }
+ }
+}
