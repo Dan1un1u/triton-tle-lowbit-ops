@@ -27,8 +27,12 @@ def upper(freq):
 
 
 class Census:
-    def __init__(self):
+    def __init__(self,common=False):
         self.n=0
+        self.sample=None
+        if common:
+            from ffn_common_zeros import Sample
+            self.sample=Sample()
         self.g=np.zeros((48,2048),dtype=np.int32)
         self.d=np.zeros((48,128,768),dtype=np.int32)
 
@@ -42,6 +46,8 @@ class Census:
             self.d.fill(0)
         result=dict(fit=self.n<8,widths=list(WIDTHS),peak_zero=0,near_boundary=0,down=[],down_sorted=[])
         gate=a[:,:,3072:3584].copy().view(np.int8).transpose(1,0,2)==0
+        if self.sample is not None:
+            down=np.empty((48,127,8,768),dtype=np.bool_)
         self.g+=gate.sum(1,dtype=np.int32)
         result["gate"]=totals(gate)
         if self.n>=8:
@@ -64,13 +70,20 @@ class Census:
             half=div*np.float32(.5)
             result["near_boundary"]+=int((np.abs(v-half)<=div*np.float32(2.**-16)).sum())
             zero=v<=half
+            if self.sample is not None:
+                down[h]=zero
             result["down"].extend(totals(zero))
             for j in range(4):
                 np.add.at(self.d[first+j],ids[j].reshape(-1),zero[j].reshape(-1,768))
             if self.n>=8:
                 order=self.dsort[h][np.arange(4)[:,None,None],ids]
                 result["down_sorted"].extend(totals(np.take_along_axis(zero,order,axis=-1)))
+        if self.sample is not None:
+            self.sample.put(gate,a[:,:,3649:3657].transpose(1,0,2),down)
         self.n+=1
         if self.n==16:
             result["fixed_upper"]={"gate":upper(self.g),"down":upper(self.d)}
+            if self.sample is not None:
+                result["overlap"]=self.sample.finish()
+                self.sample=None
         return result

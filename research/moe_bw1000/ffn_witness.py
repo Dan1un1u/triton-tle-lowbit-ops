@@ -49,7 +49,7 @@ class Observer:
         self.census=None
         if plan.get("code_census"):
             from ffn_census import Census
-            self.census=Census()
+            self.census=Census(common=plan.get("common_zeros",False))
         self.lib=ct.CDLL(str(obj.resolve()))
         self.observe=self.lib.ffn_witness
         self.observe.argtypes=[ct.c_void_p]+[ct.c_int]*3+[ct.c_void_p]*12

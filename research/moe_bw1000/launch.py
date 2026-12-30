@@ -43,6 +43,7 @@ def parse(argv=None):
     p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
     p.add_argument("--value-audit",action="store_true",help="M191. Instrument both actual Decode graphs on 16 development prompts. Discard all timings")
     p.add_argument("--code-census",action="store_true",help="M194. Aggregate zero blocks on CPU after each M191 pair")
+    p.add_argument("--common-zeros",action="store_true",help="M203. Bound static packing on development in worker memory")
     p.add_argument("--device-crossover",action="store_true",help="M196. Untimed qualification, same graph with a device policy word")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
     p.add_argument("--trace-hidden",action="store_true",help="Also record the 47 MoE to next RMSNorm boundaries")
@@ -195,6 +196,7 @@ def parse(argv=None):
                         EXACT.get(a.arms[-1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("use --audit-dev only on the development subset with both optimized projections")
     if a.code_census and not a.value_audit: p.error("code census requires untimed M191")
+    if a.common_zeros and not a.code_census: p.error("zero-group study requires the development census")
     if a.device_crossover:
         from ffn_witness import permitted
         if not permitted(a) or a.value_audit or not a.telemetry:
@@ -272,6 +274,7 @@ class Study:
         self.plan["audit_dev"]=a.audit_dev
         if a.value_audit: self.plan["value_audit"]=True
         if a.code_census: self.plan["code_census"]=True
+        if a.common_zeros: self.plan["common_zeros"]=True
         self.plan["decode_pair"]=a.decode_pair
         if a.packed_decode: self.plan["packed_decode"]=a.packed_decode
         if a.release_row_control: self.plan["release_row_control"]=True
