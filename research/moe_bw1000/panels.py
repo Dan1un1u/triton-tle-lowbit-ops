@@ -18,20 +18,24 @@ import unseen as u
 def reserve(a,series):
     from transformers import AutoTokenizer
     from tokenizers import Tokenizer
-    assert __debug__ and series in (3,4)
+    assert __debug__ and series in (3,4,5)
     base,fresh=u.load_builders(a.source)
     primary=json.loads((a.cases/"source.json").read_bytes())
     assert sha256(json.dumps(primary,sort_keys=True).encode()).hexdigest()==u.PRIMARY
     assert u.digest(a.tokenizer/"tokenizer.json")==fresh.TOKENIZER
     prior=[u.verify(a.old1),u.verify(a.old2)]
     assert [u.digest(x/"panel.json") for x in (a.old1,a.old2)]==[u.SEAL,u.SEAL2]
-    if series==4:
-        prior.append(json.loads((a.out/"panel3/panel.json").read_bytes()))
+    for earlier in range(3,series):
+        folder=a.out/("panel"+str(earlier))
+        assert u.digest(folder/"panel.json")=={3:u.SEAL3,4:u.SEAL4}[earlier]
+        prior.append(u.verify(folder))
     start=13000+(series-3)*96
     meta=dict(protocol=f"bw-moe-reserve-v{series}",parent=u.PRIMARY,builders=u.BUILDERS,
               source=base.PINS,lookup=u.LOOKUP,tokenizer=fresh.TOKENIZER,lookup_seeds=[start,start+96],
               earlier=[u.SEAL,u.SEAL2],excluded_qa_per_domain=1024,squad_secondary=96,
               inputs={},identities={},files={})
+    if series==5:
+        meta["earlier"].extend([u.SEAL3,u.SEAL4])
     panels=[[] for _ in range(6)]
     def add(i,item,identity,group):
         h=u.token_hash(item[1])
@@ -94,6 +98,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for k in ("source","cases","tokenizer","old1","old2","out"):
         p.add_argument("--"+k,type=Path,required=True)
-    p.add_argument("--series",nargs="+",type=int,choices=(3,4),default=[3,4])
+    p.add_argument("--series",nargs="+",type=int,choices=(3,4,5),default=[3,4])
     a=p.parse_args()
     for series in a.series: reserve(a,series)
