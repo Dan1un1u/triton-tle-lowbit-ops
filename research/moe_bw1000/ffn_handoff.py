@@ -65,7 +65,16 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         assert valid.all(), "unguarded experiment would leave its declared domain"
         r.update(diagnostic=True,scale_proof=dict(rows=scale.numel(),zero=int((scale==0).sum()),
                  unsupported=int((~valid).sum()),bounds_only=[188,192]))
+    if args.distribute_tail:
+        lib,digest=library("ffn_distribution")
+        alternate=lib.ffn_distribution
+        alternate.argtypes,alternate.restype=tail.argtypes,tail.restype
+        r["libraries"]["ffn_distribution"]=digest
+        r.update(diagnostic=True,wave_test=True)
     def post(p,t):
+        if args.distribute_tail and t>=200:
+            assert p==13 and t in range(200,221,4)
+            return alternate
         if args.step_tail and t>=172:
             assert p==13 and t in (172,176,180,184,188,192)
             return alternate
@@ -84,6 +93,11 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         modes={k:v for k,v in modes.items() if k in ("control","forward","forward_p","forward_w")}
         modes.update(bits=(13,172),residual=(13,176),bits_wait=(13,180),residual_wait=(13,184),
                      bits_bound=(13,188),residual_bound=(13,192))
+    if args.distribute_tail:
+        assert prior is None
+        modes=dict(control=(10,64),forward=(13,160),forward_p=(13,164),
+                   narrow=(13,200),sibling=(13,204),split=(13,208),
+                   stride=(13,212),distant=(13,216),routefirst=(13,220))
     if prior: modes={"prior":(-1,64),**modes}
     from ffn_product_link import FIELDS as order
     r["product_layout"]=dict(pitch=1536,width=768,down_panel=60,dtype="BF16")
@@ -132,5 +146,10 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         ffn_mode.lab(r,args,data,selected,ref,normal,tail,old,lambda g:grid(oracle,g),front,step)
     r.update(verified=True,route_width=8,consumers=128)
     name="ffn-schedule.json" if args.schedule_tail else "ffn-handoff.json"
+    if args.distribute_tail:
+        name="ffn-distribution.json"
+        del r["consumers"]
+        r["distribution"]={k:dict(groups=256 if t in (200,212) else 128,
+            waves=8 if t<200 or t in (200,212) else 16) for k,(p,t) in modes.items()}
     with Path("ffn-step-tail.json" if args.step_tail else name).open("x") as f:
         json.dump(r,f,allow_nan=False)

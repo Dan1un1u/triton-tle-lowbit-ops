@@ -344,6 +344,7 @@ def main():
     parser.add_argument("--relative",action="store_true",help="M177 12-bit Down messages using the pre-existing activation scale")
     parser.add_argument("--continuous",action="store_true",help="M179 compare direct encoding with a rounded BF16 bridge")
     parser.add_argument("--e4m5",action="store_true",help="M181 read activation scales in the receiver, 10-bit messages")
+    parser.add_argument("--distribute-tail",action="store_true",help="M250 increase the 13/164 workgroup grid or wave count")
     parser.add_argument("--step-tail",action="store_true",help="M225 shared bias in the actual 128-consumer Decode handoff")
     parser.add_argument("--column-owner",action="store_true",help="M229 four waves with unique weight ownership")
     parser.add_argument("--wave-area",action="store_true",help="M247 estimate the average number of waves in flight")
@@ -416,6 +417,8 @@ def main():
                                                     args.slice_ir,args.pages_ir,args.rotor_ir,args.prescale_ir))
     if args.prescale_ir: assert args.bank_ir and not any((args.publish_ir,args.carry_ir,args.depth_ir,
                                                         args.slice_ir,args.pages_ir,args.rotor_ir))
+    if args.distribute_tail:
+        assert args.forward_product and not (args.pmc or args.device_choice or args.schedule_tail or args.step_tail)
     if args.step_tail: assert args.forward_product and not (args.pmc or args.device_choice or args.schedule_tail)
     if args.device_choice: assert args.forward_product and not args.schedule_tail
     if args.map_ir:

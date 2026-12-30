@@ -86,6 +86,11 @@ def collect(d,kind):
     if kind=="handoff":
         add("ffn_product",{"12":rank(4),"13":rank(5)})
         t.update({140:16,148:80,160:256,164:272,168:336})
+    if kind=="distribution":
+        assert rec["diagnostic"] and rec["wave_test"]
+        add("ffn_product",{"13":rank(5)})
+        t.update({160:256,164:272})
+        add("ffn_distribution",{str(200+4*i):f"distributed16ILi{i}EEE" for i in range(6)})
     if kind=="step-tail":
         assert rec["diagnostic"] and rec["scale_proof"]["unsupported"]==0
         add("ffn_product",{"13":rank(5)})
@@ -106,7 +111,7 @@ if __name__=="__main__":
     if not __debug__:raise RuntimeError("assertions are required")
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("run",type=Path)
-    ap.add_argument("kind",choices=("compact","schedule","handoff","step-tail"))
+    ap.add_argument("kind",choices=("compact","schedule","handoff","step-tail","distribution"))
     a=ap.parse_args()
     os.environ["PATH"]="/opt/dtk/aillvm/bin:/opt/dtk/bin:"+os.environ["PATH"]
     print(json.dumps(collect(a.run,a.kind),sort_keys=True,allow_nan=False))
