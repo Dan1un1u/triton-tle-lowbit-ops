@@ -146,6 +146,30 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(move("v[75:78], v75, s[4:7]",75,123),"v[123:126], v123, s[4:7]")
         self.assertEqual(move("v75, v[94:95]",90,137),"v75, v[141:142]")
 
+    def test_stripe_addresses(self):
+        import operator
+        from ffn_hcu_stripes import convert,certify,coord
+        for variant in ("copy","tight","stripe"):
+            cert=certify(variant)
+            self.assertEqual((cert["words"],cert["deliveries"]),(3072,8192))
+            if variant=="stripe":
+                self.assertEqual(cert["start_banks_16"],16)
+                self.assertEqual(cert["separation"],512)
+            # Independently interpret the few emitted prologue operations.
+            ops=convert(variant,"a","b","t","u")
+            for address in range(0,8192,8):
+                tab={"a":address}
+                def src(x): return tab[x] if x in tab else int(x,0)
+                for ins in ops:
+                    op,d,x,*y=ins.replace(",","").split()
+                    if op=="v_mov_b32_e32":tab[d]=src(x)
+                    else:
+                        f={"and":operator.and_,"xor":operator.xor,"or":operator.or_,
+                           "lshrrev":lambda a,b:b>>a,"lshlrev":lambda a,b:b<<a}
+                        tab[d]=f[op.split("_")[1]](src(x),src(y[0]))
+                self.assertEqual(tab["b"],coord(address,variant))
+        self.assertEqual(len({coord(a,"stripe") for a in range(0,8192,8)}),1024)
+
     def test_flat_addresses(self):
         from ffn_flat_address import triplets
         for n in (12,32):

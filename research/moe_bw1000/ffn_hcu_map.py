@@ -16,6 +16,16 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from ffn_compiler_ab import code_hash
 
 MODES=("original","more_a","more_b","a_phase1","b_phase1")
+STUDIES=("stripes",)
+
+
+def intervention(name):
+    # Explicit allowlist for studies with the same code and grid audit.
+    if name=="stripes":
+        import ffn_hcu_stripes as study
+    else:
+        raise ValueError(name)
+    return study
 
 
 def edit(text,kind):
@@ -72,7 +82,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False,rotor_ir=False,prescale_ir=False,flat_ir=False):
+def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False,rotor_ir=False,prescale_ir=False,flat_ir=False,lds_study=None):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -83,7 +93,12 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
     assert sum((lead,stretch,issue,bank))<=1
-    if flat_ir:
+    if lds_study:
+        assert bank and not any((publish,carry,depth,slice_ir,pages_ir,rotor_ir,prescale_ir,flat_ir))
+        task=intervention(lds_study)
+        keys=tuple(task.CASES)
+        schedule=task.edit
+    elif flat_ir:
         from ffn_hcu_banks import FLAT,edit as schedule
         assert bank and not (publish or carry or depth or slice_ir or pages_ir or rotor_ir or prescale_ir)
         keys=tuple(FLAT)
@@ -187,13 +202,17 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False,rotor_ir=False,prescale_ir=False,flat_ir=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False,rotor_ir=False,prescale_ir=False,flat_ir=False,lds_study=None):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
     from ffn_hcu_issue import ISSUE
     from ffn_hcu_banks import BANKS,PUBLISH,SINGLE
     assert not publish or bank
+    if lds_study:
+        assert bank and not any((publish,carry,depth,slice_ir,pages_ir,rotor_ir,prescale_ir,flat_ir))
+        task=intervention(lds_study)
+        BANKS=task.CASES
     if flat_ir:
         assert bank and not (publish or carry or depth or slice_ir or pages_ir or rotor_ir or prescale_ir)
         from ffn_hcu_banks import FLAT as BANKS,FOLD,SIGNATURE
@@ -237,6 +256,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
         if rotor_ir: flag=["rotor"]
         if prescale_ir: flag=["prescale"]
         if flat_ir: flag=["flat"]
+        if lds_study: flag=[lds_study]
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -246,7 +266,8 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
                 assert v["name"]==h.name and v["stats"]["ScratchSize"]==0
                 # Peeling the last panel adds exactly 32 **static** MMACs.
                 mmac=112*MODE[k] if stretch else 144 if lead and k!="original" else 112
-                if flat_ir and k in FOLD: mmac+=32*(SIGNATURE[name][-1]-2)
+                if lds_study: mmac=task.static_mmac(name,k)
+                elif flat_ir and k in FOLD: mmac+=32*(SIGNATURE[name][-1]-2)
                 elif flat_ir and k=="delay4": mmac+=192
                 elif carry: mmac+=BANKS[k][1]
                 elif rotor_ir and k not in ("original","publish8"): mmac+=192
@@ -291,10 +312,10 @@ def controls(record,d,report):
     down=restore(d["mid"],d["scale"],a["dw"],a["dws"],packet,arm,st)
     cert={}
     schedule=report.get("map_schedule")
-    assert schedule in (None,"depth","slice","pages","rotor","prescale","flat")
+    assert schedule in (None,"depth","slice","pages","rotor","prescale","flat",*STUDIES)
     compiled=reproduce(st,cert,bank=bool(schedule),depth=schedule=="depth",slice_ir=schedule=="slice",
                        pages_ir=schedule=="pages",rotor_ir=schedule=="rotor",prescale_ir=schedule=="prescale",
-                       flat_ir=schedule=="flat")
+                       flat_ir=schedule=="flat",lds_study=schedule if schedule in STUDIES else None)
     pitch=a["x"].as_strided((8192,2112),(2112,1))
     for k,v in compiled.items():
         for label,grid,params,want in (
@@ -309,8 +330,9 @@ def controls(record,d,report):
 
 if __name__=="__main__":
     args=sys.argv[2:]
-    banks=(["bank"],["publish"],["carry"],["depth"],["slice"],["pages"],["rotor"],["prescale"],["flat"])
+    banks=(["bank"],["publish"],["carry"],["depth"],["slice"],["pages"],["rotor"],["prescale"],["flat"],*([name] for name in STUDIES))
     assert args in ([],["lead"],["stretch"],["issue"],*banks)
     generate(Path(sys.argv[1]),args==["lead"],args==["stretch"],args==["issue"],
              args in banks,args==["publish"],args==["carry"],
-             args==["depth"],args==["slice"],args==["pages"],args==["rotor"],args==["prescale"],args==["flat"])
+             args==["depth"],args==["slice"],args==["pages"],args==["rotor"],args==["prescale"],args==["flat"],
+             args[0] if args and args[0] in STUDIES else None)
