@@ -19,7 +19,7 @@ sys.path.insert(0,str(PV))
 import next_run
 import runner
 import checkout_receipt
-from ffn_recipe import EXACT,validate_grid,own_proof
+from ffn_recipe import EXACT,validate_grid,own_proof,COL_GATE
 
 
 def parse(argv=None):
@@ -80,6 +80,12 @@ def parse(argv=None):
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
+    if any(x.removesuffix("+cross") in COL_GATE for x in a.arms):
+        if a.task!="lab" or not {"s296","p_u1","p_issue","p_top8"}<=set(a.arms):
+            p.error("Column permutations require a lab and the three existing projection controls")
+        for i in range(4):
+            if ("p_col%db"%i in a.arms)!=("p_col%dd"%i in a.arms):
+                p.error("Each column store needs its own compiled control")
     if a.lab_compact_control and not (a.task=="lab" and "--decode" in a.extra and
             "--compact-tail" in a.extra and any(k in a.extra for k in ("--forward-product","--schedule-tail","--defer-routes"))):
         p.error("prior Decode control is only accepted by a packed product or scheduling probe")

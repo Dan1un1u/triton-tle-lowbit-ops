@@ -31,6 +31,9 @@ DOWN_PAIR["p_top8"]=DOWN_PAIR["p_u1"]
 DOWN_PAIR["p_issue"]=DOWN_PAIR["p_u1"]
 OWNER_GATE={"p_ga":0,"p_gb":1,"p_gc":2,"p_gd":3}
 DOWN_PAIR.update(dict.fromkeys(OWNER_GATE,DOWN_PAIR["p_u1"]))
+COL_GATE={"p_col"+str(i)+suffix:(i,direct) for i in range(4)
+          for suffix,direct in (("b",False),("d",True))}
+DOWN_PAIR.update(dict.fromkeys(COL_GATE,DOWN_PAIR["p_u1"]))
 OWNER_BF={"p_m128":(128,0),"p_r64":(64,1),"p_r128":(128,1),
           "p_v64":(64,2),"p_v128":(128,2)}
 DW.update(dict.fromkeys((*GROUPED,*GATE_PAIR,*DOWN_PAIR,*OWNER_BF),60))

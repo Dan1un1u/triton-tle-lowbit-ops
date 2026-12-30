@@ -54,7 +54,7 @@ def extract(f):
                  fixture=raw.get("index",raw.get("capture")),bus=raw["bus"])
     for k in ("library","so","code","layers","steps","batch","diagnostic","diagnostic_only",
               "reference","binaries","libraries","py","model_load","rates","fragments","alternative","controls",
-              "accepted","inverse","rounding","compiler","target","knobs"):
+              "accepted","inverse","rounding","compiler","target","knobs","col_gate"):
         if k in raw: compact[k]=raw[k]
     by=defaultdict(list)
     if isinstance(raw.get("tests"),list) and raw["tests"]:

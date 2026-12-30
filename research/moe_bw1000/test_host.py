@@ -743,6 +743,40 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             ls.check_inverse(0,struct.unpack("I",struct.pack("f",1./float(ls.step(0))))[0])
 
+    def test_mmac_columns_tile_every_bf16_location_once(self):
+        from ffn_gate_transport import column,fragment
+        for q,width in enumerate((1,4,8,8)):
+            self.assertEqual(sorted(column(i,q) for i in range(256)),list(range(256)))
+            for i in range(128):
+                self.assertEqual(column(i+128,q),column(i,q)+128)
+            reg,lane,wave=fragment(q)
+            def build(bits,value):
+                return sum((m*128+n) for ix,(m,n) in enumerate(bits) if value>>ix&1)
+            all_indices=[]
+            for w in range(8):
+                for l in range(64):
+                    rows=[]
+                    for z in range(32):
+                        want=(l%16+w//4*16+z//8*32)*128+column(
+                            (w%4)*16+l//16+z%4*4+(z//4%2)*64,q)
+                        addr=build(reg,z)+build(lane,l)+build(wave,w)
+                        self.assertEqual(addr,want)
+                        rows.append(addr)
+                    for j in range(0,len(rows),width):
+                        self.assertEqual(rows[j]%width,0)
+                        self.assertEqual(rows[j:j+width],list(range(rows[j],rows[j]+width)))
+                    all_indices.extend(rows)
+            self.assertEqual(sorted(all_indices),list(range(128*128)))
+
+    def test_column_schedule_stays_in_the_lab(self):
+        import contextlib,io,launch
+        args=("--gpu render --ref-src r --root jobs --cases c --out dest --inputs cap "
+              "--arms s296 tier61 pd16 p_u1 p_top8 p_issue p_col2b").split()
+        launch.parse(args+["p_col2d","--rounds","25","lab"])
+        for suffix in (["--rounds","25","lab"],["p_col2d","--rounds","25","fixed"]):
+            with contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
+                launch.parse(args+suffix)
+
     def test_gate_owners_preserve_every_channel_pair(self):
         from ffn_recipe import DOWN_PAIR,OWNER_GATE
         self.assertEqual(set(OWNER_GATE.values()),set(range(4)))
