@@ -768,6 +768,21 @@ class AuditTest(unittest.TestCase):
                     all_indices.extend(rows)
             self.assertEqual(sorted(all_indices),list(range(128*128)))
 
+    def test_gate_gain_is_paired_and_graph_bound(self):
+        from gate_review import pair
+        item=dict(graph_replay_verified=True,graph_batch=3,
+                  median_us=dict(gate_b=120.,gate_d=77.),
+                  samples_us=dict(gate_b=[80.,120.,133.],gate_d=[77.,78.,22.]))
+        rows=[dict(site=site,parts=copy.deepcopy(item)) for site in (0,60,120,191)]
+        r=pair(rows,"parts","b","d",3)
+        self.assertEqual([x["median_gain_us"] for x in r["sites"]],[42.]*4)
+        self.assertEqual((r["wins"],r["pairs"]),(12,12))
+        for field,bad in (("graph_replay_verified",False),("graph_batch",1)):
+            rows[1]["parts"][field]=bad
+            with self.assertRaises(AssertionError):
+                pair(rows,"parts","b","d",3)
+            rows[1]["parts"][field]=item[field]
+
     def test_column_schedule_stays_in_the_lab(self):
         import contextlib,io,launch
         args=("--gpu render --ref-src r --root jobs --cases c --out dest --inputs cap "
