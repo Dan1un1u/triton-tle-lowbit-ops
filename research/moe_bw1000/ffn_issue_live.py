@@ -23,6 +23,43 @@ GRID=(639*6,1,1)
 OPTIONS=dict(num_warps=8,num_stages=2,num_ctas=1,kpack=1,sched_latency="none",enable_fp_fusion=False)
 
 
+# A recipe identifies the measured instruction stream. Old objects have
+# no recipe field and are interpreted only as the measured publish8 variant.
+OPTIONS_BY_KEY={
+    "publish8":(TWO_SLOT,149),
+    "twin":("9d09fc9e53b60b227b0ba08e8eeac1c64753d37d6687cca6e39fe3550c965d3e",157),
+}
+_lab_key=None
+
+
+def select(key):
+    global _lab_key
+    assert key in OPTIONS_BY_KEY and _lab_key is None
+    assert not compiled.cache_info().currsize
+    _lab_key=key
+
+
+def identity(proof):
+    key=proof["schedule"].get("gate_recipe","publish8")
+    assert key in OPTIONS_BY_KEY
+    code,regs=OPTIONS_BY_KEY[key]
+    assert proof["code"]==code and proof["vgprs"]==regs
+    return key
+
+
+def gate_asm(text,name,key):
+    assert name=="gate" and key in OPTIONS_BY_KEY
+    if key=="publish8":
+        return edit(text,name,key)
+    assert key=="twin"
+    from ffn_hcu_stripes import edit as stripe
+    asm,receipt=stripe(text,name,key)
+    receipt["gate_recipe"]=key
+    # If a metadata value is a tuple on the compiler side, compare the
+    # canonical representation also when the object is reloaded by vLLM.
+    return asm,json.loads(json.dumps(receipt,allow_nan=False))
+
+
 def digest(data):
     return sha256(data).hexdigest()
 
@@ -33,12 +70,19 @@ def validate(proof,binaries):
     assert before.keys()==after.keys()
     assert {k for k in before if before[k]!=after[k]}=={"gate"}
     assert proof["before"]==before["gate"]["sha256"] and proof["after"]==after["gate"]["sha256"]
-    assert proof["code"]==TWO_SLOT and proof["input_code"]==CONTROL
+    key=identity(proof)
+    assert proof["input_code"]==CONTROL
     assert proof["lds"]==32768 and proof["wave"]==64 and after["gate"]["spills"]==0
     assert proof["vgprs"]==after["gate"]["vgprs"]
     assert len(proof["before"])==len(proof["after"])==64
     assert proof["before"]!=proof["after"]
     s=proof["schedule"]
+    if key=="twin":
+        from ffn_hcu_stripes import certify
+        assert s["base"]=="publish8" and s["variant"]=="twin"
+        assert s["coverage"]==certify("stripe") and s["format"]=="stripe"
+        assert s["xpair"] and not s["wpair"] and s["saved_lds_writes"]==31
+        assert s["extra_registers"]==20 and s["barrier_pairs"]==31
     assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(2,2,32,93,"stream8")
 
 
@@ -83,8 +127,13 @@ def assemble(base,folder,plan,*,operation,symbol,options,control,expected,transf
 
 
 def build(base,folder,plan):
+    if plan["task"]=="lab":
+        key=_lab_key or "publish8"
+    else:
+        assert _lab_key is None
+        key=identity(plan["gate_issue"])
     return assemble(base,folder,plan,operation="gate",symbol="_wide",options=OPTIONS,
-                    control=CONTROL,expected=TWO_SLOT,transform=edit,key="publish8",image_name=IMAGE)
+                    control=CONTROL,expected=OPTIONS_BY_KEY[key][0],transform=gate_asm,key=key,image_name=IMAGE)
 
 
 @lru_cache(maxsize=1)
@@ -96,7 +145,8 @@ def compiled(base):
     start=time.perf_counter()
     fn=k[GRID]
     rec.update(vgprs=k.n_regs,spills=k.n_spills,load_s=time.perf_counter()-start)
-    assert k.n_spills==0 and k.n_regs>=149
+    assert k.n_spills==0
+    identity(rec)
     if plan["task"]!="lab":
         assert rec["vgprs"]==plan["gate_issue"]["vgprs"]
     Path("ffn-issue-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")
