@@ -287,6 +287,7 @@ def main():
     parser.add_argument("--cohort",action="store_true",help="Change owners between peak reduction and GEMV")
     parser.add_argument("--known-scale",action="store_true",help="Ineligible projection with a recorded future row scale")
     parser.add_argument("--consumer-quant",action="store_true",help="M205. Separate a Down-side quantizer from free-scale bounds")
+    parser.add_argument("--distributed-encode",action="store_true",help="M210. Delayed whole-row consumers with bounded drain")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
@@ -503,6 +504,11 @@ def main():
         return
     if args.gate_layout or args.alignment:
         from ffn_gate_layout import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.distributed_encode:
+        assert not (args.decode or args.pmc or args.known_scale or args.compiler_pair or args.consumer_quant)
+        from ffn_distribute import study
         study(paths,report,args,load,oracle,check)
         return
     if args.consumer_quant:
