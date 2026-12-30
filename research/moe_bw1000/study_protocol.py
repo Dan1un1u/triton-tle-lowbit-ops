@@ -31,7 +31,7 @@ def issue_signature(plan):
     duet=plan["arms"]==["s296","p_duet+cross"]
     assert plan["issue_serving"] and (duet or plan["arms"]==["s296","p_issue+cross"])
     assert duet==("down_issue" in plan)
-    assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit",
+    assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit","comparison",
                    "mirror_product","dev_crossover","candidate_first","standalone"))
     return projection_signature(plan["proof"]["binaries"],plan["gate_issue"],plan.get("down_issue"))
 

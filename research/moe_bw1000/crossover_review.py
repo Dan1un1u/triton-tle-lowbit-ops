@@ -134,7 +134,9 @@ def trace(job,data,choice,*,records_only=False):
         d=decode(graphs,"rgt",device_choice=choice)
         assert d["n"]==127 and d["nodes"]==436
         if not choice: product_signature(graphs,164)
-        p=prefill(gpu,expected=True)
+        from ffn_encoder_live import NEW
+        guarded=r.get("encoder")==NEW["sha256"]
+        p=prefill(gpu,expected=True,encoder="_stored" if guarded else "_encode_product")
         pc,dc=p["components"],d["components"]
         assert pc["gate_swiglu"]["count"]==192
         assert dc["gate"]["count"]==dc["tail"]["count"]==6096

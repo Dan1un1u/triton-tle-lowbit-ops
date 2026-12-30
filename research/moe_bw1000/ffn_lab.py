@@ -119,6 +119,9 @@ def one(d,report,args):
             rec=kernels["down"].down_issue
             assert report.setdefault("down_issue",rec)==rec
             assert rec["after"]==hashes["down"]["sha256"]
+            if args.encode_schedule:
+                from ffn_encoder_live import validate
+                validate(report)
         if arm in ("p_issue","p_duet"):
             cert=kernels["gate"].issue_record
             assert report.setdefault("gate_issue",cert)==cert
@@ -157,6 +160,9 @@ def one(d,report,args):
             stats["checks"][arm]["gate_bits"]=trial_gate.numel()
             del trial_gate
             part["gate_"+arm]=lambda a=arm,j=lm:project(batches[a],j,a)
+            if arm=="p_duet" and args.encode_schedule:
+                from ffn_encoder_live import encode as stored
+                part["encode_p_duet"]=lambda:stored(h,"p_duet")
             part["down_"+arm]=lambda a=arm,j=lm:restore(d["mid"],d["scale"],batches[a]["dw"],d["dws"],j,a)
             from ffn_native import bucket
             from ffn_recipe import layout
@@ -353,6 +359,7 @@ def main():
     from ffn_issue_live import OPTIONS_BY_KEY as gate_schedules
     from ffn_duet_live import OPTIONS_BY_KEY as down_schedules
     parser.add_argument("--gate-schedule",choices=tuple(gate_schedules))
+    parser.add_argument("--encode-schedule",choices=("guarded",))
     parser.add_argument("--down-schedule",choices=tuple(down_schedules),help="Audited p_duet Down schedule for this lab")
     args=parser.parse_args()
     if args.tail_pmc: assert args.decode and args.pmc
@@ -482,6 +489,10 @@ def main():
             from ffn_signed_grid import audit
             report["signed_inverse"]=audit(inv_table)
         del inv_table
+        if args.encode_schedule:
+            assert not args.decode and not args.compiler_pair
+            from ffn_encoder_live import lab as admit_guarded
+            admit_guarded(report)
         for name in report["arms"]: validate_grid(name,report)
     if args.bucket_pmc:
         from ffn_route_pmc import study

@@ -32,6 +32,17 @@ def commands(a):
     if choice and name!="p_duet":
         raise ValueError("the additional Down schedule is only available with p_duet")
     schedule=("--down-schedule",choice) if choice else ()
+    encoder=getattr(a,"encode_schedule",None)
+    if encoder:
+        if name!="p_duet" or encoder!="guarded":
+            raise ValueError("only p_duet has an admitted alternate encoder")
+        schedule+=("--encode-schedule",encoder)
+    if name=="p_duet" and a.stage not in ("proof","capture") and not getattr(a,"print_only",True):
+        op=json.loads((path("op")/"ffn-lab.json").read_bytes())
+        assert op["verified"] and op.get("encoding",{}).get("name")==encoder
+        if encoder:
+            from ffn_encoder_live import validate
+            validate(op)
     gate=getattr(a,"gate_schedule",None)
     if gate:
         if name not in ("p_issue","p_duet"):
@@ -147,6 +158,7 @@ def main():
     from ffn_issue_live import OPTIONS_BY_KEY as gate_schedules
     from ffn_duet_live import OPTIONS_BY_KEY as down_schedules
     p.add_argument("--gate-schedule",choices=tuple(gate_schedules))
+    p.add_argument("--encode-schedule",choices=("guarded",))
     p.add_argument("--down-schedule",choices=tuple(down_schedules),
                    help="Use the selected p_duet code in both timing and counter jobs")
     p.add_argument("--panel",type=Path,help="For the independent stage only")

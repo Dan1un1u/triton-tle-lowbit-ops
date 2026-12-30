@@ -160,6 +160,9 @@ def validate_grid(name,grid):
         if name=="p_duet":
             from ffn_duet_live import validate as validate_down
             validate_down(grid["down_issue"],grid["binaries"])
+            if "encoding" in grid or grid["binaries"]["p_duet"]["encode"]!=grid["reference"]["encode"]:
+                from ffn_encoder_live import validate as checked_encoder
+                checked_encoder(grid)
             assert all(name in t["from_logits"]["median_us"] for t in grid["tests"])
         assert len(grid["libraries"]["ffn_top8"])==64
         assert all(t["selection_bits"]==[0]*8 and "from_logits" in t for t in grid["tests"])
@@ -179,7 +182,10 @@ def own_proof(arm,control,reference,verified,digest=None):
     """Bind the expert proof to a verified kernel, keeping the archive intact."""
     assert control["kernels"]["pack4_kn"]==reference["gate"]
     assert verified["mix"]==reference["mix"]
-    assert verified["encode"]==reference["encode"]
+    if verified["encode"]!=reference["encode"]:
+        assert arm.removesuffix("+cross")=="p_duet"
+        from ffn_encoder_live import valid
+        valid(reference["encode"],verified["encode"])
     assert ("rms" in verified)==(arm.removesuffix("+cross") in PITCH)
     gate,down=EXACT.get(arm.removesuffix("+cross"),(-1,"s296"))
     assert (verified["gate"]==reference["gate"])==(gate<0)

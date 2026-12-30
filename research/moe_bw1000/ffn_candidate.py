@@ -144,12 +144,18 @@ def restore(c,s,w,ws,meta,arm,store=None):
     return ffn_output.down(c,s,w,ws,view(meta,arm,False),key,store,packet(arm))
 
 
+def _encode(h,arm,store=None):
+    if arm!="p_duet": return ops.encode(h,store)
+    from ffn_encoder_live import encode
+    return encode(h,arm,store)
+
+
 def forward(d,arm,store=None):
     if arm in EXACT:
         # Keep both map constructions for the post-sort projection ablation.
         inv=ops.invert(d["order"])
         h=project(d,mapped(ops.maps(d["counts"]),arm),arm,store)
-        c,s=ops.encode(h,store)
+        c,s=_encode(h,arm,store)
         y=restore(c,s,d["dw"],d["dws"],mapped(ops.maps(d["counts"]),arm),arm,store)
         return c,s,y,ops.merge(y,d["weights"],inv,d["factor"],store)
     if arm in ("bucket","bucket_maps"):
@@ -176,7 +182,7 @@ def routed(d,arm,ids,store=None,validate=False,prepared=None):
         if shared:
             assert all(torch.equal(a,b) for a,b in zip(maps,mapped(ops.maps(counts),arm)))
     h=project(dict(d,order=order),maps if shared else ops.maps(counts),arm,store)
-    c,s=ops.encode(h,store)
+    c,s=_encode(h,arm,store)
     y=restore(c,s,d["dw"],d["dws"],maps if shared else ops.maps(counts),arm,store)
     return c,s,y,ops.merge(y,d["weights"],inv,d["factor"],store)
 
@@ -201,6 +207,11 @@ def counters(record,d,meta,h,c,s,y,z,arms):
             physical[:,2048:].zero_()
             assert torch.equal(physical[:,:2048],d["x"])
         gate=project(gate_input,args,arm,st)
+        from ffn_encoder_live import enabled
+        if enabled(arm):
+            newc,news=_encode(gate,arm,st)
+            assert torch.equal(c,newc) and torch.equal(s.view(torch.int32),news.view(torch.int32))
+            record("encode_"+arm,4096,st["encode"],[gate,torch.zeros_like(c)],news)
         dw=d["dw"]
         if arm in DW:
             from ffn_dw_live import pack_checked
@@ -271,7 +282,13 @@ class Live:
         from ffn_live import Stamp
         if self.selection: self.selection.install()
         if self.writer: self.writer.install()
-        self.encode=Stamp(ops.gate_panel,"_encode_product")
+        from ffn_encoder_live import enabled
+        self.use_guarded=enabled(self.variant)
+        if self.use_guarded:
+            import ffn_step_device
+            self.encode=Stamp(ffn_step_device,"_stored")
+        else:
+            self.encode=Stamp(ops.gate_panel,"_encode_product")
         if self.down_mode=="s296":
             self.down=Stamp(ops.expert,"_down_projection")
         elif self.variant in GROUPED:
@@ -317,7 +334,10 @@ class Live:
             assert torch.isfinite(control).all() and torch.isfinite(h).all()
             assert torch.equal(control.view(torch.int16),h.view(torch.int16)),self.calls
             del control
-        c,s=ops.encode(h)
+        c,s=_encode(h,self.variant)
+        if self.verify and self.use_guarded:
+            cc,ss=ops.encode(h,self.reference_handles)
+            assert torch.equal(c,cc) and torch.equal(s.view(torch.int32),ss.view(torch.int32)),self.calls
         return c,s,k["gate"],None
 
     def run(self,method,layer,x,topk_weights,topk_ids,shared_experts_input=None,use_nn_moe=False,
@@ -403,5 +423,9 @@ class Live:
                 route_elements=192*65536,gate_elements=192*65536*768,
                 down_elements=192*65536*2048,bit_differences=0,
                 reference={k:binary_id(v) for k,v in self.reference_handles.items()})
+            if self.use_guarded:
+                from ffn_encoder_live import valid
+                valid(result["verified"]["reference"]["encode"],binaries["encode"])
+                result["verified"].update(encode_elements=192*65536*768,scale_elements=192*65536)
         if self.lib: result["route_sha256"]=self.lib
         return result

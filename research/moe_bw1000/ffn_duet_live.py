@@ -49,7 +49,12 @@ def validate(v,binaries):
     before=binaries["p_issue"]
     after=binaries["p_duet"]
     assert before.keys()==after.keys()
-    assert {k for k in before if before[k]!=after[k]}=={"down"}
+    changed={k for k in before if before[k]!=after[k]}
+    if changed=={"down","encode"}:
+        from ffn_encoder_live import valid
+        valid(before["encode"],after["encode"])
+    else:
+        assert changed=={"down"}
     assert v["before"]==before["down"]["sha256"] and v["after"]==after["down"]["sha256"]
     assert len(v["before"])==len(v["after"])==64 and v["before"]!=v["after"]
     assert v["key"] in OPTIONS_BY_KEY

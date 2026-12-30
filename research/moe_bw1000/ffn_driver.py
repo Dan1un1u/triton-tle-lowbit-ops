@@ -153,7 +153,8 @@ def trial(engine,report,args,plan):
         bind(arm,report,plan,test["audit"])
         assert actual["binaries"]==plan["proof"]["binaries"][arm]
         baseline=plan["proof"]["binaries"]["s296"]
-        assert actual["verified"]["reference"]=={k:baseline[k] for k in ("gate","down")}
+        from ffn_encoder_live import require_audit
+        require_audit(actual,baseline)
         assert actual["verified"]["launches"]==192 and actual["verified"]["untimed"]
         assert actual["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
         if arm in ("p_top8+cross","p_issue+cross","p_duet+cross"):

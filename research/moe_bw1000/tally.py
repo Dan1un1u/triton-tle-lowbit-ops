@@ -183,9 +183,8 @@ def split(src):
         assert x["arm"]==arms[-1] and x["calls"]==192
         assert x["binaries"]==plan["proof"]["binaries"][x["arm"]]
         ref=plan["proof"]["binaries"]["s296"]
-        assert x["verified"]==dict(launches=192,untimed=True,
-            route_elements=192*65536,gate_elements=192*65536*768,down_elements=192*65536*2048,
-            bit_differences=0,reference={k:ref[k] for k in ("gate","down")})
+        from ffn_encoder_live import require_audit
+        require_audit(x,ref)
     cross=any(k.endswith("+cross") for k in arms)
     if cross:
         norm=plan["proof"]["norm"]["rowparity"]

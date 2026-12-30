@@ -26,7 +26,12 @@ def collect(engine,report,args,plan,rpc,validate,bind):
     assert g["counts"]==dict.fromkeys("rgt",48)
     proof=plan["proof"]
     lhs,rhs=[proof["binaries"][k] for k in arms]
-    assert lhs.keys()==rhs.keys() and {k for k in lhs if lhs[k]!=rhs[k]}=={"down" if duet else "gate"}
+    different={"down" if duet else "gate"}
+    if grid and "encoding" in plan:
+        from ffn_encoder_live import valid
+        valid(lhs["encode"],rhs["encode"])
+        different.add("encode")
+    assert lhs.keys()==rhs.keys() and {k for k in lhs if lhs[k]!=rhs[k]}==different
     cases,_=common.read_inputs(args.shards,args.limit)
     observed={(x["pair"],x["arm"]):x for x in report["samples"]}
     assert len(cases)==16 and len(observed)==32
@@ -48,7 +53,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         arm=arms[1] if grid else arms[z]
         active=recipe(plan,z) if grid else plan
         if grid:
-            assert rpc(engine,"schedule",z)==[bool(z&1),bool(z&2)]
+            assert rpc(engine,"schedule",z)==[bool(z&1),bool(z&2),bool(z&4)]
         assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"
         assert rpc(engine,"verify" if verify else "select",arm)
         if filename:
@@ -67,6 +72,8 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         if verify:
             assert actual["verified"]["untimed"] and actual["verified"]["launches"]==192
             assert actual["verified"]["bit_differences"]==0
+            from ffn_encoder_live import require_audit
+            require_audit(actual,proof["binaries"]["s296"])
         for name in ("input_hash","output_hash"):
             assert row[name]==observed[i,arms[1]][name]==observed[i,"s296"][name]
         a=row["audit"]
@@ -77,7 +84,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         system_study.mix_stamp(report,a)
         out["matched"]+=1
         return dict(prompt=i,policy=z,graph=a["ffn_graph"],replays=a["graph_replays"],file=filename,
-                    gate=actual["binaries"]["gate"]["sha256"],calls=actual["calls"],
+                    encoder=actual["binaries"]["encode"]["sha256"],gate=actual["binaries"]["gate"]["sha256"],calls=actual["calls"],
                     down=actual["binaries"]["down"]["sha256"],
                     **{k:row[k] for k in ("prefill_s","decode_s","wall_s")})
 
@@ -94,7 +101,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
             for z in sequence(i,policies)[:len(policies)]:
                 out["traces"].append(run(i,z,f"ffn-grid-{z}-dev{i}.trace.json"))
         assert out["matched"]==36*len(policies)
-        assert rpc(engine,"schedule",0)==[False,False]
+        assert rpc(engine,"schedule",0)==[False,False,False]
         out["verified"]=True
         common.publish(path,out)
         return

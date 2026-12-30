@@ -400,6 +400,12 @@ class Study:
                     assert proof["task"]=="lab" and proof["source"]==self.plan["study"]["source"]
                 self.plan["comparison"]=control(r,json.loads((other/"ffn-lab.json").read_bytes()),proof["evidence"])
                 allowed(self.plan)
+            if "encoding" in r and "down_issue" in self.plan:
+                # Comparing p_issue to a new Down AND a new encoder would
+                # invalidate the original isolated Down crossover.
+                if a.task=="natural" and not (a.issue_serving or a.value_audit):
+                    assert a.schedule_control and self.plan["comparison"]["changed"]!=["encode"]
+                self.plan["encoding"]=r["encoding"]
         if a.decode_proof:
             d=a.decode_proof.resolve(strict=True)
             assert (d/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()

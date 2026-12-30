@@ -8,11 +8,11 @@ import json
 from pathlib import Path
 
 ARM="p_duet+cross"
-FIELDS=("gate","down")
+FIELDS=("gate","down","encode")
 
 
 def masks(fields):
-    assert fields in (["gate"],["down"],["gate","down"])
+    assert fields in (["gate"],["down"],["gate","down"],["encode"])
     if len(fields)==1: return (0,1<<FIELDS.index(fields[0]))
     return (0,1,2,3)
 
@@ -48,8 +48,11 @@ def control(a,b,digest):
     x,y=[v["binaries"]["p_duet"] for v in (a,b)]
     changed=[k for k in FIELDS if x[k]!=y[k]]
     assert x.keys()==y.keys() and set(changed)=={k for k in x if x[k]!=y[k]}
-    for k in FIELDS:
+    for k in ("gate","down"):
         assert (k in changed)==(a[k+"_issue"]["code"]!=b[k+"_issue"]["code"])
+    if "encode" in changed:
+        from ffn_encoder_live import valid
+        valid(x["encode"],y["encode"])
     masks(changed)
     return dict(sha256=digest,gate_issue=b["gate_issue"],down_issue=b["down_issue"],
                 changed=changed,binaries={k+"+cross":b["binaries"][k] for k in ("p_top8","p_issue","p_duet")})
@@ -68,7 +71,7 @@ def recipe(plan,mask):
     assert mask in allowed(plan)
     c=plan["comparison"]
     p=plan["proof"]
-    sources=[(c if mask>>i&1 else p) for i in range(2)]
+    sources=[(c if mask>>i&1 else p) for i in range(3)]
     linked={k:t["binaries"][ARM][k] for k,t in zip(FIELDS,sources)}
     images=dict(p["binaries"][ARM],**linked)
     sha=sha256(("/".join(t["sha256"] for t in sources)).encode("ascii")).hexdigest()
@@ -85,10 +88,11 @@ def target(plan,second):
 def choose(mask):
     # Worker process, outside of the timed request. The worker only sees a
     # choice of previously staged programs, never a file name from the RPC.
-    import ffn_issue_live,ffn_duet_live,ffn_live
+    import ffn_issue_live,ffn_duet_live,ffn_encoder_live,ffn_live
     assert ffn_live._ACTIVE is None and type(mask) is int
     plan=json.loads(Path("ffn-plan.json").read_bytes())
     assert mask in allowed(plan)
     ffn_issue_live._second=bool(mask&1)
     ffn_duet_live._second=bool(mask&2)
-    return [ffn_issue_live._second,ffn_duet_live._second]
+    ffn_encoder_live._second=bool(mask&4)
+    return [ffn_issue_live._second,ffn_duet_live._second,ffn_encoder_live._second]

@@ -140,7 +140,7 @@ def product_signature(graphs,mode):
     return dict(gate=head,tail=tail,sites_each=127*48)
 
 
-def prefill(gpu,*,positions=None,expected=None):
+def prefill(gpu,*,positions=None,expected=None,encoder="_encode_product"):
     tops,fused=anchors(gpu,expected)
     totals=collections.defaultdict(list)
     chunks=[collections.Counter() for _ in range(4)]
@@ -150,7 +150,7 @@ def prefill(gpu,*,positions=None,expected=None):
         assert name(-2).startswith("_rmsnorm")
         assert "Cijk" in name(-1)
         gate=next(j for j in range(1,23) if name(j).startswith(("_square_panels","_panel","_product","_partial","_wide","_gate")))
-        assert name(gate+1).startswith("_encode_product")
+        assert encoder in ("_encode_product","_stored") and name(gate+1).startswith(encoder)
         down=next(j for j in range(gate+2,gate+7) if name(j).startswith(("_down_projection","_down_scale","_output","_product","_partial","_store4")))
         end=down+1
         combined=name(end).startswith("_merged_norm")
@@ -211,7 +211,12 @@ def collect(folder,pair=0):
             if j and plan["decode_pair"]!="duplicate": opts=plan["decode_pair"]
         d=decode(graphs,opts)
         is_new=arm.removesuffix("+cross") in ("p_top8","p_issue","p_duet")
-        z=prefill(gpu,expected=is_new)
+        guarded=False
+        if arm=="p_duet+cross":
+            from ffn_encoder_live import NEW
+            guarded=plan["proof"]["binaries"][arm]["encode"]==NEW
+        z=prefill(gpu,expected=is_new,encoder="_stored" if guarded else "_encode_product")
+        if guarded: z["encoder_symbol"]=gpu[anchors(gpu,True)[0][0]+5]["name"]
         if is_new:
             assert a["pv"]["calls"]==192 and z["counts"]["select8_with_histogram"]==192
             z["selection_symbol"]=gpu[anchors(gpu,True)[0][0]]["name"]

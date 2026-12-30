@@ -63,7 +63,7 @@ class TestGrid(unittest.TestCase):
         self.assertEqual(grid.target(p,False)[1],Path("."))
 
     def test_balance(self):
-        for fields in (["gate"],["down"],["gate","down"]):
+        for fields in (["gate"],["down"],["gate","down"],["encode"]):
             m=grid.masks(fields)
             n=len(m)
             adj=Counter()
@@ -79,7 +79,7 @@ class TestGrid(unittest.TestCase):
         m=grid.allowed(p)
         def row(i,z,path=None):
             elapsed=(2000-3*(z&1)-2*(z>>1)+1*(z==3)+i)/1000
-            return dict(prompt=i,policy=z,file=path,calls=192,replays=127,
+            return dict(prompt=i,policy=z,file=path,encoder="a"*64,calls=192,replays=127,
                         graph=dict(slot=1,mode="rgt",proof="id"),
                         prefill_s=elapsed,decode_s=.9,wall_s=elapsed+.91,
                         gate=("b" if z&1 else "a")*64,down=("b" if z&2 else "a")*64)
@@ -92,7 +92,7 @@ class TestGrid(unittest.TestCase):
         self.assertAlmostEqual(stats["prefill_s"]["effects"]["total"]["saved_ms"],4)
         self.assertAlmostEqual(stats["prefill_s"]["effects"]["interaction"]["saved_ms"],-1)
         self.assertAlmostEqual(stats["decode_s"]["effects"]["down"]["saved_ms"],0)
-        for key,value in (("gate","x"*64),("down","x"*64),("calls",191),("replays",126),("prompt",22)):
+        for key,value in (("gate","x"*64),("down","x"*64),("encoder","x"*64),("calls",191),("replays",126),("prompt",22)):
             broken=deepcopy(r)
             broken["rows"][95][key]=value
             with self.assertRaises(AssertionError): review.validate(p,"id",broken)

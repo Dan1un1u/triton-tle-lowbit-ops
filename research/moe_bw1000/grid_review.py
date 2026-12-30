@@ -72,6 +72,7 @@ def validate(p,graph,data):
             assert r["prompt"]==i and r["policy"]==z
             assert r["file"]==(f"ffn-grid-{z}-dev{i}.trace.json" if section=="traces" else None)
             assert r["graph"]==dict(slot=1,mode="rgt",proof=graph) and r["replays"]==127
+            assert r["encoder"]==images[z]["encode"]["sha256"]
             assert r["calls"]==192 and all(r[k]==images[z][k]["sha256"] for k in ("gate","down"))
             assert all(0<r[k]<60 for k in FIELDS) and r["wall_s"]>=max(r[k] for k in FIELDS[:2])
             if section=="rows": timed[z][i].append(r)
@@ -112,7 +113,7 @@ def report(job,first,second):
              diagnostic=True,first=data["first"],second=data["second"],graph=graph,
              crossover_sha=digest(job/"ffn-grid-pairs.json"),policies=list(rows),
              n=16,per_policy=32,seed=232,replicates=10000,stats=stats(rows))
-    ret["images"]={z:{k:recipe(p,z)["proof"]["binaries"][ARM][k] for k in ("gate","down")} for z in rows}
+    ret["images"]={z:{k:recipe(p,z)["proof"]["binaries"][ARM][k] for k in ("gate","down","encode")} for z in rows}
     traces=trace(job,data,False,records_only=True)
     table={(r["prompt"],r["policy"]):r for r in traces}
     ret["trace"]={"records":traces,"separate_replay":True,"mean_saved_ms":{}}

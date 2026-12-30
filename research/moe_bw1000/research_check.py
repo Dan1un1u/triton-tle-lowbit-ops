@@ -66,6 +66,12 @@ def audit_operator(lock, fixed, op, dec, co, elf, arm=ARM):
     assert seen["route_elements"] == 192 * 65536
     assert seen["gate_elements"] == seen["route_elements"] * 768
     assert seen["down_elements"] == seen["route_elements"] * 2048
+    if b[recipe]["encode"] != b["s296"]["encode"]:
+        from ffn_encoder_live import validate
+        assert recipe == "p_duet"
+        validate(op)
+        assert seen["encode_elements"] == seen["gate_elements"]
+        assert seen["scale_elements"] == seen["route_elements"]
     assert seen["bit_differences"] == 0
     assert all(v == b["s296"][k] for k, v in seen["reference"].items())
     capture = fixed["decode_capture"]
