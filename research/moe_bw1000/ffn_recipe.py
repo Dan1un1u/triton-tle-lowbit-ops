@@ -164,6 +164,11 @@ def validate_grid(name,grid):
             if "encoding" in grid or grid["binaries"]["p_duet"]["encode"]!=grid["reference"]["encode"]:
                 from ffn_encoder_live import validate as checked_encoder
                 checked_encoder(grid)
+            if "wave_budget" in grid:
+                from ffn_budget import prove
+                prove(grid["wave_budget"],grid["binaries"]["p_duet"],grid["norm"])
+                assert set(grid["wave_budget_calls"])=={"post","joint","encode"}
+                assert min(grid["wave_budget_calls"].values())>=3
             assert all(name in t["from_logits"]["median_us"] for t in grid["tests"])
         assert len(grid["libraries"]["ffn_top8"])==64
         assert all(t["selection_bits"]==[0]*8 and "from_logits" in t for t in grid["tests"])

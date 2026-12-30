@@ -8,8 +8,8 @@ from portable.rmsnorm import rmsnorm_bf16
 from moe_next import binary_id
 
 
-def audited(x,b,g,pitch,marker=None):
-    y,u,(p,s)=normalize(x,b,g,pitch,marker)
+def audited(x,b,g,pitch,marker=None,launcher=None):
+    y,u,(p,s)=normalize(x,b,g,pitch,marker,launcher)
     assert p.stride()==(pitch,1)
     return y,u,(p[:,:2048],s)
 
@@ -17,7 +17,9 @@ def audited(x,b,g,pitch,marker=None):
 def prepare(d,arm,st):
     # For the input-ready boundary the real writer runs before the clock,
     # just as S296 receives the codes from the very same captured input.
-    y,u,(a,s)=audited(d["post_x"],d["post_res"],d["post_gamma"],PITCH[arm],st)
+    from ffn_budget import _lab_post
+    y,u,(a,s)=audited(d["post_x"],d["post_res"],d["post_gamma"],PITCH[arm],st,
+                      _lab_post if arm=="p_duet" else None)
     assert torch.equal(y,d["gate_input"])
     assert torch.equal(u,(d["post_x"].float()+d["post_res"].float()).bfloat16())
     assert torch.equal(a,d["x"]) and torch.equal(s,d["xs"].reshape(-1))

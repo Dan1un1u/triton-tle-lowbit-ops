@@ -52,12 +52,17 @@ def audit_operator(lock, fixed, op, dec, co, elf, arm=ARM):
             proof[arm] = b[recipe]
         assert ("down_issue" in op) == (recipe == "p_duet")
         assert all(t["selection_bits"] == [0]*8 for t in op["site_checks"].values())
-        assert projection_signature(proof,op["gate_issue"],op.get("down_issue")) == identity["issue"]
+        assert projection_signature(proof,op["gate_issue"],op.get("down_issue"),op.get("wave_budget")) == identity["issue"]
     else:
         assert "issue" not in identity
     assert stamp(proof) == identity["code"] and reserve(identity) == lock["independent"]
     audit = fixed["projection_audit"]
     assert audit["arm"] == arm and audit["binaries"] == b[recipe]
+    if "wave_budget" in op:
+        from ffn_budget import require,program
+        require(dict(wave_budget=op["wave_budget"],norm={"rowparity":program("joint")}),audit)
+    else:
+        assert "wave_budget" not in audit
     assert audit["pitch"] == {"calls": 192, "stride": 2112}
     assert audit["down_panel"] == {"calls": 192, "mode": 60}
     assert audit["selection"] == dict(variant=8, calls=192, checked=192, sha256=merged["ffn_top8"])

@@ -43,6 +43,7 @@ def parse(argv=None):
     p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
     p.add_argument("--issue-serving",action="store_true",
                    help="Use the checked Gate image without the M197 crossover experiment")
+    p.add_argument("--budget-grid",action="store_true",help="M251 same-program residency study")
     p.add_argument("--schedule-control",type=Path,
                    help="Cross a second, independently verified Gate/Down schedule on the same 16-case graph")
     p.add_argument("--value-audit",action="store_true",help="M191. Instrument both actual Decode graphs on 16 development prompts. Discard all timings")
@@ -159,6 +160,10 @@ def parse(argv=None):
             p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
     duet=any(x.removesuffix("+cross")=="p_duet" for x in a.arms)
     issued="p_duet+cross" if duet else "p_issue+cross"
+    if a.budget_grid and not (duet and a.task=="natural" and a.audit_dev and a.limit==16
+            and a.op_proof and a.decode_proof and a.compact_proof and not (a.value_audit or a.issue_serving
+            or a.device_crossover or a.candidate_first or a.factorial_product or a.primary_replica or a.schedule_control)):
+        p.error("the capacity study must run on a development pair and one proof")
     if a.schedule_control and not (duet and a.task=="natural" and a.audit_dev and a.limit==16
             and a.op_proof and a.decode_proof and a.compact_proof and not (a.value_audit or a.issue_serving
             or a.device_crossover or a.candidate_first or a.factorial_product or a.primary_replica)):
@@ -390,6 +395,13 @@ class Study:
                 assert sum("norm_boundary" in x for x in r["tests"])==3
                 assert all(x["norm_boundary"]["exact"] for x in r["tests"] if x["site"]!=191)
                 self.plan["proof"]["norm"]=r["norm"]
+            if "wave_budget" in r:
+                assert "p_duet+cross" in base and not a.schedule_control and "encoding" in r
+                self.plan["proof"]["wave_budget"]=r["wave_budget"]
+            if a.budget_grid:
+                from ffn_budget import allowed as check_budget
+                self.plan["budget_grid"]=True
+                check_budget(self.plan)
             if a.schedule_control:
                 from ffn_grid_compare import control,allowed
                 from issue_receipt import ledger
@@ -404,7 +416,7 @@ class Study:
                 # Comparing p_issue to a new Down AND a new encoder would
                 # invalidate the original isolated Down crossover.
                 if a.task=="natural" and not (a.issue_serving or a.value_audit):
-                    assert a.schedule_control and self.plan["comparison"]["changed"]!=["encode"]
+                    assert a.budget_grid or (a.schedule_control and self.plan["comparison"]["changed"]!=["encode"])
                 self.plan["encoding"]=r["encoding"]
         if a.decode_proof:
             d=a.decode_proof.resolve(strict=True)

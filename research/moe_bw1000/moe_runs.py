@@ -37,9 +37,14 @@ def commands(a):
         if name!="p_duet" or encoder!="guarded":
             raise ValueError("only p_duet has an admitted alternate encoder")
         schedule+=("--encode-schedule",encoder)
+    budget=getattr(a,"wave_budget",None)
+    if budget:
+        if encoder!="guarded":raise ValueError("the capacity recipe requires M235 encoding")
+        schedule+=("--wave-budget",budget)
     if name=="p_duet" and a.stage not in ("proof","capture") and not getattr(a,"print_only",True):
         op=json.loads((path("op")/"ffn-lab.json").read_bytes())
         assert op["verified"] and op.get("encoding",{}).get("name")==encoder
+        assert op.get("wave_budget",{}).get("policy")==budget
         if encoder:
             from ffn_encoder_live import validate
             validate(op)
@@ -159,6 +164,8 @@ def main():
     from ffn_duet_live import OPTIONS_BY_KEY as down_schedules
     p.add_argument("--gate-schedule",choices=tuple(gate_schedules))
     p.add_argument("--encode-schedule",choices=("guarded",))
+    from ffn_budget import POLICIES
+    p.add_argument("--wave-budget",choices=POLICIES[1:])
     p.add_argument("--down-schedule",choices=tuple(down_schedules),
                    help="Use the selected p_duet code in both timing and counter jobs")
     p.add_argument("--panel",type=Path,help="For the independent stage only")

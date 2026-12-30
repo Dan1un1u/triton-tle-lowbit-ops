@@ -55,7 +55,7 @@ def extract(f):
     for k in ("library","so","code","layers","steps","batch","diagnostic","diagnostic_only",
               "reference","binaries","libraries","py","model_load","rates","fragments","alternative","controls",
               "accepted","inverse","rounding","compiler","target","knobs","col_gate","col_down",
-              "selection_edge","gate_issue","down_issue","encoding","signed_inverse","producer_modes","comparison"):
+              "selection_edge","gate_issue","down_issue","encoding","signed_inverse","wave_budget","wave_budget_calls","producer_modes","comparison"):
         if k in raw: compact[k]=raw[k]
     by=defaultdict(list)
     if isinstance(raw.get("tests"),list) and raw["tests"]:

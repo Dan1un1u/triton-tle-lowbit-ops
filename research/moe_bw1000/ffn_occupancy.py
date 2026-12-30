@@ -3,13 +3,11 @@
 Copy metadata, not the image. No edits to the shared compiler cache.
 The driver limit bounds resident work, it is not a measured occupancy.
 """
-from copy import copy
-from functools import lru_cache
 from pathlib import Path
 import json
 
 import torch
-from triton.compiler.compiler import make_backend
+from ffn_budget import retain
 from ffn_isa import inspect,occupancy
 from bench_five import paired
 from ffn_pitch import _rmsnorm_pitch
@@ -26,26 +24,6 @@ import ffn_ops as ops
 
 VARIANTS={"normal":0,"four":16384,"three":20480,"two":32768}
 ARM="p_duet"
-
-
-@lru_cache(maxsize=32)
-def retain(base,request,blocks):
-    assert not torch.cuda.is_current_stream_capturing()
-    m=base.metadata
-    assert m.target.arch=="gfx936" and m.target.warp_size==64 and m.num_warps==4 and m.num_ctas==1
-    assert not getattr(m,"global_scratch_size",0)
-    backend=make_backend(m.target)
-    assert tuple(base.packed_metadata)==(4,1,m.shared)==backend.pack_metadata(m)
-    k=copy(base)
-    if request:
-        assert m.shared<=request<=65536
-        k.metadata=m._replace(shared=request)
-        k.packed_metadata=backend.pack_metadata(k.metadata)
-    assert k.packed_metadata==(4,1,request or m.shared)
-    fn=k[(blocks,1,1)]
-    assert base.metadata==m and base.packed_metadata==(4,1,m.shared)
-    assert base.asm["hsaco"]==k.kernel and k.n_spills==0
-    return k,fn
 
 
 def wrap(f,args,num,stages=0):

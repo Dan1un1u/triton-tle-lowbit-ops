@@ -29,15 +29,26 @@ def libraries(plan,lab):
 def proof(job,first,second):
     p=read(job/"ffn-plan.json")
     q=read(job/"requests.json")
-    records=[ledger(folder) for folder in (job,first,second)]
-    assert [r["task"] for r in records]==["natural","lab","lab"]
+    resource=bool(p.get("budget_grid"))
+    assert resource==(second is None)
+    records=[ledger(folder) for folder in ((job,first) if resource else (job,first,second))]
+    assert [r["task"] for r in records]==(["natural","lab"] if resource else ["natural","lab","lab"])
     assert all(r["source"]==p["study"]["source"] for r in records)
     assert records[0]["counts"]==dict.fromkeys(["s296",ARM],16)
     assert records[0]["components"]==records[1]["components"]
     assert p["proof"]["sha256"]==records[1]["evidence"]
-    c=p["comparison"]
-    a,b=[read(d/"ffn-lab.json") for d in (first,second)]
-    assert c==control(a,b,records[2]["evidence"])
+    a=read(first/"ffn-lab.json")
+    if resource:
+        from ffn_budget import prove,allowed as check
+        from ffn_recipe import validate_grid
+        check(p)
+        validate_grid("p_duet",a)
+        assert p["proof"]["wave_budget"]==a["wave_budget"]
+        prove(a["wave_budget"],a["binaries"]["p_duet"],a["norm"])
+        assert not (job/"comparison").exists()
+    else:
+        c=p["comparison"]
+        assert c==control(a,read(second/"ffn-lab.json"),records[2]["evidence"])
     assert a["contracts"]==p["overlay"]
     libraries(p,a)
     for name,value in p["proof"]["binaries"].items():
@@ -45,6 +56,7 @@ def proof(job,first,second):
     assert all(digest(job/k)==h for k,h in p["overlay"].items())
     assert all(digest(job/(k+".so"))==h for k,h in p["proof"]["libraries"].items())
     for k,obj,filename in (("gate",GATE,"ffn-issue-loaded.json"),("down",DOWN,"ffn-down-loaded.json")):
+        if resource:continue
         binary=job/"comparison"/obj
         assert digest(binary)==c[k+"_issue"]["after"]
         assert code_hash(binary.read_bytes())==c[k+"_issue"]["code"]
@@ -72,17 +84,23 @@ def proof(job,first,second):
 
 
 def validate(p,graph,data):
-    masks=allowed(p)
+    resource=bool(p.get("budget_grid"))
+    if resource:
+        from ffn_budget import allowed as budget_allowed,active,VISITS
+    masks=budget_allowed(p) if resource else allowed(p)
     assert data["verified"] and data["diagnostic"] and data["policies"]==list(masks)
-    assert data["first"]==p["proof"]["sha256"] and data["second"]==p["comparison"]["sha256"]
+    assert data["first"]==p["proof"]["sha256"]
+    assert data["second"]==(None if resource else p["comparison"]["sha256"])
     assert data["matched"]==36*len(masks) and data["graph_id"]==graph
-    images={z:recipe(p,z)["proof"]["binaries"][ARM] for z in masks}
+    images={z:(active if resource else recipe)(p,z)["proof"]["binaries"][ARM] for z in masks}
     timed={z:[[] for i in range(16)] for z in masks}
     for section,calls in (
         ("untimed",[(0,z) for z in masks]),
         ("rows",[(i,z) for i in range(16) for z in sequence(i,masks)]),
         ("traces",[(i,z) for i in range(3) for z in sequence(i,masks)[:len(masks)]])):
         for r,(i,z) in zip(data[section],calls,strict=True):
+            if resource:
+                assert r["resource"]==dict(**active(p,z)["proof"]["wave_budget"],calls=VISITS)
             assert r["prompt"]==i and r["policy"]==z
             assert r["file"]==(f"ffn-grid-{z}-dev{i}.trace.json" if section=="traces" else None)
             assert r["graph"]==dict(slot=1,mode="rgt",proof=graph) and r["replays"]==127
@@ -103,7 +121,7 @@ def contrasts(masks):
                 interaction={0:-1,1:1,2:1,3:-1})
 
 
-def stats(timed,repeat=10000):
+def stats(timed,repeat=10000,*,weights_by_name=None):
     rng=Random(232)
     def draw(n): return [[rng.randrange(n) for _ in range(n)] for _ in range(repeat)]
     draws,balanced=draw(16),draw(8)
@@ -111,7 +129,7 @@ def stats(timed,repeat=10000):
     for k in FIELDS:
         ms={z:[fmean(v[k] for v in pair)*1000 for pair in rows] for z,rows in timed.items()}
         contrast={}
-        for key,weights in contrasts(tuple(timed)).items():
+        for key,weights in (weights_by_name or contrasts(tuple(timed))).items():
             delta=[sum(w*ms[z][i] for z,w in weights.items()) for i in range(16)]
             contrast[key]=effects(delta,draws,balanced)
             contrast[key]["by_square_ms"]=[fmean(delta[i::len(ms)]) for i in range(len(ms))]
@@ -123,15 +141,27 @@ def report(job,first,second):
     p,graph=proof(job,first,second)
     data=read(job/"ffn-grid-pairs.json")
     rows=validate(p,graph,data)
-    ret=dict(kind="schedules",source=p["study"]["source"],request_sha=digest(job/"requests.json"),
+    budgets=bool(p.get("budget_grid"))
+    if budgets:
+        from ffn_budget import expected,POLICIES
+        effects_map=dict(joint={0:1,1:-1},post={1:1,2:-1},encode={2:1,3:-1},
+                         norms={0:1,2:-1},total={0:1,3:-1})
+    else:
+        effects_map=contrasts(tuple(rows))
+    ret=dict(kind="budgets" if budgets else "schedules",source=p["study"]["source"],
+             request_sha=digest(job/"requests.json"),
              diagnostic=True,first=data["first"],second=data["second"],graph=graph,
              crossover_sha=digest(job/"ffn-grid-pairs.json"),policies=list(rows),
-             n=16,per_policy=32,seed=232,replicates=10000,stats=stats(rows))
-    ret["images"]={z:{k:recipe(p,z)["proof"]["binaries"][ARM][k] for k in ("gate","down","encode")} for z in rows}
+             n=16,per_policy=32,seed=232,replicates=10000,stats=stats(rows,weights_by_name=effects_map))
+    if budgets:
+        ret["images"]=p["proof"]["binaries"][ARM]
+        ret["budgets"]={z:expected(POLICIES[z]) for z in rows}
+    else:
+        ret["images"]={z:{k:recipe(p,z)["proof"]["binaries"][ARM][k] for k in ("gate","down","encode")} for z in rows}
     traces=trace(job,data,False,records_only=True)
     table={(r["prompt"],r["policy"]):r for r in traces}
     ret["trace"]={"records":traces,"separate_replay":True,"mean_saved_ms":{}}
-    for key,weights in contrasts(tuple(rows)).items():
+    for key,weights in effects_map.items():
         ret["trace"]["mean_saved_ms"][key]={
             stage:{part:fmean(sum(w*table[i,z][stage][part] for z,w in weights.items()) for i in range(3))
                 for part in traces[0][stage]} for stage in ("prefill","decode","graph")}
@@ -140,7 +170,7 @@ def report(job,first,second):
 
 if __name__=="__main__":
     cli=ArgumentParser()
-    for arg in ("job","first","second","out"): cli.add_argument(arg,type=Path)
+    for arg in ("job","first","second","out"): cli.add_argument(arg,type=Path,**({"nargs":"?"} if arg=="second" else {}))
     a=cli.parse_args()
     result=report(a.job,a.first,a.second)
     with a.out.open("x") as dst: json.dump(result,dst,allow_nan=False,indent=2)

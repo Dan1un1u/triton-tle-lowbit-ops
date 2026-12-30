@@ -31,12 +31,13 @@ def issue_signature(plan):
     duet=plan["arms"]==["s296","p_duet+cross"]
     assert plan["issue_serving"] and (duet or plan["arms"]==["s296","p_issue+cross"])
     assert duet==("down_issue" in plan)
-    assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit","comparison",
+    assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit","comparison","budget_grid",
                    "mirror_product","dev_crossover","candidate_first","standalone"))
-    return projection_signature(plan["proof"]["binaries"],plan["gate_issue"],plan.get("down_issue"))
+    return projection_signature(plan["proof"]["binaries"],plan["gate_issue"],plan.get("down_issue"),
+                                plan["proof"].get("wave_budget"))
 
 
-def projection_signature(bins,x,down=None):
+def projection_signature(bins,x,down=None,wave_budget=None):
     """Recompute the signed image metadata also from an operator replay."""
     from ffn_issue_live import validate
     validate(x,{k:bins[k+"+cross"] for k in ("p_top8","p_issue")})
@@ -45,7 +46,13 @@ def projection_signature(bins,x,down=None):
     if down is not None:
         from ffn_duet_live import validate as validate_down
         validate_down(down,{k:bins[k+"+cross"] for k in ("p_issue","p_duet")})
-        return stamp(dict(gate=gate,down={k:down[k] for k in (*fields,"key","spills")}))
+        obj=dict(gate=gate,down={k:down[k] for k in (*fields,"key","spills")})
+        if wave_budget is not None:
+            from ffn_budget import prove,program
+            prove(wave_budget,bins["p_duet+cross"],{"rowparity":program("joint")})
+            obj["wave_budget"]=wave_budget
+        return stamp(obj)
+    assert wave_budget is None
     assert "p_duet+cross" not in bins
     return stamp(gate)
 

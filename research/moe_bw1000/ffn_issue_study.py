@@ -17,7 +17,8 @@ def collect(engine,report,args,plan,rpc,validate,bind):
     assert report["complete"] and report["natural"] and plan["audit_dev"] and not plan.get("panel")
     duet="down_issue" in plan
     arms=DUET if duet else ARMS
-    grid="comparison" in plan
+    budget=bool(plan.get("budget_grid"))
+    grid="comparison" in plan or budget
     assert plan["arms"]==["s296",arms[1]] and plan["packed_decode"]==164
     assert not (plan.get("device_crossover") or plan.get("value_audit"))
     g=report["ffn_graphs"]
@@ -41,18 +42,26 @@ def collect(engine,report,args,plan,rpc,validate,bind):
     if duet:
         out.update(down_issue=plan["down_issue"],downs=[a["down"] for a in (lhs,rhs)])
     if grid:
-        from ffn_grid_compare import allowed,recipe,sequence
+        from ffn_grid_compare import sequence
+        if budget:
+            from ffn_budget import allowed,active as recipe,POLICIES,require
+            second=None
+        else:
+            from ffn_grid_compare import allowed,recipe
+            second=plan["comparison"]["sha256"]
         policies=allowed(plan)
         assert duet
         out=dict(diagnostic=True,verified=False,policies=policies,rows=[],traces=[],matched=0,
-                 first=proof["sha256"],second=plan["comparison"]["sha256"],graph_id=g["id"])
+                 first=proof["sha256"],second=second,graph_id=g["id"])
     selected=rpc(engine,"graph",1)
     assert selected==dict(mode="rgt",slot=1,proof=g["id"])
 
     def run(i,z,filename=None,verify=False):
         arm=arms[1] if grid else arms[z]
         active=recipe(plan,z) if grid else plan
-        if grid:
+        if budget:
+            assert rpc(engine,"set_budget",z)==POLICIES[z]
+        elif grid:
             assert rpc(engine,"schedule",z)==[bool(z&1),bool(z&2),bool(z&4)]
         assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"
         assert rpc(engine,"verify" if verify else "select",arm)
@@ -64,6 +73,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
             if filename:
                 assert engine.collective_rpc("stop_native_profile",timeout=360)==[0]
         actual=rpc(engine,"finish")
+        if budget: require(active["proof"],actual)
         assert actual["arm"]==arm and actual["calls"]==192
         assert actual["binaries"]==active["proof"]["binaries"][arm]
         assert actual["route_sha256"]==proof["libraries"]["ffn_route"]
@@ -86,6 +96,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         return dict(prompt=i,policy=z,graph=a["ffn_graph"],replays=a["graph_replays"],file=filename,
                     encoder=actual["binaries"]["encode"]["sha256"],gate=actual["binaries"]["gate"]["sha256"],calls=actual["calls"],
                     down=actual["binaries"]["down"]["sha256"],
+                    **(dict(resource=actual["wave_budget"]) if budget else {}),
                     **{k:row[k] for k in ("prefill_s","decode_s","wall_s")})
 
     if grid:
@@ -101,7 +112,10 @@ def collect(engine,report,args,plan,rpc,validate,bind):
             for z in sequence(i,policies)[:len(policies)]:
                 out["traces"].append(run(i,z,f"ffn-grid-{z}-dev{i}.trace.json"))
         assert out["matched"]==36*len(policies)
-        assert rpc(engine,"schedule",0)==[False,False,False]
+        if budget:
+            assert rpc(engine,"set_budget",3)==POLICIES[-1]
+        else:
+            assert rpc(engine,"schedule",0)==[False,False,False]
         out["verified"]=True
         common.publish(path,out)
         return

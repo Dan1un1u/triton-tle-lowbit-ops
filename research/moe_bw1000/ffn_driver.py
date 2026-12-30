@@ -155,6 +155,8 @@ def trial(engine,report,args,plan):
         baseline=plan["proof"]["binaries"]["s296"]
         from ffn_encoder_live import require_audit
         require_audit(actual,baseline)
+        from ffn_budget import require
+        require(plan["proof"],actual)
         assert actual["verified"]["launches"]==192 and actual["verified"]["untimed"]
         assert actual["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
         if arm in ("p_top8+cross","p_issue+cross","p_duet+cross"):
@@ -226,6 +228,8 @@ def trial(engine,report,args,plan):
             if arm!="s296":
                 obs=rpc(engine,"finish")
                 assert obs["arm"]==arm and obs["calls"]==192
+                from ffn_budget import require
+                require(plan["proof"],obs)
                 assert obs["binaries"]==plan["proof"]["binaries"][arm]
                 if arm in ("p_top8+cross","p_issue+cross","p_duet+cross"):
                     assert obs["selection"]==dict(variant=8,calls=192,checked=0,

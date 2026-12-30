@@ -36,13 +36,13 @@ def _rmsnorm_pitch(X,Residual,Gamma,Codes,Scale,Updated,Y,
     tl.store(Scale+row,maximum*(1./127.))
 
 
-def normalize(x,residual,gamma,pitch,ptr=None):
+def normalize(x,residual,gamma,pitch,ptr=None,launcher=None):
     assert pitch in (2048,2112)
     y=torch.empty_like(x)
     r=torch.empty_like(x)
     a=x.new_empty((8192,pitch),dtype=torch.int8)
     s=x.new_empty((8192,),dtype=torch.float32)
-    k=_rmsnorm_pitch[(8192,)](x,residual,gamma,a,s,r,y,2048,1.e-6,pitch,
+    k=(launcher or _rmsnorm_pitch)[(8192,)](x,residual,gamma,a,s,r,y,2048,1.e-6,pitch,
                                num_warps=4,enable_fp_fusion=False)
     if ptr is not None: ptr["rms"]=k
     return y,r,(a,s)

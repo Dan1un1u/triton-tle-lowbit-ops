@@ -185,6 +185,8 @@ def split(src):
         ref=plan["proof"]["binaries"]["s296"]
         from ffn_encoder_live import require_audit
         require_audit(x,ref)
+        from ffn_budget import require
+        require(plan["proof"],x)
     cross=any(k.endswith("+cross") for k in arms)
     if cross:
         norm=plan["proof"]["norm"]["rowparity"]
@@ -255,6 +257,9 @@ def split(src):
                 assert "ffn" not in row
                 continue
             h=row["ffn"]
+            if "proof" in plan:
+                from ffn_budget import require
+                require(plan["proof"],h)
             assert h["calls"]==192 and h["arm"]==row["arm"]
             from ffn_recipe import PITCH,DW
             key=row["arm"].removesuffix("+cross")

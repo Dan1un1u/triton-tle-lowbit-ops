@@ -370,6 +370,8 @@ def main():
     from ffn_duet_live import OPTIONS_BY_KEY as down_schedules
     parser.add_argument("--gate-schedule",choices=tuple(gate_schedules))
     parser.add_argument("--encode-schedule",choices=("guarded",))
+    from ffn_budget import POLICIES
+    parser.add_argument("--wave-budget",choices=POLICIES[1:])
     parser.add_argument("--down-schedule",choices=tuple(down_schedules),help="Audited p_duet Down schedule for this lab")
     args=parser.parse_args()
     if args.tail_pmc: assert args.decode and args.pmc
@@ -526,6 +528,11 @@ def main():
             assert not args.decode and not args.compiler_pair
             from ffn_encoder_live import lab as admit_guarded
             admit_guarded(report)
+        if args.wave_budget:
+            from ffn_budget import Session,expected
+            assert args.encode_schedule=="guarded" and report["arms"][-1]=="p_duet"
+            assert args.pmc or args.boundary
+            budget=Session(expected(args.wave_budget),True)
         for name in report["arms"]: validate_grid(name,report)
     if args.bucket_pmc:
         from ffn_route_pmc import study
@@ -815,6 +822,7 @@ def main():
         torch.cuda.empty_cache()
         Path("ffn-lab.json").write_text(json.dumps(report,allow_nan=False))
     assert [x["site"] for x in report["tests"]]==[0,60,120,191]
+    if args.wave_budget: budget.finish(report)
     report["verified"]=True
     if "p_issue" in report["arms"]:
         validate_grid("p_issue",report)

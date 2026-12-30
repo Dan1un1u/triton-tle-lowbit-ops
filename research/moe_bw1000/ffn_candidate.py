@@ -280,6 +280,8 @@ class Live:
 
     def install(self):
         from ffn_live import Stamp
+        from ffn_budget import serving
+        self.budget=serving(self.arm)
         if self.selection: self.selection.install()
         if self.writer: self.writer.install()
         from ffn_encoder_live import enabled
@@ -428,4 +430,5 @@ class Live:
                 valid(result["verified"]["reference"]["encode"],binaries["encode"])
                 result["verified"].update(encode_elements=192*65536*768,scale_elements=192*65536)
         if self.lib: result["route_sha256"]=self.lib
+        if self.budget: self.budget.finish(result)
         return result

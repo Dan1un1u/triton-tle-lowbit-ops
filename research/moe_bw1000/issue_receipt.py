@@ -66,6 +66,8 @@ def ledger(job):
         for r in response["samples"]:
             if r["arm"]==arm:
                 assert r["ffn"]["calls"]==192 and r["ffn"]["binaries"]==p["proof"]["binaries"][arm]
+                from ffn_budget import require
+                require(p["proof"],r["ffn"])
             else:
                 assert r["arm"]=="s296" and "ffn" not in r
             assert r["audit"]["graph_replays"]==127 and r["audit"]["pv"]["calls"]==192
