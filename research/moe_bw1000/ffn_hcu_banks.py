@@ -9,6 +9,7 @@ import re
 
 from ffn_hcu_issue import BRANCH, DOT, registers, verify
 from ffn_hcu_slice import KEYS as SLICE_KEYS, shifted
+from ffn_hcu_pages import STUDIES as PAGE_KEYS, EXTENT, pages, relocate
 
 SIGNATURE={
     "gate":("159dc7f0f4ef052d384ad4f43c48410b230e52edde3d8c66dae9d4dd396c15b6",90,137,32),
@@ -30,6 +31,8 @@ PUBLISH={"original":BANKS["original"],"local":(1,1,10,False),
 SINGLE={"local","local_stream"}
 SLICE={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
        **dict.fromkeys(SLICE_KEYS,PUBLISH["publish8"])}
+PAGES={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
+       **{k:PUBLISH["publish16" if v[-1]=="stream16" else "publish8"] for k,v in PAGE_KEYS.items()}}
 DEPTH={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
        "unroll4":PUBLISH["publish8"],"slots4":(4,2,10,"stream8"),
        "delay3":(4,3,10,"stream8"),"delay4":(4,4,10,"stream8"),
@@ -41,6 +44,7 @@ def unroll(key):
 
 
 def recipe(key):
+    if key in PAGE_KEYS: return PAGES[key]
     if key in SLICE_KEYS: return SLICE[key]
     if key in DEPTH: return DEPTH[key]
     return PUBLISH[key] if key in PUBLISH else BANKS[key]
@@ -174,6 +178,11 @@ def edit(text,name,key):
     if key=="original": return text,details
     if key in SLICE_KEYS:
         details.update(x_schedule=key,x_pages=1 if key=="xorder" else 2)
+    if key in PAGE_KEYS:
+        count=sum(int(keep) for _,_,keep in pages(key,n))
+        details.pop("barrier_pairs")
+        details.update(page_schedule=key,required_lds=EXTENT,head_barriers=n-1,
+                       overwrite_barriers=count,overlap=PAGE_KEYS[key][-1])
     if key in SINGLE:
         body=single_order(ops,overlap)
         lines[i+1:end+1]=["\t"+x+"\n" for x in body]
@@ -215,9 +224,11 @@ def edit(text,name,key):
         publish(body,stores,[ops[j] for j in delayed],isinstance(overlap,str))
         if key in SLICE_KEYS:
             body=shifted(body,key,index,n,depth)
+        if key in PAGE_KEYS:
+            body=relocate(body,key,index,n)
         assert [x for x in body if x.startswith(DOT)]==[x for x in ops if x.startswith(DOT)]
         assert sum(x.startswith(DOT) for x in body)==32
-        assert body.count("s_barrier")==2
+        if key not in PAGE_KEYS: assert body.count("s_barrier")==2
         return body
     # The compiler emits K0. Preserve the original final panel epilogue.
     # s21 starts at -64, advancing once per triple, including the prologue.
@@ -230,7 +241,7 @@ def edit(text,name,key):
     assert expanded.count(ops[16])==n-1
     assert sum(x.startswith("buffer_load_dwordx4") for x in expanded)==3*(n-1)
     assert sum(x.startswith(DOT) for x in expanded)==32*(n-1)
-    assert expanded.count("s_barrier")==2*(n-1)
+    assert expanded.count("s_barrier")==n-1+details.get("overwrite_barriers",n-1)
     assert expanded.count("s_waitcnt vmcnt(0)")>=1
     lines[i:end+1]=["\t"+x+"\n" for x in pref]+[lines[i]]+["\t"+x+"\n" for x in loop+drain]
     result=allocate("".join(lines),free,free+details["extra_registers"])

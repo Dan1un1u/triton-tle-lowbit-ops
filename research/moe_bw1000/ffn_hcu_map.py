@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False):
+def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -83,7 +83,11 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
     assert sum((lead,stretch,issue,bank))<=1
-    if slice_ir:
+    if pages_ir:
+        from ffn_hcu_banks import PAGES,edit as schedule
+        assert bank and not (publish or carry or depth or slice_ir)
+        keys=tuple(PAGES)
+    elif slice_ir:
         from ffn_hcu_banks import SLICE,edit as schedule
         assert bank and not (publish or carry or depth)
         keys=tuple(SLICE)
@@ -160,17 +164,25 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
                 assert out[key]["ttgir"]==control["ttgir"] and out[key]["shared"]==control["shared"]
                 assert stats["NumVgprs"]-control["stats"]["NumVgprs"]==bank_log["extra_registers"]
                 assert (control["code"]==out[key]["code"])==(key=="original")
-            print(label,key,out[key]["code"][:10],stats["NumVgprs"],meta["shared"],stats["ScratchSize"],flush=True)
+                if "required_lds" in bank_log:
+                    assert pages_ir and meta["shared"]==32768 and bank_log["required_lds"]==49152
+                    out[key]["shared"]=bank_log["required_lds"]
+                    if key=="pad48":
+                        assert out[key]["code"]==out["publish8"]["code"]
+            print(label,key,out[key]["code"][:10],stats["NumVgprs"],out[key]["shared"],stats["ScratchSize"],flush=True)
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
     from ffn_hcu_issue import ISSUE
     from ffn_hcu_banks import BANKS,PUBLISH,SINGLE
     assert not publish or bank
+    if pages_ir:
+        assert bank and not (publish or carry or depth or slice_ir)
+        from ffn_hcu_banks import PAGES as BANKS
     if slice_ir:
         assert bank and not (publish or carry or depth)
         from ffn_hcu_banks import SLICE as BANKS
@@ -198,6 +210,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
         if carry: flag=["carry"]
         if depth: flag=["depth"]
         if slice_ir: flag=["slice"]
+        if pages_ir: flag=["pages"]
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -212,6 +225,9 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
                 elif bank and k!="original" and k not in SINGLE: mmac+=64
                 assert v["ops"]["v_mmac_i32_16x16x32_i8"]==mmac
                 assert 0<v["shared"]<=65536
+                if pages_ir:
+                    needed=32768 if k in ("original","publish8") else 49152
+                    assert v["shared"]==needed==v["banks"].get("required_lds",32768)
                 if k=="original":
                     assert v["code"]==code_hash(h.asm["hsaco"]) and v["shared"]==h.metadata.shared
                     continue
@@ -246,8 +262,9 @@ def controls(record,d,report):
     down=restore(d["mid"],d["scale"],a["dw"],a["dws"],packet,arm,st)
     cert={}
     schedule=report.get("map_schedule")
-    assert schedule in (None,"depth","slice")
-    compiled=reproduce(st,cert,bank=bool(schedule),depth=schedule=="depth",slice_ir=schedule=="slice")
+    assert schedule in (None,"depth","slice","pages")
+    compiled=reproduce(st,cert,bank=bool(schedule),depth=schedule=="depth",slice_ir=schedule=="slice",
+                       pages_ir=schedule=="pages")
     pitch=a["x"].as_strided((8192,2112),(2112,1))
     for k,v in compiled.items():
         for label,grid,params,want in (
@@ -262,7 +279,7 @@ def controls(record,d,report):
 
 if __name__=="__main__":
     args=sys.argv[2:]
-    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"],["slice"])
+    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"],["slice"],["pages"])
     generate(Path(sys.argv[1]),args==["lead"],args==["stretch"],args==["issue"],
-             args in (["bank"],["publish"],["carry"],["depth"],["slice"]),args==["publish"],args==["carry"],
-             args==["depth"],args==["slice"])
+             args in (["bank"],["publish"],["carry"],["depth"],["slice"],["pages"]),args==["publish"],args==["carry"],
+             args==["depth"],args==["slice"],args==["pages"])

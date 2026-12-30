@@ -199,6 +199,41 @@ class AuditTest(unittest.TestCase):
                     bank=other
                 self.assertEqual(bank,0)
 
+    def test_double_lds_retirement(self):
+        from ffn_hcu_banks import publish, schedule, DOT
+        from ffn_hcu_pages import STUDIES, pages, FENCE, offset, relocate
+        reads=["ds_read2st64_b64 v[103:106], v85 "+s for s in
+               ("offset0:32 offset1:36","offset1:8","offset0:16 offset1:24","offset0:40 offset1:44")]*2
+        x=["ds_write_b64 v72, v[90:91] offset:16384","ds_write_b64 v75, v[92:93] offset:16384"]
+        w=["ds_write2st64_b64 v72, v[94:95], v[98:99] offset1:16",
+           "ds_write2st64_b64 v75, v[96:97], v[100:101] offset1:16"]
+        self.assertTrue(offset(w[0]).endswith("offset0:48 offset1:64"))
+        self.assertTrue(offset(x[0]).endswith("offset:40960"))
+        with self.assertRaises(AssertionError):
+            offset("ds_write_b64 v71, v[91:92] offset:24576")
+        for n in (12,32):
+            for key,(_,joined,_,how) in STUDIES.items():
+                self.assertEqual(schedule(n,key),schedule(n,"publish8"))
+                barrier_count=0
+                expected=reads
+                for i,(r,p,keep) in enumerate(pages(key,n)):
+                    base=FENCE+reads+[FENCE[0]]+FENCE
+                    stores=["s_waitcnt vmcnt(0)",*w,*x] if n==12 else [
+                        "s_waitcnt vmcnt(2)",*x,"s_waitcnt vmcnt(0)",*w]
+                    dots=[DOT+f"v{j}" for j in range(16 if how=="stream16" else 8)]
+                    publish(base,stores,dots,True)
+                    new=relocate(base,key,i,n)
+                    self.assertEqual(new[:2],FENCE)
+                    self.assertEqual(new[2:10],expected)
+                    self.assertEqual([j for j in new if j.startswith(DOT)],dots)
+                    self.assertEqual([j for j in new if j.startswith("ds_write_b64")],
+                                     list(map(offset,x)) if p else x)
+                    if r==p:self.assertTrue(keep)
+                    expected=list(map(offset,reads)) if p else reads
+                    barrier_count+=new.count("s_barrier")
+                self.assertEqual(expected,reads)
+                self.assertEqual(barrier_count,n if joined else 2*(n-1))
+
     def test_distributed_issue_keeps_matrix_order_and_waits(self):
         from ffn_hcu_banks import publish, DOT
         stores=["s_waitcnt vmcnt(2)","ds_write A","ds_write B",
