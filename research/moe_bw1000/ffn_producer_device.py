@@ -36,7 +36,9 @@ def _decode(U,C,S,R:tl.constexpr):
     w=tl.load(U+12582912+off,live,0)
     a=tl.load(U+off*2,live,0)
     b=tl.load(U+off*2+1,live,0)
-    p,q=tl.split(tl.reshape(w>>24,(R,64,2)))
+    # The low byte of a legal, nonnegative BF16 peak may have bit 7 set.
+    # U is int32. Drop the sign extension before joining the two bytes.
+    p,q=tl.split(tl.reshape((w>>24)&255,(R,64,2)))
     group=p|(q<<8)
     peak=(tl.max(group,1)<<16).to(tl.float32,bitcast=True)
     step=peak*(1./127.)
@@ -150,7 +152,8 @@ def study(paths,r,args,load,oracle,check):
         row=dict(site=d["call"],checks={},packet_exact=True)
         def verify(dst):
             c,s=dst
-            assert torch.equal(c,d["mid"]) and torch.equal(s.view(torch.int32),d["scale"].view(torch.int32))
+            assert torch.equal(c,d["mid"]),("codes",k,int((c!=d["mid"]).sum()))
+            assert torch.equal(s.view(torch.int32),d["scale"].view(torch.int32)),("scale",k)
         for k in modes:
             c,s=link(k)
             verify((c,s))
