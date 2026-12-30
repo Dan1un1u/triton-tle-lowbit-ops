@@ -193,6 +193,14 @@ def study(paths,r,args,load,oracle,check):
             modules=[]
             gates={k:bind(t["gate"],639*6,k+"_gate",768) for k,t in actor.items()}
             downs={k:bind(t["down"],639*8,k+"_down",2048) for k,t in actor.items()}
+            if args.depth_ir:
+                # Exact same code and grid. The additional 4 KiB is not
+                # addressed. On this device it excludes a second 32 KiB CTA.
+                for k in ("flag","publish8","slots4","delay4"):
+                    t=actor[k]
+                    assert t["gate"].metadata.shared==t["down"].metadata.shared==32768
+                    gates[k+"_36k"]=bind(t["gate"],639*6,k+"_36k_gate",768,36864)
+                    downs[k+"_36k"]=bind(t["down"],639*8,k+"_36k_down",2048,36864)
             if args.exchange_ir or (args.map_ir and not (args.lead_ir or args.stretch_ir or args.issue_ir or args.bank_ir)):
                 for k,t in actor.items():
                     if t["down"].metadata.shared<65536:
@@ -224,8 +232,8 @@ def study(paths,r,args,load,oracle,check):
             modes=dict(flag=("flag","flag"),down_only=("flag","dtk"),
                        flag_dtk=("flag","flag_dtk"),dtk_flag=("flag","dtk_flag"))
         if args.map_ir:
-            # Replay each single projection separately at both natural
-            # and 64 KiB LDS. In the real chain only change one producer.
+            # Reserve-only interventions apply to individual projections.
+            # In the real chain only change one producer at natural LDS.
             modes={"flag":("flag","flag")}
             for k in actor:
                 if k!="flag":
