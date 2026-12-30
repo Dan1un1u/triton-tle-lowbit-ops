@@ -500,7 +500,7 @@ def main():
     if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
         import ffn_round
         inv_table=ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
-        if args.lds_study=="signed":
+        if args.lds_study in ("signed","blend"):
             from ffn_signed_grid import audit
             report["signed_inverse"]=audit(inv_table)
         del inv_table

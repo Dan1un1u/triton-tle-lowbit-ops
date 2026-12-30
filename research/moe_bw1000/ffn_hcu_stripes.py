@@ -133,10 +133,15 @@ def edit(text,name,key):
     if key not in VARIANTS:
         return base(text,name,key)
     control="publish8" if name=="gate" else "delay4"
+    return apply_layout(text,name,key,control,*base(text,name,control))
+
+
+def apply_layout(text,name,key,control,source,rec):
+    assert control==("publish8" if name=="gate" else "delay4")
+    assert rec["panels"]==SIGNATURE[name][-1] and rec["overlap"]=="stream8"
     fmt,xpair,wpair=VARIANTS[key]
     orig,i,_,_,ops=match(text,name)
     header=check_address_program(orig[:i],ops,name)
-    source,rec=base(text,name,control)
     extra=8
     start=SIGNATURE[name][2]+rec["extra_registers"]
     regs=(("v72","v75","v85","v108","v76","v77") if name=="gate" else

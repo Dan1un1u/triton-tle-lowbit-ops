@@ -26,7 +26,7 @@ def measured(trials, name, ref):
     if ref is not None:
         z["from_two_slot"]=paired(ref,name)
         assert ref.endswith("publish8")
-        for suffix in ("delay4","offset5","fold","vacant","mirror"):
+        for suffix in ("delay4","offset5","fold","vacant","mirror","twin","window2","emitter","both2"):
             other=ref.removesuffix("publish8")+suffix
             if other in runs[0]:
                 z["from_"+suffix]=paired(other,name)
@@ -84,7 +84,15 @@ def compare(timing, profile):
         inverse=lab["signed_inverse"]
         assert set(inverse)=={"original","guard","negative","pairmul","both"}
         assert all(t["tested"]==65280 and not t["mismatch"] for t in inverse.values())
-        assert len({nodes["down"][k]["code"] for k in inverse if k!="original"})==1
+        from ffn_hcu_signed import CASES as SINGLE
+        if list(proof["bank_schedule"])==list(SINGLE):
+            assert set(inverse)<=nodes["down"].keys()
+            assert len({nodes["down"][k]["code"] for k in inverse if k!="original"})==1
+        else:
+            from ffn_hcu_blend import CASES
+            assert tuple(proof["bank_schedule"])==tuple(CASES)
+            assert set(CASES[1:])<=nodes["gate"].keys()
+            assert nodes["down"]["both4"]["code"]==nodes["down"]["window2"]["code"]
         extra["signed_inverse"]=inverse
     return dict(verified=True,diagnostic=True,source=lab["study"],bus=lab["bus"],**extra,
                 fixture=lab["index"],timing_digest=digest(timing),profile_digest=digest(profile),
