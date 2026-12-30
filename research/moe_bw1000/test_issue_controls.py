@@ -45,6 +45,18 @@ class TestIssue(unittest.TestCase):
             rec["schedule"][field]=wrong
             with self.assertRaises(AssertionError): gate.validate(rec,op["binaries"])
 
+    def test_short_experts(self):
+        op=data("m235op-op")
+        k=data("m230")["projections"]["down"]["only64"]
+        proof=op["down_issue"]
+        proof.update(key="only64",code=k["code"],after=k["binary"])
+        proof["schedule"].update(tail="only64",tail_depth=[0,4],tail_dots=0,full="offset5")
+        op["binaries"]["p_duet"]["down"]["sha256"]=k["binary"]
+        down.validate(proof,op["binaries"])
+        for key,val in (("tail","quad"),("tail_depth",[4,4]),("tail_dots",4),("full","delay4")):
+            bad=dict(proof,schedule={**proof["schedule"],key:val})
+            with self.assertRaises(AssertionError):down.validate(bad,op["binaries"])
+
     def test_mixed_binary(self):
         op=variant()
         op["binaries"]["p_duet"]["gate"]["vgprs"]=149

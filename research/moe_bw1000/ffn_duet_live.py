@@ -21,6 +21,7 @@ TARGET="3fd649d43e0068d727e866d4136f0a446d72fa277df9770abf55153c3907912d"
 
 OPTIONS_BY_KEY={
     "delay4":(TARGET,159,4),
+    "only64":("c699c31dd2093a496b8749ed0f8b93c6c755403b4fbb7116dded02f512918e65",171,5),
     "offset5":("74cfa79a42c5a16a72f393fcbb8ab3a740e485ee375dd64e93c2a452fcb11d46",171,5),
 }
 _lab_key=None
@@ -65,11 +66,24 @@ def validate(v,binaries):
     s=v["schedule"]
     assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(depth,depth,12,33,"stream8")
     assert s["barrier_pairs"]==11 and s["extra_registers"]==12*(depth-1)
+    if v["key"]=="only64":
+        assert s["tail"]=="only64" and s["tail_depth"]==[0,4] and s["tail_dots"]==0
+        assert s["full"]=="offset5"
+    else:
+        assert "tail" not in s and "full" not in s
     if depth==5:
         assert s["offsets"]==dict(variant="both",removed=57,groups=11,max_load_offset=3072)
         assert s["main_mmac"]==352 and s["prefetch_after"]==10
     else:
         assert "offsets" not in s
+
+
+def project_asm(text,name,key):
+    assert name=="down" and key in OPTIONS_BY_KEY
+    if key=="only64":
+        from ffn_hcu_short import edit as tail
+        return tail(text,name,key)
+    return edit(text,name,key)
 
 
 @lru_cache(maxsize=2)
@@ -81,7 +95,7 @@ def compiled(base,second=False):
     key=selected(plan)
     expected,regs,_=OPTIONS_BY_KEY[key]
     k,rec=assemble(base,folder,plan,operation="down",symbol="_store4_pair",
-                   options=OPTIONS,control=CONTROL,expected=expected,transform=edit,
+                   options=OPTIONS,control=CONTROL,expected=expected,transform=project_asm,
                    key=key,image_name=IMAGE)
     start=time.perf_counter()
     run=k[GRID]
