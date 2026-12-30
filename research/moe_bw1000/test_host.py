@@ -146,6 +146,18 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(move("v[75:78], v75, s[4:7]",75,123),"v[123:126], v123, s[4:7]")
         self.assertEqual(move("v75, v[94:95]",90,137),"v75, v[141:142]")
 
+    def test_prefetch_preserves_gate_source_order(self):
+        from ffn_hcu_prescale import gate_routes,X_ID,GATE_ROUTES,prefetch
+        seq=["s_nop 0"]*62
+        for i,v in zip(X_ID["gate"],(69,67,65,71)):
+            seq[i]=f"global_load_dword v109, v[{v}:{v+1}], off"
+        self.assertEqual(gate_routes(seq),GATE_ROUTES)
+        loads,_=prefetch("gate","x",149,{})
+        self.assertEqual([int(op.rsplit(" v",1)[1]) for op in loads if op.startswith("v_lshr")],
+                         [69,67,65,71])
+        seq[18],seq[61]=seq[61],seq[18]
+        with self.assertRaises(AssertionError): gate_routes(seq)
+
     def test_stripe_addresses(self):
         import operator
         from ffn_hcu_stripes import convert,certify,coord

@@ -245,7 +245,7 @@ def study(paths,r,args,load,oracle,check):
         for name,v in modes.items():
             got=chain(*v)
             val=row["checks"][name]=check(d,ref,got)
-            assert val["exact"] and val["ok"],val
+            assert val["exact"] and val["ok"],(d["call"],name,val)
         for name,fn,out in (("gate",gate,target),("down",down,wanted),("from_topk",None,None)):
             choices={k:lambda t=k:fn(t) for k in (downs if name=="down" else gates)} if fn else {
                            k:lambda t=v:chain(*t) for k,v in modes.items()}

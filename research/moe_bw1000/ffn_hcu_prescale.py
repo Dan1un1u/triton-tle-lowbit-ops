@@ -24,6 +24,41 @@ CASES.update(reserve24=("", "head"), x_first=("x", "head"), w_first=("w", "head"
              before_k=("xw", "head"), last_k=("xw", "drain"), block_k=("xw", "block"))
 X_ID = {"gate": (18, 59, 60, 61), "down": (21, 22, 25, 26)}
 W_OFFSETS = {64*i+4*j for i in range(4) for j in range(4)}
+GATE_ROUTES = (69,67,65,71)
+
+
+def gate_routes(branch):
+    """Trace the source of each row-address dword in the original epilogue.
+
+    Route values fit in 16 bits. The low half of a shift-left by two and
+    an address addition depends on its low input and never on an earlier
+    carry. SGPRs hold the common base address. The complete epilogue is
+    independently hash-checked by the caller.
+    """
+    def regs(text):
+        for a,b,c in re.findall(r"\bv\[(\d+):(\d+)\]|\bv(\d+)\b",text):
+            if c: yield int(c)
+            else: yield from range(int(a),int(b)+1)
+    sources={v:{v} for v in range(256)}
+    result=[]
+    for j,line in enumerate(branch):
+        if j in X_ID["gate"]:
+            assert line.startswith("global_load_dword ")
+            address=next(regs(line.partition(",")[2]))
+            value,=sources[address]
+            result.append(value)
+            if len(result)==4: break
+        if not line.startswith(("v_","global_load_dword ")): continue
+        head,_,args=line.partition(",")
+        dst=list(regs(head))
+        src=list(regs(args))
+        if head.startswith("v_lshlrev_b64"):
+            assert len(dst)==len(src)==2 and args.strip().startswith("2,")
+            src=src[:1]
+        root=set().union(*(sources[r] for r in src))
+        for reg in dst: sources[reg]=root
+    assert tuple(result)==GATE_ROUTES, result
+    return tuple(result)
 
 
 def address_check(name):
@@ -64,7 +99,7 @@ def prefetch(name, groups, first, positions):
             # Valid route indices are int64 in [0,65536). At K entry their
             # low dwords are still live in these four VGPRs. The original
             # signed division by eight agrees exactly on this domain.
-            for i, v in zip(X_ID[name], (71,67,65,69), strict=True):
+            for i, v in zip(X_ID[name], GATE_ROUTES, strict=True):
                 lines += [f"v_lshrrev_b32_e32 {p}, 1, v{v}", f"v_and_b32_e32 {p}, -4, {p}"]
                 value(i, p, 12)
         else:
@@ -127,6 +162,8 @@ def edit(text, name, key):
     branch = [old[i].strip() for i in slots]
     positions = {i: x for i,x in enumerate(branch) if x.startswith("global_load_dword ")}
     assert len(positions)==20 and set(X_ID[name]).issubset(positions)
+    if name=="gate":
+        details["ordered_row_sources"]=list(gate_routes(branch))
     occupied = SIGNATURE[name][2]+12
     assert not any("vcc" in op for op in ops)
     loads, target = prefetch(name,groups,occupied,positions)
