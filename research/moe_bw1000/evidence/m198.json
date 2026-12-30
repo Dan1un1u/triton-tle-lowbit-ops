@@ -1,0 +1,1982 @@
+{
+ "bus": 213,
+ "code_and_compiler_equal": true,
+ "copy_calibration": {
+  "FetchSize": 1024.01416015625,
+  "WriteSize": 1024.0
+ },
+ "diagnostic": true,
+ "fixture": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "graph_burst": 3,
+ "pmc_site": 191,
+ "profile_digest": "03a40232b00e43f90913815c323c2b2a6ea4bb1b8120eca6d4e361a3aa22f697",
+ "projections": {
+  "down": {
+   "delay3": {
+    "binary": "ccdfc03697deec16279394a5b15def035cfcc75aca6f3b4215d9301e6e2e6d9f",
+    "code": "a4ad37ab41f753c078eafc6088a865008f309d16c38b35fda25ab616970a8369",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 79.9733959311424,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 1020.1825239632238
+     },
+     "read_MiB": 180.01327514648438,
+     "read_raw": 184333.59375,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 160,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6537608836645509,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       1.5999873479206599,
+       1.6533136367797852,
+       17.226656277974485,
+       8.053342501322504
+      ],
+      "pairs": 124,
+      "wins": 103
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       5.279978116353277,
+       2.133329709370969,
+       4.48000431060791,
+       3.253340721130371
+      ],
+      "pairs": 124,
+      "wins": 106
+     },
+     "mean_us": 613.5729253292084,
+     "site_us": [
+      631.4659913380941,
+      618.8263495763143,
+      605.8663527170817,
+      598.1330076853434
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       1.1202494303388448,
+       0.9064674377441406,
+       14.560222625732422,
+       3.413359324137673
+      ],
+      "pairs": 124,
+      "wins": 85
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       5.386670430501454,
+       -0.6407101949057505,
+       5.013306935628407,
+       -1.5999476114907338
+      ],
+      "pairs": 124,
+      "wins": 69
+     },
+     "mean_us": 2087.8655910491943,
+     "site_us": [
+      2128.1590461730957,
+      2107.3056856791177,
+      2068.5323079427085,
+      2047.4653244018555
+     ]
+    }
+   },
+   "delay4": {
+    "binary": "4ea13090826e811d039c733c377b73fb70f74185d246eed4b939fd40a23ee0d1",
+    "code": "3fd649d43e0068d727e866d4136f0a446d72fa277df9770abf55153c3907912d",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 79.9733959311424,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 1015.054039514867
+     },
+     "read_MiB": 178.25698852539062,
+     "read_raw": 182535.15625,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 160,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6547494236905017,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       5.600333213806152,
+       5.5999755859375,
+       24.960001309712766,
+       10.880351066589355
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       10.346651077270508,
+       6.026665369669672,
+       12.639999389648438,
+       6.506641705830816
+      ],
+      "pairs": 124,
+      "wins": 123
+     },
+     "mean_us": 608.6396674315134,
+     "site_us": [
+      626.8796523412069,
+      614.9863402048746,
+      598.3463525772095,
+      594.3463246027628
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       3.3063888549804688,
+       6.453355153401844,
+       20.799954732259266,
+       10.666370391845703
+      ],
+      "pairs": 124,
+      "wins": 105
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       7.626533508300781,
+       4.106044769287109,
+       9.973208109538064,
+       4.693667093913064
+      ],
+      "pairs": 124,
+      "wins": 97
+     },
+     "mean_us": 2082.358717918396,
+     "site_us": [
+      2126.5589396158853,
+      2100.905259450277,
+      2061.225732167562,
+      2040.74494043986
+     ]
+    }
+   },
+   "delay4_36k": {
+    "binary": "4ea13090826e811d039c733c377b73fb70f74185d246eed4b939fd40a23ee0d1",
+    "code": "3fd649d43e0068d727e866d4136f0a446d72fa277df9770abf55153c3907912d",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 79.9733959311424,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 578.354631259781
+     },
+     "read_MiB": 175.08404541015625,
+     "read_raw": 179286.0625,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 160,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6569881630182645,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -183.7867101033528,
+       -178.666353225708,
+       -161.38668855031335,
+       -171.94668451944983
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -179.41335837046302,
+       -178.39999993642175,
+       -173.8133430480957,
+       -175.73297023773193
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 794.3863272666931,
+     "site_us": [
+      816.9063727060953,
+      798.6129919687907,
+      784.3729654947916,
+      777.6529788970947
+     ]
+    }
+   },
+   "flag": {
+    "binary": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+    "code": "78d1f5f4f35f68c33f7bd5fa4bc4ded15fb4393286e72ac75d920a34aac80c04",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 87.1564945226917,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 931.4720266040689
+     },
+     "read_MiB": 176.0294189453125,
+     "read_raw": 180254.125,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 124,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6562163291313732,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       3.6266644795736056,
+       -0.5866686503093206,
+       -12.693325678507563,
+       -5.813320477803472
+      ],
+      "pairs": 124,
+      "wins": 49
+     },
+     "mean_us": 620.3463276227316,
+     "site_us": [
+      632.7996651331583,
+      619.9996471405029,
+      622.9329903920492,
+      605.6530078252157
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       3.200054168701172,
+       -2.0267168680825307,
+       -8.373737335205078,
+       -4.746754964192405
+      ],
+      "pairs": 124,
+      "wins": 38
+     },
+     "mean_us": 2092.99898147583,
+     "site_us": [
+      2131.8389574686685,
+      2108.4256172180176,
+      2080.4789861043296,
+      2051.2523651123047
+     ]
+    }
+   },
+   "flag_36k": {
+    "binary": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+    "code": "78d1f5f4f35f68c33f7bd5fa4bc4ded15fb4393286e72ac75d920a34aac80c04",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 87.1564945226917,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 432.07967771909233
+     },
+     "read_MiB": 178.64456176757812,
+     "read_raw": 182932.03125,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 124,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6537885430294039,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -257.65295823415124,
+       -247.41335709889734,
+       -230.87998231252027,
+       -252.15999285380042
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -253.81298859914148,
+       -247.35971291859937,
+       -242.77337392171228,
+       -256.9063107172648
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 867.2796686490376,
+     "site_us": [
+      889.8130257924398,
+      867.9463068644205,
+      853.9196650187174,
+      857.4396769205729
+     ]
+    }
+   },
+   "publish8": {
+    "binary": "095cc811cb353f0616fa029688e35a02fdfc3aa1a251b466f1778318c4ea802e",
+    "code": "0f2683c9406cd4b3c87b65c32b2e15cb925d8e7e1c277fdb17f9d96150ab803b",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 82.36776212832551,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 1030.7154856220657
+     },
+     "read_MiB": 181.45040893554688,
+     "read_raw": 185805.21875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 136,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6545449368928404,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -3.6266644795736056,
+       0.5866686503093206,
+       12.693325678507563,
+       5.813320477803472
+      ],
+      "pairs": 124,
+      "wins": 75
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 617.2796686490376,
+     "site_us": [
+      636.746327082316,
+      620.6396818161011,
+      610.7196807861328,
+      601.0129849116007
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       -3.200054168701172,
+       2.0267168680825307,
+       8.373737335205078,
+       4.746754964192405
+      ],
+      "pairs": 124,
+      "wins": 86
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 2089.585343996684,
+     "site_us": [
+      2134.07834370931,
+      2105.5450439453125,
+      2072.052319844564,
+      2046.6656684875488
+     ]
+    }
+   },
+   "publish8_36k": {
+    "binary": "095cc811cb353f0616fa029688e35a02fdfc3aa1a251b466f1778318c4ea802e",
+    "code": "0f2683c9406cd4b3c87b65c32b2e15cb925d8e7e1c277fdb17f9d96150ab803b",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 82.36776212832551,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 555.8253496674491
+     },
+     "read_MiB": 175.12643432617188,
+     "read_raw": 179329.46875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 136,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6567850327879995,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -163.8399759928385,
+       -166.45332177480054,
+       -148.37332566579187,
+       -158.6130062739054
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -159.6796909968059,
+       -166.34631156921387,
+       -160.90663274129236,
+       -163.99999459584558
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 779.8662583033243,
+     "site_us": [
+      796.4262962341309,
+      786.9860331217448,
+      771.466334660848,
+      764.5863691965739
+     ]
+    }
+   },
+   "slots4": {
+    "binary": "fefa9e8da4605f1e7a43b1f494d838e0f39ad6d5c6e320967e2d670967518d4b",
+    "code": "ec626682e4548b1c36a7ae11fc2eed45843c52a2e7795b7632023edb6a0bc696",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 79.9733959311424,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 1025.1682438380283
+     },
+     "read_MiB": 182.12603759765625,
+     "read_raw": 186497.0625,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 160,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6545432490851733,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -3.3066670099893827,
+       0.26667118072509766,
+       13.493339220682742,
+       4.373351732889773
+      ],
+      "pairs": 124,
+      "wins": 78
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       0.0,
+       1.5999873479207736,
+       0.9603500366210938,
+       -0.21334489186597239
+      ],
+      "pairs": 124,
+      "wins": 73
+     },
+     "mean_us": 616.439660390218,
+     "site_us": [
+      636.0530058542887,
+      619.9996471405029,
+      609.2796723047892,
+      600.4263162612915
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       -5.6001345316567495,
+       -0.9069442749023438,
+       4.480679829915516,
+       2.9870669047036245
+      ],
+      "pairs": 124,
+      "wins": 67
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -2.027352650960438,
+       -4.320780436197765,
+       -2.612908681233421,
+       -3.3601125081377177
+      ],
+      "pairs": 124,
+      "wins": 42
+     },
+     "mean_us": 2091.9986963272095,
+     "site_us": [
+      2135.7857386271157,
+      2107.518990834554,
+      2074.665069580078,
+      2050.02498626709
+     ]
+    }
+   },
+   "slots4_36k": {
+    "binary": "fefa9e8da4605f1e7a43b1f494d838e0f39ad6d5c6e320967e2d670967518d4b",
+    "code": "ec626682e4548b1c36a7ae11fc2eed45843c52a2e7795b7632023edb6a0bc696",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 79.9733959311424,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 555.2849545187794
+     },
+     "read_MiB": 175.2685546875,
+     "read_raw": 179475.0,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 160,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6567483674787757,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -164.0533208847046,
+       -166.55969619750977,
+       -149.54666296641028,
+       -159.3599716822306
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -159.3066851298015,
+       -166.61334037780762,
+       -161.3863309224447,
+       -164.16001319885254
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 780.1329890886942,
+     "site_us": [
+      796.3196436564127,
+      787.3596350351969,
+      771.8396981557211,
+      765.0129795074463
+     ]
+    }
+   },
+   "unroll4": {
+    "binary": "8bee96a778b8111b7748347e1293476acfbe12f060210312d821ea97eba78440",
+    "code": "0621d64ce65a82b637b3bf571b3ebef1a6ad0ba6e86acdea8f5d0849c34f664b",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 79.9733959311424,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 1020.8764793622848
+     },
+     "read_MiB": 185.46975708007812,
+     "read_raw": 189921.03125,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 136,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6519428583368724,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -3.5200119018554688,
+       0.26667118072509766,
+       13.439973195393918,
+       4.693349202473996
+      ],
+      "pairs": 124,
+      "wins": 75
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       0.5866686503092069,
+       1.4936526616414767,
+       1.7600059509277344,
+       0.3199974695842229
+      ],
+      "pairs": 124,
+      "wins": 74
+     },
+     "mean_us": 616.5196597576141,
+     "site_us": [
+      636.0530058542887,
+      619.5729970932007,
+      609.7596486409506,
+      600.6929874420166
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       -5.119959513346203,
+       0.32011667887354633,
+       8.160114288330078,
+       4.2133331298828125
+      ],
+      "pairs": 124,
+      "wins": 73
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -1.1207262674965932,
+       -1.4397303263344838,
+       -2.026875813802235,
+       -1.2799898783366643
+      ],
+      "pairs": 124,
+      "wins": 48
+     },
+     "mean_us": 2091.1322037378945,
+     "site_us": [
+      2134.985605875651,
+      2107.038656870524,
+      2074.718952178955,
+      2047.7856000264485
+     ]
+    }
+   },
+   "xfirst": {
+    "binary": "c0fbfdb4750eb56d6151b03fe361a4a208381695625b3f22cd26e6d5b0c6e154",
+    "code": "0d0f7faabf8c9421f0a8a10360c5d3ebd3f75ba9207a5ba725aef841a6190c2f",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 82.36776212832551,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 942.7058636541472
+     },
+     "read_MiB": 182.18283081054688,
+     "read_raw": 186555.21875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 136,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6518566914277896,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -8.746345837910894,
+       -9.173313776652094,
+       2.3466746012369413,
+       -5.066672960917117
+      ],
+      "pairs": 124,
+      "wins": 32
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -4.640022913614985,
+       -9.759982426961301,
+       -8.747021357218387,
+       -10.826667149861578
+      ],
+      "pairs": 124,
+      "wins": 2
+     },
+     "mean_us": 625.7063249746959,
+     "site_us": [
+      641.2796576817831,
+      630.4529905319214,
+      620.5329895019531,
+      610.5596621831259
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       -8.692582448323265,
+       -7.199287414550781,
+       1.8669764200844838,
+       -6.720066070556641
+      ],
+      "pairs": 124,
+      "wins": 46
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -6.880124409993641,
+       -8.746782938639626,
+       -8.906682332356922,
+       -13.706684112548828
+      ],
+      "pairs": 124,
+      "wins": 18
+     },
+     "mean_us": 2101.3055642445884,
+     "site_us": [
+      2145.758946736654,
+      2115.9990628560386,
+      2080.211957295736,
+      2063.2522900899253
+     ]
+    }
+   },
+   "xmid": {
+    "binary": "31a8ae162e3c0ae25647935e8bc6f84e2d74b71280c847c6f96949775453f6ce",
+    "code": "4e80acff02e8751927dfd2293f102a7caf6fd8945d156e3ee6e42b1e9c782196",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 136.95148669796558,
+      "SQ_INSTS_SALU": 82.36776212832551,
+      "SQ_INSTS_VALU": 770.1737089201878,
+      "SQ_INSTS_VMEM_RD": 48.36932707355243,
+      "SQ_INSTS_VMEM_WR": 6.735524256651018,
+      "SQ_LDS_BANK_CONFLICT": 109.07042253521126,
+      "SQ_WAIT_INST_LDS": 964.6925616197183
+     },
+     "read_MiB": 181.12127685546875,
+     "read_raw": 185468.1875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 136,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 32
+     },
+     "tcc_hit_fraction": 0.6516343798868905,
+     "waves": 40896.0,
+     "write_MiB": 256.0,
+     "write_raw": 262144.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -0.31999746958410924,
+       -1.813332239786746,
+       11.62668069203687,
+       4.48000431060791
+      ],
+      "pairs": 124,
+      "wins": 73
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       4.2133331298828125,
+       -1.813332239786746,
+       -0.6396373112996798,
+       -0.8533398310343046
+      ],
+      "pairs": 124,
+      "wins": 62
+     },
+     "mean_us": 617.1196699142456,
+     "site_us": [
+      632.6396862665812,
+      622.612992922465,
+      611.2529834111532,
+      601.9730170567831
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       -2.5599797566733287,
+       -2.5599797566733287,
+       8.906682332356922,
+       4.479885101318132
+      ],
+      "pairs": 124,
+      "wins": 65
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       2.932707468668923,
+       -7.573922475178733,
+       -0.6399154663085938,
+       -4.853089650471929
+      ],
+      "pairs": 124,
+      "wins": 53
+     },
+     "mean_us": 2095.2788988749185,
+     "site_us": [
+      2131.892363230387,
+      2120.691935221354,
+      2072.852293650309,
+      2055.6790033976235
+     ]
+    }
+   }
+  },
+  "gate": {
+   "delay3": {
+    "binary": "042c918da1b4731a6a3e7be280d4acb926e342122cc077a652857cfc8de3f291",
+    "code": "05394299fb96c307e45fc940ae826a0b3a388bb6e91c6563d00164f39cba094d",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 141.41158059467918,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3218.2268192488264
+     },
+     "read_MiB": 416.3410949707031,
+     "read_raw": 426333.28125,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 176,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7825705754732077,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       25.01368522644043,
+       24.906953175862554,
+       25.81302324930823,
+       29.547055562337164
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -8.426666259765625,
+       -6.293296813964844,
+       -5.493402481079102,
+       -5.38667043050134
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1030.372679233551,
+     "site_us": [
+      1054.346005121867,
+      1044.6393489837646,
+      1018.8260078430176,
+      1003.679354985555
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       23.573716481526844,
+       22.506395975748546,
+       23.893356323242188,
+       28.159936269124273
+      ],
+      "pairs": 124,
+      "wins": 121
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -6.772677103678234,
+       -4.906654357910156,
+       -5.5467287699379995,
+       -4.1599273681640625
+      ],
+      "pairs": 124,
+      "wins": 31
+     },
+     "mean_us": 2068.3722496032715,
+     "site_us": [
+      2107.4652671813965,
+      2085.1723353068032,
+      2058.825651804606,
+      2022.02574412028
+     ]
+    }
+   },
+   "delay4": {
+    "binary": "6fe66160194e356fdb211982613f060d5fa255f279e6d98d700aac734cc5fbf7",
+    "code": "e26e6a90df7a2eb14d7d5cbfffcce9cc62bd5edea55db46ca40dbb36a967e477",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 141.41158059467918,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3183.432902973396
+     },
+     "read_MiB": 415.4643249511719,
+     "read_raw": 425435.46875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 176,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7840303766701157,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       17.813364664713617,
+       18.186330795288086,
+       18.986622492472407,
+       22.24000295003259
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -15.30663172403979,
+       -12.853701909383062,
+       -12.480020523071175,
+       -12.906312942504883
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1037.3060901959736,
+     "site_us": [
+      1061.279296875,
+      1051.6793727874756,
+      1025.2260367075603,
+      1011.039654413859
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       18.613656361897483,
+       14.66639836629247,
+       16.266663869222157,
+       22.240002950032476
+      ],
+      "pairs": 124,
+      "wins": 113
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -15.946547190348156,
+       -13.439973195393577,
+       -12.800216674804688,
+       -11.414051055908203
+      ],
+      "pairs": 124,
+      "wins": 17
+     },
+     "mean_us": 2075.7190386454263,
+     "site_us": [
+      2116.2123680114746,
+      2094.239075978597,
+      2062.7190272013345,
+      2029.7056833902996
+     ]
+    }
+   },
+   "delay4_36k": {
+    "binary": "6fe66160194e356fdb211982613f060d5fa255f279e6d98d700aac734cc5fbf7",
+    "code": "e26e6a90df7a2eb14d7d5cbfffcce9cc62bd5edea55db46ca40dbb36a967e477",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 141.41158059467918,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 1507.6577660406886
+     },
+     "read_MiB": 422.7575378417969,
+     "read_raw": 432903.71875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 176,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7825188670510355,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -225.81330935160327,
+       -223.78667195638036,
+       -223.41330846150709,
+       -229.8133373260498
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -259.5196564992268,
+       -254.82662518819166,
+       -255.03969192504871,
+       -264.96005058288574
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1282.5725873311362,
+     "site_us": [
+      1304.8526446024578,
+      1293.9190069834392,
+      1267.9993311564128,
+      1263.5193665822346
+     ]
+    }
+   },
+   "flag": {
+    "binary": "fe13c45c5bdb34c80c195606f5387b09f8a2312dc20ee79e8dd9072e35bffc89",
+    "code": "16c227b6162c165fe75a20c2a00251f7e33aa52ccac6a0aebe9684b0de693be4",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 160.56651017214398,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3266.8601819248825
+     },
+     "read_MiB": 413.3480224609375,
+     "read_raw": 423268.375,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 140,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.785083472801676,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -32.69370396931981,
+       -31.840006510416742,
+       -31.253337860107308,
+       -35.14631589253747
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1056.519607702891,
+     "site_us": [
+      1078.66636912028,
+      1069.653034210205,
+      1044.5326964060466,
+      1033.2263310750325
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -30.080000559489235,
+       -28.586387634277344,
+       -30.02675374348928,
+       -33.54660669962573
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 2092.99898147583,
+     "site_us": [
+      2131.8389574686685,
+      2108.4256172180176,
+      2080.4789861043296,
+      2051.2523651123047
+     ]
+    }
+   },
+   "flag_36k": {
+    "binary": "fe13c45c5bdb34c80c195606f5387b09f8a2312dc20ee79e8dd9072e35bffc89",
+    "code": "16c227b6162c165fe75a20c2a00251f7e33aa52ccac6a0aebe9684b0de693be4",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 160.56651017214398,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 1437.6723395931142
+     },
+     "read_MiB": 408.6770935058594,
+     "read_raw": 418485.34375,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 140,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.788268364308619,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -361.8666330973306,
+       -357.06639289855957,
+       -353.5463809967041,
+       -358.29361279805516
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -394.61326599121094,
+       -388.3199691772461,
+       -385.22632916768384,
+       -393.2796319325764
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1414.3192370732625,
+     "site_us": [
+      1440.7456715901692,
+      1427.0393053690593,
+      1398.1860478719075,
+      1391.305923461914
+     ]
+    }
+   },
+   "publish8": {
+    "binary": "559f14458a4f6a64c7279908d55ca15f784b922bd07e07b1d6d394dcc2a0cdfb",
+    "code": "c49ba4e55bad1041d079867e9d60813de6fa0adbad68ed7929f4beea22f2f6ae",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 147.79655712050078,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3225.783206181534
+     },
+     "read_MiB": 418.3248596191406,
+     "read_raw": 428364.65625,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 152,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7820812058692426,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       32.69370396931981,
+       31.840006510416742,
+       31.253337860107308,
+       35.14631589253747
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1023.8794287045796,
+     "site_us": [
+      1045.812686284383,
+      1038.506031036377,
+      1012.9063129425049,
+      998.2926845550537
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       30.080000559489235,
+       28.586387634277344,
+       30.02675374348928,
+       33.54660669962573
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 2062.0120763778687,
+     "site_us": [
+      2100.10560353597,
+      2079.5723597208657,
+      2051.2520472208657,
+      2017.1182950337727
+     ]
+    }
+   },
+   "publish8_36k": {
+    "binary": "559f14458a4f6a64c7279908d55ca15f784b922bd07e07b1d6d394dcc2a0cdfb",
+    "code": "c49ba4e55bad1041d079867e9d60813de6fa0adbad68ed7929f4beea22f2f6ae",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 147.79655712050078,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 1500.0810674230568
+     },
+     "read_MiB": 433.7481384277344,
+     "read_raw": 444158.09375,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 152,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7793936384385479,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -208.00002415974927,
+       -208.69366327921557,
+       -206.61338170369459,
+       -214.239994684855
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -241.65328343709325,
+       -240.1599884033203,
+       -237.9199663798014,
+       -249.22633171081554
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1266.0259207089744,
+     "site_us": [
+      1287.146011988322,
+      1278.5056432088215,
+      1250.9860197703044,
+      1247.466007868449
+     ]
+    }
+   },
+   "slots4": {
+    "binary": "1d902a73624f0a4cd8ab384ae2a242d6d6e98e285373a71d87ee1fccc5987111",
+    "code": "274111f5a27593cda658c80170f3dbc426652634167adfaff8c36a0fc67e5ed6",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 141.41158059467918,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3234.8395605112155
+     },
+     "read_MiB": 417.6812744140625,
+     "read_raw": 427705.625,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 176,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7826863682479125,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       32.106637954711914,
+       30.773321787516352,
+       31.093676884969113,
+       34.61329142252612
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -0.7469654083251953,
+       -0.266631444295399,
+       -0.5329449971516169,
+       -1.013358434041379
+      ],
+      "pairs": 124,
+      "wins": 43
+     },
+     "mean_us": 1024.439513683319,
+     "site_us": [
+      1046.6659863789876,
+      1039.0926996866863,
+      1013.2796764373779,
+      998.7196922302246
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       31.573772430419922,
+       30.506292978922374,
+       29.493331909179688,
+       33.439954121907476
+      ],
+      "pairs": 124,
+      "wins": 123
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -0.5863507588705943,
+       2.8799374898276255,
+       -1.5465418497719838,
+       -0.4267692565917969
+      ],
+      "pairs": 124,
+      "wins": 63
+     },
+     "mean_us": 2062.132199605306,
+     "site_us": [
+      2100.3190676371255,
+      2077.118714650472,
+      2052.8523127237954,
+      2018.2387034098308
+     ]
+    }
+   },
+   "slots4_36k": {
+    "binary": "1d902a73624f0a4cd8ab384ae2a242d6d6e98e285373a71d87ee1fccc5987111",
+    "code": "274111f5a27593cda658c80170f3dbc426652634167adfaff8c36a0fc67e5ed6",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 141.41158059467918,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 1500.2045350808555
+     },
+     "read_MiB": 434.4869079589844,
+     "read_raw": 444914.59375,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 176,
+      "lds": 36864,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7791920536814521,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 36864,
+    "residency_limit": {
+     "blocks": 1,
+     "waves": 8
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       -207.73331324259448,
+       -207.7866395314536,
+       -205.8666547139485,
+       -213.59999974568677
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -240.8529917399087,
+       -239.09330368041992,
+       -237.81299591064453,
+       -248.63966306050622
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1265.7593290011087,
+     "site_us": [
+      1287.092685699463,
+      1277.9193719228108,
+      1250.8259614308674,
+      1247.199296951294
+     ]
+    }
+   },
+   "unroll4": {
+    "binary": "b8102acca23201b99a56ad623154ac3403d101002201d4e8d0b0cf4d2b1e1941",
+    "code": "d3c151d3df45b36194d975bf32ca593c4363c7e5cebcc32876a9e0f843bc6588",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 141.41158059467918,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3228.153951486698
+     },
+     "read_MiB": 418.94708251953125,
+     "read_raw": 429001.8125,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 152,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7825937251457888,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       32.58633613586426,
+       31.35967254638672,
+       31.786680221557617,
+       34.39998626708973
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -0.5333423614501953,
+       -0.0533262888588979,
+       0.16005833943688685,
+       -0.8533795674642306
+      ],
+      "pairs": 124,
+      "wins": 50
+     },
+     "mean_us": 1024.2928266525269,
+     "site_us": [
+      1046.5593338012695,
+      1038.7726624806721,
+      1012.7996603647867,
+      999.0396499633789
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       30.08000055948878,
+       28.319676717122547,
+       30.666987101236828,
+       34.77334976196266
+      ],
+      "pairs": 124,
+      "wins": 123
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -0.05372365315724892,
+       -0.8533795674638895,
+       0.5334218343100474,
+       1.8134117126464844
+      ],
+      "pairs": 124,
+      "wins": 61
+     },
+     "mean_us": 2061.852137247721,
+     "site_us": [
+      2101.2789408365884,
+      2080.3723335266113,
+      2050.398349761963,
+      2015.3589248657227
+     ]
+    }
+   },
+   "xfirst": {
+    "binary": "78eaaf747d87faf854c1e29142bd5631f3d87758c9c11f2914cbad075ce020f7",
+    "code": "afa8ab8a1dd882b806185b8563b910ae430dd06b6905f68fc03d7d060c73e840",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 147.79655712050078,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3069.006536906625
+     },
+     "read_MiB": 417.9377136230469,
+     "read_raw": 427968.21875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 152,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.782817110076425,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       24.960358937581304,
+       21.439949671427485,
+       22.56004015604651,
+       25.866667429606082
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -8.213281631469727,
+       -9.493350982666016,
+       -9.226640065511106,
+       -9.17331377665198
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1032.9994161923728,
+     "site_us": [
+      1053.972641626994,
+      1048.266331354777,
+      1022.4526723225912,
+      1007.3060194651285
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       25.920391082763672,
+       18.82664362589503,
+       20.37334442138672,
+       23.466746012369867
+      ],
+      "pairs": 124,
+      "wins": 117
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -5.3863525390625,
+       -8.906682332356922,
+       -10.186354319254406,
+       -10.453224182128906
+      ],
+      "pairs": 124,
+      "wins": 25
+     },
+     "mean_us": 2072.6788838704424,
+     "site_us": [
+      2106.3453356424966,
+      2095.678965250651,
+      2060.2122942606607,
+      2028.4789403279622
+     ]
+    }
+   },
+   "xmid": {
+    "binary": "ad8b1078a005d4f1a1efbe8a13721c8b9959f5dc3cd9a6bdeef0db1232e62d8b",
+    "code": "10d883f3e66beb3159fa6fb5f6be38cfa11b97a32d48c530ee9a7fe1bd10569a",
+    "counters": {
+     "per_wave": {
+      "SQ_INSTS_LDS": 340.61345852895147,
+      "SQ_INSTS_SALU": 147.79655712050078,
+      "SQ_INSTS_VALU": 1799.039123630673,
+      "SQ_INSTS_VMEM_RD": 106.20657276995306,
+      "SQ_INSTS_VMEM_WR": 3.300469483568075,
+      "SQ_LDS_BANK_CONFLICT": 105.6150234741784,
+      "SQ_WAIT_INST_LDS": 3212.089462702139
+     },
+     "read_MiB": 421.5838623046875,
+     "read_raw": 431701.875,
+     "reported": {
+      "accum_vgpr": 0,
+      "arch_vgpr": 152,
+      "lds": 32768,
+      "scr": 0,
+      "sgpr": 48
+     },
+     "tcc_hit_fraction": 0.7806862028081679,
+     "waves": 30672.0,
+     "write_MiB": 96.0,
+     "write_raw": 98304.0
+    },
+    "lds": 32768,
+    "residency_limit": {
+     "blocks": 2,
+     "waves": 16
+    },
+    "standalone": {
+     "from_original": {
+      "median_saved_us": [
+       22.240002950032704,
+       18.34702491760254,
+       19.999663035074718,
+       23.679971694946175
+      ],
+      "pairs": 124,
+      "wins": 124
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -11.306603749593023,
+       -13.120015462239508,
+       -11.57331466674816,
+       -11.519988377889035
+      ],
+      "pairs": 124,
+      "wins": 0
+     },
+     "mean_us": 1035.7861518859863,
+     "site_us": [
+      1057.2796662648518,
+      1051.5196323394775,
+      1024.532636006673,
+      1009.8126729329427
+     ]
+    },
+    "topk_to_merge": {
+     "from_original": {
+      "median_saved_us": [
+       18.18672815958689,
+       17.280101776123047,
+       19.839922587077126,
+       20.479202270507812
+      ],
+      "pairs": 124,
+      "wins": 116
+     },
+     "from_two_slot": {
+      "median_saved_us": [
+       -12.639999389648438,
+       -10.026772816976063,
+       -14.026323954264626,
+       -14.026641845703125
+      ],
+      "pairs": 124,
+      "wins": 23
+     },
+     "mean_us": 2073.5588471094766,
+     "site_us": [
+      2111.8923823038735,
+      2091.039021809896,
+      2062.2383753458657,
+      2029.0656089782715
+     ]
+    }
+   }
+  }
+ },
+ "rounds": 31,
+ "sites": [
+  0,
+  60,
+  120,
+  191
+ ],
+ "source": "54a19d438623ea165400e9a71aa2a14b70aa5a4e",
+ "timing_digest": "8d2bd6364e824fd934c2bec90c42c40361ad325b3694533c25aa7880230e4690",
+ "verified": true,
+ "worst_l2": 1.4371939869306516e-05
+}

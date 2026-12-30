@@ -37,6 +37,13 @@ DEPTH={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
        "unroll4":PUBLISH["publish8"],"slots4":(4,2,10,"stream8"),
        "delay3":(4,3,10,"stream8"),"delay4":(4,4,10,"stream8"),
        "xfirst":(2,2,"xfirst","stream8"),"xmid":(2,2,"xmid","stream8")}
+# M214. Fully unroll only the verified 12/32 panel loops. No larger than
+# the five slots whose final wait still fits the low 4 bits of vmcnt.
+FOLD={"linear2":(2,"plain"),"linear4":(4,"plain"),"linear5":(5,"plain"),
+      "fuse_x2":(2,"x"),"fuse_x4":(4,"x"),"offset2":(2,"both"),
+      "offset4":(4,"both"),"offset5":(5,"both")}
+FLAT={**{k:DEPTH[k] for k in ("original","publish8","delay4")},
+      **{k:(d,d,10,"stream8") for k,(d,_) in FOLD.items()}}
 
 
 def unroll(key):
@@ -44,6 +51,7 @@ def unroll(key):
 
 
 def recipe(key):
+    if key in FOLD: return FLAT[key]
     if key in PAGE_KEYS: return PAGES[key]
     if key in SLICE_KEYS: return SLICE[key]
     if key in DEPTH: return DEPTH[key]
@@ -95,7 +103,11 @@ def schedule(n,key):
     """Symbolic proof of the temporal slot use, including the drain."""
     banks,distance,_,_=recipe(key)
     period=unroll(key)
-    assert n>period and n%period==0 and period%banks==0 and 1<=distance<=banks<=4
+    assert n>period and n%period==0
+    if key in FOLD:
+        assert 1<=distance==banks<=5
+    else:
+        assert period%banks==0 and 1<=distance<=banks<=4
     # x and both w vectors use one slot. VMEM issues complete in load
     # order. Each publication waits for all but the newer load triple.
     next_index=1
@@ -118,7 +130,7 @@ def schedule(n,key):
         assert issue==j+1 and slot==j%banks
         stream.append((j,new,slot,len(pending)*3))
         staged=issue
-        if j==n-period-1:
+        if key not in FOLD and j==n-period-1:
             assert (next_index-2)*64==(n-period+distance-2)*64
     assert not pending and staged==n-1 and next_index==n
     return stream
@@ -236,6 +248,18 @@ def edit(text,name,key):
     # The compiler emits K0. Preserve the original final panel epilogue.
     # s21 starts at -64, advancing once per triple, including the prologue.
     pref=[x for b in range(distance-1) for x in renamed(sample,b)]
+    if key in FOLD:
+        from ffn_flat_address import compact
+        sequence=pref+[x for j in range(n-1) for x in block(j)]
+        assert sequence.count(ops[16])==n-1 and sequence.count("s_barrier")==2*(n-1)
+        assert max(int(x.split("(")[1][:-1]) for x in sequence if x.startswith("s_waitcnt vmcnt("))<15
+        assert sum(q.startswith("buffer_load_dwordx4 ") for q in sequence)==3*(n-1)
+        compacted,receipt=compact(sequence,ops,name,n,FOLD[key][1])
+        details["offsets"]=receipt
+        lines[i+1:end+1]=["\t"+x+"\n" for x in compacted+[ops[compare]]]
+        result=allocate("".join(lines),free,free+details["extra_registers"])
+        assert result.count(DOT)==text.count(DOT)+32*(n-2)
+        return result,details
     cmp="s_cmpk_lt_u32 s21, "+hex((n-period+distance-2)*64)
     loop=[x for j in range(period) for x in block(j)]+[cmp,ops[-1]]
     assert all(block(j)==block(j%period) for j in range(n-period))

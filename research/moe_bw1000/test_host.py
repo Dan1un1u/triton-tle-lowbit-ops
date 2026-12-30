@@ -134,9 +134,9 @@ class AuditTest(unittest.TestCase):
                     self.assertGreaterEqual(f(peak)/step,102.)
 
     def test_panel_prefetch(self):
-        from ffn_hcu_banks import BANKS,PUBLISH,DEPTH,SLICE,schedule,move
+        from ffn_hcu_banks import BANKS,PUBLISH,DEPTH,SLICE,FLAT,schedule,move
         for size in (12,32):
-            for key,(slots,distance,_,_) in (BANKS|PUBLISH|DEPTH|SLICE).items():
+            for key,(slots,distance,_,_) in (BANKS|PUBLISH|DEPTH|SLICE|FLAT).items():
                 rows=schedule(size,key)
                 self.assertEqual([v[2] for v in rows],[i%slots for i in range(size-1)])
                 self.assertEqual([v[1][0] for v in rows if v[1]],list(range(distance,size)))
@@ -145,6 +145,18 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(sum(v[1] is not None for v in rows)+distance-1,size-1)
         self.assertEqual(move("v[75:78], v75, s[4:7]",75,123),"v[123:126], v123, s[4:7]")
         self.assertEqual(move("v75, v[94:95]",90,137),"v75, v[141:142]")
+
+    def test_flat_addresses(self):
+        from ffn_flat_address import triplets
+        for n in (12,32):
+            base=0
+            for i,(x,w,advance) in enumerate(triplets(n)):
+                self.assertEqual(x,(i+1)*64)
+                self.assertEqual(w+base,i*1024)
+                self.assertTrue(0<=w<4096 and 0<x<4096)
+                base+=advance
+            self.assertEqual(base,(n-1)*1024)
+        with self.assertRaises(AssertionError): list(triplets(13))
 
     def test_decode_zero_weight_payload(self):
         from zero_traffic import traffic,SPECS
