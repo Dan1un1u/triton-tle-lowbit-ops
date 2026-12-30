@@ -42,12 +42,14 @@ def commands(a):
     isolate=name!="pd16" and a.tail%4==0
     arms=["s296","tier61"]+(["pd16"] if isolate else [])+[name]
     product=a.tail==164
-    if name=="p_top8":
+    if name in ("p_top8","p_issue"):
         arms.insert(-1,"p_u1")
-        if not product: raise ValueError("use the qualified product reader with p_top8")
+        if name=="p_issue": arms.insert(-1,"p_top8")
+        if not product: raise ValueError("use the qualified product reader with Top8")
+    serving=("--issue-serving",) if name=="p_issue" else ()
     proof=("--op-proof",path("op"),"--decode-proof",path("dec"),
            "--packed-decode",mode,"--compact-proof",path("co"))
-    pairs=("--telemetry","--arms","s296",name+"+cross","--decode-pair","rgt",*proof)
+    pairs=("--telemetry",*serving,"--arms","s296",name+"+cross","--decode-pair","rgt",*proof)
     registry=artifact(a,"selection.json")
     if a.stage=="capture":
         yield launch("capture","--trace-decode","--trace-post","capture")
@@ -74,7 +76,7 @@ def commands(a):
         yield launch("nat",*pairs,"--limit",16,"--audit-dev","natural")
         yield tool("devpanel.py",path("bf"),artifact(a,"dev.json"),"--model",path("nat"))
     elif a.stage=="single":
-        one=("--telemetry","--arms",name+"+cross","--solo-decode","rgt",
+        one=("--telemetry",*serving,"--arms",name+"+cross","--solo-decode","rgt",
              "--release-row-control","--pack-per-layer",*proof)
         yield launch("one",*one,"--rounds",12,"--verify-projection","fixed")
         yield launch("onenat",*one,"--limit",16,"--audit-dev","natural")
@@ -102,7 +104,8 @@ def commands(a):
         order=("native","pair","bf16") if held else ("bf16","pair","native")
         for task in order:
             lock=("--selection-lock",registry) if product else ()
-            v=(*pairs,*lock,"natural") if task=="pair" else ("--telemetry",task)
+            control_lock=lock if held and serving else ()
+            v=(*pairs,*lock,"natural") if task=="pair" else ("--telemetry",*control_lock,task)
             yield launch(stem+task,*flags,*v)
         yield tool("study_protocol.py","assess",registry,path(stem+"pair"),
                    path(stem+"bf16"),path(stem+"native"),artifact(a,stem+"-aggregate"))

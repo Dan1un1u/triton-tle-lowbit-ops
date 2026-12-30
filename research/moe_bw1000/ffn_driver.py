@@ -394,7 +394,7 @@ def measure(engine,report,args):
     if plan.get("device_crossover"):
         from ffn_same_graph import collect
         collect(engine,report,args,plan,rpc,validate,bind)
-    elif plan.get("gate_issue") and plan["task"]=="natural":
+    elif plan.get("gate_issue") and plan["task"]=="natural" and not plan.get("issue_serving"):
         from ffn_issue_study import collect
         collect(engine,report,args,plan,rpc,validate,bind)
     elif plan.get("factorial_product"):

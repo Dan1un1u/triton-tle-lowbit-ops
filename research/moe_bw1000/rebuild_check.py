@@ -73,7 +73,10 @@ def operator_stats(op,dec,co,name,mode):
         wire=bind_product(co,dec,int(mode),60,op["study"])
         assert wire["checks"]==[0]*4 and wire["chain_mismatch"]==0
         physical=wire["layout"]
-        if name=="p_top8":
+        if name in ("p_top8","p_issue"):
+            if name=="p_issue":
+                from ffn_recipe import validate_grid
+                validate_grid(name,op)
             assert set(op["selection_edge"])=={"concentrated","balanced","rotating","ties","wide"}
             assert all(check["diff"]==[0]*8 for check in op["selection_edge"].values())
             assert len(op["libraries"]["ffn_top8"])==64

@@ -1915,6 +1915,84 @@ class SegmentLayout(unittest.TestCase):
         with self.assertRaises(AssertionError):
             proto.reserve(dict(packed_decode=160,candidate="p_top8+cross"))
 
+    def test_issue_recipe_and_fresh_controls(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import contextlib,io,launch,unseen,study_protocol as proto
+        from moe_runs import commands
+        args=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
+            cases=Path("primary"),reference=Path("s296-lock"),inputs=None,
+            print_only=True,candidate="p_issue",tail=164,panel=Path("sealed"),prefix="issue-")
+        rec=json.loads((Path(__file__).parent/"evidence/m201-seal.json").read_bytes())
+        self.assertEqual(rec["sha"],unseen.SEAL5)
+        self.assertEqual(rec["tag"],unseen.PROTOCOLS[unseen.SEAL5])
+        self.assertEqual(rec["prior"],[unseen.SEAL,unseen.SEAL2,unseen.SEAL3,unseen.SEAL4])
+        with patch("unseen.digest",return_value=unseen.SEAL5):
+            for stage in ("proof","counters","fixed","screen","single","primary","independent"):
+                args.stage=stage
+                lines=list(commands(args))
+                for line in lines:
+                    if not line[2].endswith("launch.py"): continue
+                    cfg=launch.parse(line[3:])
+                    if cfg.task in ("fixed","natural"):
+                        self.assertTrue(cfg.issue_serving)
+                    if stage=="independent":
+                        self.assertIsNotNone(cfg.selection_lock)
+                        n=line.index("--selection-lock")
+                        with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                            launch.parse(line[3:n]+line[n+2:])
+                if stage=="proof":
+                    self.assertIn("p_top8",lines[0])
+                    self.assertIn("p_issue",lines[0])
+        pair=lines[1][3:]
+        for also in (["--device-crossover"],["--value-audit"],["--candidate-first"],["--audit-dev"]):
+            with patch("unseen.digest",return_value=unseen.SEAL5):
+                with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                    launch.parse(pair[:-1]+also+pair[-1:])
+        with patch("unseen.digest",return_value=unseen.SEAL4):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(pair)
+        self.assertEqual(proto.reserve(dict(candidate="p_issue+cross",packed_decode=164,issue="d"*64)),unseen.SEAL5)
+
+    def test_issue_binding_ignores_only_launch_timings(self):
+        from ffn_issue_live import TWO_SLOT,CONTROL
+        import study_protocol as proto
+        rec=dict(before="0"*64,after="1"*64,code=TWO_SLOT,input_code=CONTROL,lds=32768,wave=64,
+                 vgprs=149,schedule=dict(banks=2,distance=2,panels=32,loads=93,overlap="stream8"))
+        before=dict(gate=dict(sha256=rec["before"]),down=1)
+        after=dict(gate=dict(sha256=rec["after"],spills=0,vgprs=149),down=1)
+        plan=dict(arms=["s296","p_issue+cross"],issue_serving=True,gate_issue=rec,
+                  proof=dict(binaries={"p_top8+cross":before,"p_issue+cross":after}))
+        saved=proto.issue_signature(plan)
+        rec.update(load_s=1.3,assemble_s=12)
+        self.assertEqual(saved,proto.issue_signature(plan))
+        for bad in (dict(plan,issue_serving=False),dict(plan,device_crossover=True),
+                    dict(plan,gate_issue=dict(rec,lds=65536)),dict(plan,gate_issue=dict(rec,after="2"*64))):
+            with self.assertRaises(AssertionError): proto.issue_signature(bad)
+        after["down"]=2
+        with self.assertRaises(AssertionError): proto.issue_signature(plan)
+
+    def test_new_panel_controls_require_same_checkout_and_full_coverage(self):
+        import study_protocol as proto
+        code=dict(candidate="p_issue+cross",issue="0"*64,packed_decode=164,
+                  source="1"*40,s296=tally.REVS["s296"],checkout_tree="2"*40,raw_sha256="3"*64,
+                  overlay=proto.stamp({"ffn_gate.py":"9"*64}),launcher="4"*64,runner="5"*64)
+        reg=dict(identity=code,independent=proto.SEAL5,primary=proto.PRIMARY,requests_per_set=384,
+                 require_s296_output_match=True,allowed_capture_pairs=1)
+        plan=dict(task="bf16",arms=["s296"],panel=reg["independent"],telemetry=True,audit_dev=False,
+                  ref=dict(source=code["s296"]),study=dict(source=code["source"],
+                  tree=code["checkout_tree"],raw_sha256=code["raw_sha256"]),
+                  overlay={"ffn_gate.py":"9"*64},launcher=code["launcher"],runner=code["runner"])
+        for name in ("bf16","native"):
+            self.assertEqual(proto.control_launch(dict(plan,task=name),reg),proto.stamp(reg))
+        for change in (dict(panel=proto.SEAL4),dict(audit_dev=True),dict(launcher="f"*64),
+                       dict(overlay={}),dict(telemetry=False),dict(task="natural"),
+                       dict(study=dict(plan["study"],tree="7"*40))):
+            with self.assertRaises(AssertionError): proto.control_launch(dict(plan,**change),reg)
+        for change in (dict(requests_per_set=16),dict(independent=proto.SEAL3),
+                       dict(allowed_capture_pairs=2),dict(require_s296_output_match=False)):
+            with self.assertRaises(AssertionError): proto.control_launch(plan,dict(reg,**change))
+
     def test_machine_instructions(self):
         import projection_isa as pi
         q=pi.instructions("v_pk_fma_f32 v[2:3],v[4:5],v[6:7] // 43\n"

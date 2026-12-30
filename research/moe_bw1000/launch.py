@@ -41,6 +41,8 @@ def parse(argv=None):
     p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
     p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
     p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
+    p.add_argument("--issue-serving",action="store_true",
+                   help="Use the checked Gate image without the M197 crossover experiment")
     p.add_argument("--value-audit",action="store_true",help="M191. Instrument both actual Decode graphs on 16 development prompts. Discard all timings")
     p.add_argument("--code-census",action="store_true",help="M194. Aggregate zero blocks on CPU after each M191 pair")
     p.add_argument("--common-zeros",action="store_true",help="M203. Bound static packing on development in worker memory")
@@ -130,10 +132,19 @@ def parse(argv=None):
     if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
     full_product=(a.task=="natural" and not a.limit and not a.primary_replica
                   and a.packed_decode in (160,164,168))
-    if full_product!=bool(a.selection_lock):
+    held_control=False
+    if a.panel:
+        import unseen
+        selected_panel=unseen.digest(a.panel/"panel.json")
+        held_control=selected_panel==unseen.SEAL5 and a.task in ("bf16","native")
+        if selected_panel==unseen.SEAL5 and not (held_control or (full_product and a.issue_serving)):
+            p.error("the fifth panel is reserved for a locked experiment")
+        if a.issue_serving and selected_panel!=unseen.SEAL5:
+            p.error("do not re-use earlier panels for a new Gate schedule")
+    if (full_product or held_control)!=bool(a.selection_lock):
         p.error("the complete product study requires --selection-lock")
     if full_product and not (a.packed_decode==164 and a.telemetry and not a.audit_dev
-            and a.arms in (["s296","p_top8+cross"],["s296","p_u1+cross"])):
+            and a.arms in (["s296","p_top8+cross"],["s296","p_u1+cross"],["s296","p_issue+cross"])):
         p.error("unsupported product selection or missing telemetry")
     if any(x.removesuffix("+cross")=="p_top8" for x in a.arms):
         if a.task=="lab":
@@ -143,7 +154,15 @@ def parse(argv=None):
                 (a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel) or
                 full_product or (a.primary_replica and a.packed_decode==164)):
             p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
-    if any(x.removesuffix("+cross")=="p_issue" for x in a.arms):
+    if a.issue_serving:
+        expected=["p_issue+cross"] if a.solo_decode else ["s296","p_issue+cross"]
+        if not (a.arms==expected and a.decode_pair=="rgt" and a.packed_decode==164
+                and a.telemetry and a.pool_pairs==1 and not (a.mirror_product or a.dev_crossover
+                    or a.device_crossover or a.value_audit or a.candidate_first)
+                and ((a.task=="fixed" and a.verify_projection) or full_product or
+                     (a.task=="natural" and a.audit_dev and (a.limit==16 or a.primary_replica)))):
+            p.error("serving requires a checked, non-instrumented Gate pair or deployment replica")
+    elif any(x.removesuffix("+cross")=="p_issue" for x in a.arms):
         if a.task=="lab":
             if not {"p_top8","p_u1","p_issue"}<=set(a.arms): p.error("issue study needs both routing controls")
         elif not (a.arms==["s296","p_issue+cross"] and a.decode_pair=="rgt"
@@ -194,7 +213,7 @@ def parse(argv=None):
     if a.panel:
         if a.limit or a.task not in ("bf16","native","natural"): p.error("full holdout only")
         import unseen
-        if unseen.digest(a.panel/"panel.json") not in (unseen.SEAL3,unseen.SEAL4):
+        if selected_panel not in (unseen.SEAL3,unseen.SEAL4,unseen.SEAL5):
             p.error("do not reuse a S241/S296 qualification panel")
     if a.task in ("natural","fixed") and any(x!="s296" for x in a.arms) and not a.op_proof:
         p.error("bind a same-device verified operator result with --op-proof")
@@ -287,6 +306,7 @@ class Study:
         self.plan["trace_hidden"]=a.trace_hidden
         self.plan["trace_post"]=a.trace_post
         self.plan["audit_dev"]=a.audit_dev
+        if a.issue_serving: self.plan["issue_serving"]=True
         if a.value_audit: self.plan["value_audit"]=True
         if a.code_census: self.plan["code_census"]=True
         if a.common_zeros: self.plan["common_zeros"]=True
@@ -394,9 +414,10 @@ class Study:
         if a.primary_replica:
             self.plan["primary_replica"]=replica_binding(pair,registration,self.plan)
         if a.selection_lock:
-            from study_protocol import prelaunch
+            from study_protocol import prelaunch,control_launch
             reg=json.loads(a.selection_lock.read_bytes())
-            self.plan["registration"]=prelaunch(self.plan,reg)
+            check=control_launch if a.task in ("bf16","native") else prelaunch
+            self.plan["registration"]=check(self.plan,reg)
         if a.dev_crossover:
             for key in ("overlay","proof","decode_checked","ref"):
                 assert self.plan[key]==old[key],key

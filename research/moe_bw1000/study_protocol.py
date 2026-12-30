@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import fmean
 import tally
-from unseen import SEAL3, SEAL4
+from unseen import SEAL3, SEAL4, SEAL5
 from next_stage import PRIMARY
 
 
@@ -17,19 +17,54 @@ def reserve(identity):
     """The original holdout was opened for M140, never for a later product."""
     if identity.get("packed_decode") in (160,164,168):
         assert identity["packed_decode"]==164
+        if identity["candidate"]=="p_issue+cross":
+            assert len(identity["issue"])==64
+            return SEAL5
+        assert "issue" not in identity
         assert identity["candidate"] in ("p_u1+cross","p_top8+cross")
         return SEAL4
     return SEAL3
 
 
+def issue_signature(plan):
+    """Bind the two loaded ELFs and the static schedule. Ignore load durations."""
+    from ffn_issue_live import validate
+    assert plan["issue_serving"] and plan["arms"]==["s296","p_issue+cross"]
+    assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit",
+                   "mirror_product","dev_crossover","candidate_first","standalone"))
+    x=plan["gate_issue"]
+    bins=plan["proof"]["binaries"]
+    validate(x,{k:bins[k+"+cross"] for k in ("p_top8","p_issue")})
+    return stamp({k:x[k] for k in ("before","after","code","input_code","lds","wave","vgprs","schedule")})
+
+
+def control_launch(plan,registered):
+    """The fresh control processes get the fifth panel only after selection."""
+    r=registered["identity"]
+    assert plan["task"] in ("bf16","native") and plan["arms"]==["s296"]
+    assert registered["primary"]==PRIMARY and registered["requests_per_set"]==384
+    assert registered["require_s296_output_match"] and registered["allowed_capture_pairs"]==1
+    assert reserve(r)==registered["independent"]==plan["panel"]==SEAL5
+    assert plan["telemetry"] and not plan["audit_dev"]
+    assert plan["ref"]["source"]==r["s296"]==tally.REVS["s296"]
+    assert plan["study"]["source"]==r["source"] and plan["study"]["tree"]==r["checkout_tree"]
+    assert plan["study"]["raw_sha256"]==r["raw_sha256"] and stamp(plan["overlay"])==r["overlay"]
+    assert plan["launcher"]==r["launcher"] and plan["runner"]==r["runner"]
+    return stamp(registered)
+
+
 def prelaunch(plan,registered):
     """Abort before opening questions if any component has changed since lock."""
     r=registered["identity"]
-    assert reserve(r)==SEAL4==registered["independent"]
+    assert reserve(r)==registered["independent"] and reserve(r) in (SEAL4,SEAL5)
+    if registered["independent"]==SEAL5:
+        assert issue_signature(plan)==r["issue"]
+    else:
+        assert not (plan.get("issue_serving") or plan.get("gate_issue"))
     assert registered["primary"]==PRIMARY and registered["requests_per_set"]==384
     assert registered["require_s296_output_match"] and registered["allowed_capture_pairs"]==1
     assert plan["task"]=="natural" and plan["arms"]==["s296",r["candidate"]]
-    assert plan.get("panel",PRIMARY) in (PRIMARY,SEAL4)
+    assert plan.get("panel",PRIMARY) in (PRIMARY,registered["independent"])
     assert plan["packed_decode"]==r["packed_decode"]==164
     assert not (plan.get("mirror_product") or plan["candidate_first"] or plan["standalone"])
     assert plan["pool_pairs"]==1 and plan["decode_pair"]==r["decode_pair"]=="rgt"
@@ -47,8 +82,11 @@ def prelaunch(plan,registered):
 def identity(plan,run):
     """Shared parts of fully independent fixed, development and evaluation jobs."""
     assert not (plan.get("value_audit") or plan.get("device_crossover") or run.get("timing_ineligible"))
-    assert not plan.get("gate_issue"),"M197 is a development study, not a reserved-panel arm"
     base,name=plan["arms"]
+    extras={}
+    if plan.get("gate_issue") or plan.get("issue_serving") or name=="p_issue+cross":
+        assert plan.get("issue_serving"),"M197 crossover is diagnostic only"
+        extras["issue"]=issue_signature(plan)
     assert base=="s296" and name.endswith("+cross")
     assert plan["study"]["verified"] and plan["study"]["extra_files"]==0
     assert plan["ref"]["source"]==tally.REVS["s296"] and plan["ref"]["verified"]
@@ -68,7 +106,7 @@ def identity(plan,run):
         packed_decode=mode,decode_pair=plan["decode_pair"],op=run["proof"],
         decode=dv["sha256"],shared=dv["compact"]["sha256"],code=stamp(plan["proof"]["binaries"]),
         overrides=stamp(h["overrides"]),packing=h["packing"]["panel"],
-        hip=plan["proof"]["libraries"])
+        hip=plan["proof"]["libraries"],**extras)
 
 
 def evidence(path):
@@ -103,7 +141,7 @@ def validate_pair(pair,registered):
     key="independent" if "panel" in plan else "primary"
     assert registered[key]==plan.get("panel",PRIMARY)
     assert registered["primary"]==PRIMARY and registered["independent"]==reserve(current)
-    if registered["independent"]==SEAL4:
+    if registered["independent"] in (SEAL4,SEAL5):
         assert plan["registration"]==prelaunch(plan,registered)
     assert registered["requests_per_set"]==s["n"] and registered["allowed_capture_pairs"]==1
     return key,s
@@ -127,6 +165,11 @@ def consistency(rows,base,case):
 
 def assess(registered,pair,bf16,native,out):
     key,s=validate_pair(pair,registered)
+    if key=="independent" and registered[key]==SEAL5:
+        for task,d in (("bf16",bf16),("native",native)):
+            control=tally.read(d/"ffn-plan.json")
+            assert control["task"]==task
+            assert control["registration"]==control_launch(control,registered)
     name=registered["identity"]["candidate"]
     a=tally.read(bf16/"requests.json")
     assert a["aiter_prefill"]==192 and a["aiter_graph"]=={"1:10005+20000":48}
