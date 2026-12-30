@@ -349,6 +349,7 @@ def main():
     parser.add_argument("--column-owner",action="store_true",help="M229 four waves with unique weight ownership")
     parser.add_argument("--wave-area",action="store_true",help="M247 estimate the average number of waves in flight")
     parser.add_argument("--wave-limit",action="store_true",help="M246 constrain the three row programs with the same ELF")
+    parser.add_argument("--row-knee",action="store_true",help="M254 match LDS and arithmetic on post and joint")
     parser.add_argument("--norm-exit",action="store_true",help="M242 paired RMSNorm boundaries")
     parser.add_argument("--packet-producer",action="store_true",help="M249 full 12 bit Gate handoff")
     parser.add_argument("--word-distance",action="store_true",help="M238 12-bit BF16-to-dynamic-INT8 consumer")
@@ -498,6 +499,9 @@ def main():
     if args.wave_limit:
         from ffn_occupancy import study
         return study(paths,report,args,load,oracle,check)
+    if args.row_knee:
+        from ffn_knee import study
+        return study(paths,report,args,load)
     if args.norm_exit:
         from ffn_norm_exit import study
         return study(paths,report,args,load)
