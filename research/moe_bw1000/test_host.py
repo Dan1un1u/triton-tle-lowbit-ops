@@ -719,6 +719,17 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
             launch.parse(args+["natural"])
 
+    def test_decode_product_panel_aliases(self):
+        from ffn_recipe import decode_layout,physical
+        for kind in (160,164,168):
+            self.assertEqual(decode_layout(kind),60)
+            self.assertEqual(physical(["p_top8+cross"],kind),60)
+            with self.assertRaises(ValueError):
+                physical(["pd128+cross"],kind)
+        for kind in (31,59,80,161,169):
+            with self.assertRaises(ValueError):
+                decode_layout(kind)
+
     def test_down_packing_proof(self):
         import launch,ffn_recipe,contextlib,io
         from ffn_recipe import DW,physical

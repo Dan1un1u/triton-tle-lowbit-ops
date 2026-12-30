@@ -45,6 +45,15 @@ WIDE={
 }
 
 
+def decode_layout(kind):
+    """Return the stored panel layout, including the product-forward tails."""
+    if kind in (160,164,168):
+        return 60
+    if not 60<=kind<80:
+        raise ValueError(f"unknown packed tail {kind}")
+    return 60+(kind-60)%4
+
+
 def physical(arms,decode=None):
     """For each engine choose at most one additional representation."""
     keys=[k.removesuffix("+cross") for k in arms if k!="s296"]
@@ -52,8 +61,7 @@ def physical(arms,decode=None):
     if len(choices)>1:
         raise ValueError("only one Down panel width per engine")
     if decode is not None:
-        if decode in (160,164,168): decode=64
-        if len(keys)!=1 or not choices or not 60<=decode<80 or 60+(decode-60)%4 not in choices:
+        if len(keys)!=1 or not choices or decode_layout(decode) not in choices:
             raise ValueError("one candidate with matching Prefill and Decode Down storage required")
     return next(iter(choices),None)
 

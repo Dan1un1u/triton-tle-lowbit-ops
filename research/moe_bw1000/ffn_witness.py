@@ -40,7 +40,7 @@ class Observer:
     def __init__(self,plan):
         import torch
         from ffn_native import sha
-        source=Path("ffn_witness.hip")
+        source=Path("ffn_witness_kernel.hip")
         assert plan["value_audit"] and sha(source)==plan["overlay"][source.name]
         obj=source.with_suffix(".so")
         assert not obj.exists()

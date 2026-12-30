@@ -2,6 +2,7 @@
 import time
 import torch
 from ffn_shared_dw import LAYOUTS,panel,recover
+from ffn_recipe import decode_layout
 
 
 def pack_checked(w,mode):
@@ -143,7 +144,7 @@ class StreamBank(Bank):
             if kind==31:
                 case=(case[0],row(case[1],"decode"),*case[2:])
             else:
-                assert 60<=kind<80 and 60+(kind-60)%4==mode
+                assert decode_layout(kind)==mode
             return old_tail(func,case,kind,*args,**kwargs)
         prefill_moe._down_projection=RowProjection()
         tail_live.launch=tail

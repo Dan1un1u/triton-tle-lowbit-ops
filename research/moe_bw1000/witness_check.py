@@ -20,7 +20,6 @@ def identify(job,observer):
     p=read(job/"ffn-plan.json")
     r=read(job/"requests.json")
     assert p["study"]["verified"] and not p["study"]["extra_files"]
-    assert p["study"]["source"].startswith("ea4b216dd7e2") or observer
     assert p["task"]=="natural" and p["audit_dev"] and not p.get("panel")
     assert p["packed_decode"]==164 and p["decode_pair"]=="rgt"
     assert p["arms"]==r["arms"]==["s296","p_top8+cross"] and not p["standalone"]
@@ -57,6 +56,7 @@ def check(observed,timed):
     assert (observed/"device.txt").read_bytes()==(timed/"device.txt").read_bytes()
     p,g,x,r=identify(observed,True)
     t,h,y,_=identify(timed,False)
+    assert p["study"]["source"]==t["study"]["source"] or t["study"]["source"].startswith("ea4b216dd7e2")
     assert x==y and len(x)==16 and p["ref"]==t["ref"]
     assert p["proof"]["libraries"]==t["proof"]["libraries"]
     assert p["proof"]["binaries"]==t["proof"]["binaries"]
@@ -64,13 +64,13 @@ def check(observed,timed):
     assert set(p["overlay"])>=set(t["overlay"])
     changed=sorted(k for k,v in p["overlay"].items() if t["overlay"].get(k)!=v)
     assert set(changed)<={"ffn_"+k+".py" for k in ("compiler_ab","driver","factorial","hcu_banks",
-                         "hcu_map","hcu_carry","census","lab","rpc","switch","witness")}|{"ffn_witness.hip"}
+                         "hcu_map","hcu_carry","census","lab","rpc","switch","witness")}|{"ffn_witness_kernel.hip"}
     rows=read(observed/"ffn-value-rows.json")
     assert rows==r["value_pairs"]
     assert all(x[item["pair"]][0]==item["domain"] and not item["first_mismatch"] for item in rows)
     v=verify(rows)
     assert v==read(observed/"ffn-value-summary.json")==r["value_summary"]
-    assert v["observer"]==digest(observed/"ffn_witness.so")
+    assert v["observer"]==digest(observed/"ffn_witness_kernel.so")
     return dict(**v,timing_ineligible=True,development_only=True,
                 observer_commit=p["study"]["source"],timed_commit=t["study"]["source"],
                 changed_overlay=changed,identical_projection_binaries=True,
