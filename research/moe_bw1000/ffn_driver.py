@@ -188,6 +188,9 @@ def trial(engine,report,args,plan):
         print("Down memory after releasing the control",released,flush=True)
     pools=plan.get("pool_pairs",1)
     observing=plan.get("value_audit",False)
+    if plan.get("device_crossover"):
+        assert report["ffn_graphs"]["diagnostic"] and not observing
+        report["timing_ineligible"]=True
     if observing:
         assert natural and len(cases)==16 and arms==["s296","p_top8+cross"]
         report.update(timing_ineligible=True,value_pairs=[])
@@ -388,7 +391,10 @@ def measure(engine,report,args):
     trial(engine,report,args,plan)
     if "ffn_norm_proof" in report: paired_stamps(report)
     if plan["profile_pair"]: profile_pair(engine,report,plan)
-    if plan.get("factorial_product"):
+    if plan.get("device_crossover"):
+        from ffn_same_graph import collect
+        collect(engine,report,args,plan,rpc,validate,bind)
+    elif plan.get("factorial_product"):
         from ffn_factorial import collect
         collect(engine,report,args,plan,rpc,validate,bind,audit_examples)
     elif plan.get("dev_crossover") or plan.get("mirror_product"):

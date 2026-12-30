@@ -5,6 +5,7 @@ with a uniform runtime choice; their paired difference is a sensitivity test.
 """
 import ctypes as ct
 import json
+import hashlib
 from pathlib import Path
 
 
@@ -14,6 +15,29 @@ def check_counts(raw,mode,steps):
     if mode&2: counts[mode&1]=steps
     assert list(raw)==[mode,*counts,*counts],(raw,mode,steps)
     return counts
+
+
+def order(i):
+    # Within prompt ABBA/BAAB, with the same first/second moment for both
+    # policies over two prompts. Keep the prompt as the resampling unit.
+    return [(i+x)%2 for x in (0,1,1,0)]
+
+
+def attach_choice(plan,td):
+    raw=json.loads((td/"ffn-handoff.json").read_bytes())
+    c=raw["choice"]
+    assert raw["verified"] and c["diagnostic"] and c["verified"] and c["same_graph"]
+    assert c["control"]=="10/64" and c["product"]=="13/164"
+    assert c["sites"]==508 and c["selected"]==16 and c["rounds"]>=16
+    assert set(c["libraries"])==set(c["build"])=={"ffn_modegate","ffn_modetail"}
+    for name,h in c["libraries"].items():
+        b=c["build"][name]
+        assert b["source"]==plan["overlay"][name+".hip"]
+        assert h==b["binary"]==hashlib.sha256((td/(name+".so")).read_bytes()).hexdigest()
+    assert c["exact"]=={"0":[0]*8,"1":[0]*8}
+    assert c["mode_counts"]=={"0":[1016,0,1524,0],"1":[0,1016,0,1524]}
+    plan["proof"]["libraries"].update(c["libraries"])
+    plan["device_crossover"]=dict(libraries=c["libraries"],diagnostic=True)
 
 
 class Choice:

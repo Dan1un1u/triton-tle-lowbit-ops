@@ -119,6 +119,15 @@ class Pair:
             self.proof.update(capture_slots=[1],standalone=True)
         if self.mode!="duplicate":
             self.prepare(plan["decode_checked"])
+        self.choice=None
+        if plan.get("device_crossover"):
+            from ffn_mode import Choice
+            assert self.product and self.mode=="rgt" and self.packed==164 and self.pairs==1
+            assert not (self.reverse or self.standalone or self.mirror or plan.get("value_audit"))
+            self.choice=Choice(self.head,self.last)
+            assert self.choice.libs==plan["device_crossover"]["libraries"]
+            self.head,self.last=self.choice.head,self.choice.tail
+            self.proof.update(diagnostic=True,meaning="Slot 1 uses one pair of device-selected kernels for both policies")
         self.observer=None
         if plan.get("value_audit"):
             from ffn_witness import Observer
@@ -223,6 +232,12 @@ class Pair:
             if "t" in self.mode:
                 stack.enter_context(patch.object(self.tail,"launch",new_tail))
                 overrides["tail"]=dict(symbol="tail16",mode=packed or 18,tree=2,library=libs["ffn_tail"])
+            if self.choice is not None:
+                assert product
+                overrides["gate"]=dict(symbol="controlled_gate",modes=[10,13],
+                                       library=self.choice.libs["ffn_modegate"])
+                overrides["tail"]=dict(symbol="controlled_tail",modes=[64,164],tree=2,
+                                       library=self.choice.libs["ffn_modetail"])
             out=call()
         assert not linked and n==dict.fromkeys(self.mode,48),n
         if product: self.proof["product_links"]=n["t"]

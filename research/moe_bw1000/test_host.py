@@ -721,6 +721,14 @@ class AuditTest(unittest.TestCase):
 
     def test_choice_counts_cover_both_endpoints(self):
         import ffn_mode
+        import study_protocol
+        with self.assertRaises(AssertionError):
+            study_protocol.identity(dict(device_crossover=True),{})
+        for i in range(16):
+            z=ffn_mode.order(i)
+            self.assertEqual(sorted(z),[0,0,1,1])
+            self.assertEqual(z,z[::-1])
+            self.assertEqual(ffn_mode.order(i+1),[1-x for x in z])
         for mode in (0,1):
             self.assertEqual(ffn_mode.check_counts([mode,0,0,0,0],mode,6096),[0,0])
             counts=[0,0]
@@ -730,6 +738,16 @@ class AuditTest(unittest.TestCase):
                           [mode,*counts,*counts]):
                 with self.assertRaises(AssertionError):
                     ffn_mode.check_counts(wrong,mode+2,6096)
+
+    def test_choice_scope(self):
+        import launch,contextlib,io
+        cmd=("--gpu card --ref-src ref --root checked --out run --cases dev --arms s296 p_top8+cross "
+             "--decode-pair rgt --op-proof leaf --decode-proof dec --compact-proof tail "
+             "--packed-decode 164 --audit-dev --limit 16 --telemetry --device-crossover").split()
+        self.assertTrue(launch.parse(cmd+["natural"]).device_crossover)
+        for bad in (["--value-audit"],["--candidate-first"],["--limit","384"],["--packed-decode","160"]):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(cmd+bad+["natural"])
 
     def test_decode_product_panel_aliases(self):
         from ffn_recipe import decode_layout,physical

@@ -4,6 +4,13 @@ from decode_bridge import PageAudit as Base
 
 class PageAudit(Base):
     def research_experts(self,what,arm):
+        if what in ("set_policy","check_policy"):
+            pair=self._ffn_pair
+            assert not self._bw1000_active and pair.choice is not None and pair.check()["slot"]==1
+            if what=="set_policy":
+                return pair.choice.set(arm)
+            assert arm==pair.choice.policy
+            return pair.choice.checked(48*127)
         if what in ("observe_begin","observe_compare"):
             audit=self._ffn_pair.observer
             assert not self._bw1000_active and audit is not None
