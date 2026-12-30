@@ -7,11 +7,13 @@ import argparse
 import json
 from pathlib import Path
 
+import figure_study
 from screening import summarize
 from milestone import timings, vendor
 
 
 def source(folder, prefix):
+    selected = figure_study.verify(folder, prefix, "fixed")
     def get(key):
         return json.loads((folder / (prefix + key + ".json")).read_bytes())
     a = get("ab")
@@ -24,9 +26,10 @@ def source(folder, prefix):
     for key, item in timings(a, b).items():
         assert data[key] == item
     arm = q["candidate"]
+    assert arm == selected
     independent = vendor(x, arm.removesuffix("+cross"))
     assert data["prefill_lab"]["external_fp16"] == independent
-    if prefix == "m183r":
+    if prefix == "m183r" or prefix not in figure_study.LEGACY:
         wide = vendor(x, arm.removesuffix("+cross"), materialized=True)
         for stage in ("gate", "down"):
             assert wide[stage]["vendor_us"] == independent[stage]["vendor_us"]
@@ -46,7 +49,7 @@ def make(folder, prefix, destination, face, bold):
     arms = a["arms"]
     arm = fixed["candidate"]
     base, alt = arms["s296"], arms[arm]
-    ident = "M183" if prefix == "m183r" else prefix.upper()
+    ident = figure_study.label(prefix)
     p = Canvas(str(destination), pagesize=(1080, 743), invariant=1)
     p.setTitle("BW1000 MoE | S296 与 " + ident + " 的同卡测量")
     p.setAuthor("FlagOS · BW1000")
@@ -170,7 +173,7 @@ def make(folder, prefix, destination, face, bold):
 if __name__=="__main__":
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("evidence", type=Path)
-    ap.add_argument("prefix", choices=("m140","m183","m183r"))
+    ap.add_argument("prefix", type=figure_study.prefix_arg)
     ap.add_argument("target", type=Path)
     ap.add_argument("--font", type=Path, required=True)
     ap.add_argument("--bold", type=Path, required=True)

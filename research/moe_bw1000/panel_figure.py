@@ -5,14 +5,16 @@ import math
 from pathlib import Path
 from statistics import fmean
 
+import figure_study
 from evidence_review import bind
 
 
 def data(folder, replica=False, prefix="m140"):
     def read(name):
         return json.loads((folder / (prefix+name+".json")).read_bytes())
+    expected=figure_study.verify(folder,prefix,"rebuild" if replica else "independent")
     lock=read("selection")
-    assert lock["identity"]["candidate"]=={"m140":"p_u1+cross","m183":"p_top8+cross","m183r":"p_top8+cross"}[prefix]
+    assert lock["identity"]["candidate"]==expected
     versions=[]
     for code,n in (("x","independent"),("d","primary")):
         agg=read(code+"-aggregate")
@@ -56,7 +58,7 @@ def draw(folder,dest,face,bold,replica,prefix="m140"):
     from reportlab.pdfbase.pdfmetrics import registerFont,stringWidth
     from reportlab.lib.colors import HexColor as color
     versions,solo=data(folder,replica,prefix)
-    ident="M183" if prefix=="m183r" else prefix.upper()
+    ident=figure_study.label(prefix)
     for k,f in (("Body",face),("Strong",bold)):registerFont(TTFont(k,str(f)))
     p=Canvas(str(dest),pagesize=(1080,743),invariant=1)
     p.setTitle(f"BW1000 MoE | {ident} 的双题组自然生成验证")
@@ -196,6 +198,6 @@ if __name__=="__main__":
     a.add_argument("--font",required=True,type=Path)
     a.add_argument("--bold",required=True,type=Path)
     a.add_argument("--replica",action="store_true")
-    a.add_argument("--prefix",choices=("m140","m183","m183r"),default="m140")
+    a.add_argument("--prefix",type=figure_study.prefix_arg,default="m140")
     q=a.parse_args()
     draw(q.folder,q.output,q.font,q.bold,q.replica,q.prefix)

@@ -99,7 +99,12 @@ def replay(op,pmc,arm):
     entry={}
     for name in ("gate","encode","down","mix"):
         rd,wr=tensor(name,real["empty"])
-        variants=["s296",arm] if name in ("gate","down") else ["s296"]
+        changed_code=name=="encode" and op["binaries"][arm][name]!=op["reference"][name]
+        if changed_code:
+            from ffn_encoder_live import validate as verify_encoder
+            assert arm=="p_duet"
+            verify_encoder(op)
+        variants=["s296",arm] if name in ("gate","down") or changed_code else ["s296"]
         for v in variants:
             key=name if v=="s296" else name+"_"+v
             node=pmc["kernels"][key]
