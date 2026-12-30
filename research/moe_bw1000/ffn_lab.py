@@ -351,7 +351,9 @@ def main():
     if args.message_pmc: assert args.pmc and not (args.edge_pmc or args.transport or args.decode or args.map_ir)
     if args.stretch_ir: assert args.map_ir and args.compiler_pair and not args.lead_ir
     if args.issue_ir: assert args.map_ir and args.compiler_pair and not (args.lead_ir or args.stretch_ir)
-    if args.bank_ir: assert args.map_ir and args.compiler_pair and not (args.lead_ir or args.stretch_ir or args.issue_ir)
+    if args.bank_ir:
+        assert args.map_ir and not (args.lead_ir or args.stretch_ir or args.issue_ir)
+        assert args.compiler_pair or (args.pmc and (args.depth_ir or args.slice_ir) and not args.edge_pmc)
     if args.publish_ir: assert args.bank_ir
     if args.carry_ir: assert args.bank_ir and not args.publish_ir
     if args.depth_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir)
@@ -648,6 +650,8 @@ def main():
     if args.pmc:
         from ffn_pmc import profile
         if args.map_ir: report["map_ir"]=True
+        if args.depth_ir or args.slice_ir:
+            report["map_schedule"]="depth" if args.depth_ir else "slice"
         if args.edge_pmc:
             assert not args.decode
             report["edge_pmc"]=True

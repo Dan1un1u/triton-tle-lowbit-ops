@@ -245,11 +245,18 @@ def controls(record,d,report):
     gate=project(a,packet,arm,st)
     down=restore(d["mid"],d["scale"],a["dw"],a["dws"],packet,arm,st)
     cert={}
-    compiled=reproduce(st,cert)
+    schedule=report.get("map_schedule")
+    assert schedule in (None,"depth","slice")
+    compiled=reproduce(st,cert,bank=bool(schedule),depth=schedule=="depth",slice_ir=schedule=="slice")
     pitch=a["x"].as_strided((8192,2112),(2112,1))
     for k,v in compiled.items():
-        record("gate_"+k,639*6,v["gate"],[pitch,a["w"],a["xs"],a["ws"],d["order"],packet[2]],gate)
-        record("down_"+k,639*8,v["down"],[d["mid"],a["dw"],d["scale"],a["dws"],packet[2]],down)
+        for label,grid,params,want in (
+                ("gate",639*6,[pitch,a["w"],a["xs"],a["ws"],d["order"],packet[2]],gate),
+                ("down",639*8,[d["mid"],a["dw"],d["scale"],a["dws"],packet[2]],down)):
+            name=label+"_"+k
+            record(name,grid,v[label],params,want)
+            if schedule=="depth" and k in ("flag","publish8","slots4","delay4"):
+                record(name+"_36k",grid,v[label],params,want,reserve=36864)
     report["map_cert"]=cert
 
 

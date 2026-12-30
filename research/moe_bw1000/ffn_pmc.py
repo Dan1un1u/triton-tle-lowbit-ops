@@ -37,14 +37,18 @@ def prepare(root,d,report):
         return refs[t.data_ptr()][1]
     refs={}
     opset=[]
-    def record(key,n,k,par,out):
+    def record(key,n,k,par,out,reserve=None):
         code=binary_id(k)
+        allocation=k.metadata.shared
+        if reserve is not None:
+            assert allocation==32768 and reserve==36864 and key.endswith("_36k")
+            allocation=reserve
         assert put(k.asm["hsaco"])==code["sha256"]
         assert not getattr(k.metadata,"global_scratch_size",0)
         if key in report["reference"]:
             assert report["reference"][key]==code
         opset.append(dict(name=key,code=code,symbol=k.name,grid=n,threads=k.metadata.num_warps*64,
-                          lds=k.metadata.shared,inputs=[keep(x) for x in par],
+                          lds=allocation,inputs=[keep(x) for x in par],
                           nbytes=out.numel()*out.element_size(),result=pmc.digest(data(out))))
 
     if report.get("message_pmc"):
