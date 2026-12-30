@@ -12,6 +12,8 @@ from statistics import fmean
 
 from flow import R,D,H,MIB,tensor
 
+SELECTION=("p_u1","p_top8","p_issue","p_duet")
+
 
 def timings(pair,trace):
     assert pair["commit"]==trace["study"] and pair["source"]==trace["requests"]
@@ -61,7 +63,7 @@ def vendor(op,arm,*,materialized=False):
                "moe":arm,"routed":arm}
     if materialized:
         endpoints.update(gate="wide_padded",down="panel16_group")
-    if arm=="p_top8":
+    if arm in SELECTION[1:]:
         assert set(op["selection_edge"])=={"concentrated","balanced","rotating","ties","wide"}
         assert all(case["diff"]==[0]*8 for case in op["selection_edge"].values())
         endpoints["scores"]=arm
@@ -112,10 +114,16 @@ def replay(op,pmc,arm):
                 val["useful_TOPs"]=useful/node["us"]/1e6
     subgraphs={label:{v:q["mean_of_medians_us"] for v,q in op["timing"][label]["entries"].items()
                       if v in ("s296",arm)} for label in ("experts","from_topk") if label in op["timing"]}
-    if arm=="p_top8":
+    if arm in SELECTION[1:]:
         subgraphs["from_logits"]={v:q["mean_of_medians_us"] for v,q in
                                    op["timing"]["from_logits"]["entries"].items()}
-        assert set(subgraphs["from_logits"])=={"p_u1","p_top8"}
+        assert set(subgraphs["from_logits"])==set(SELECTION[:SELECTION.index(arm)+1])
+        if arm in SELECTION[2:]:
+            from ffn_issue_live import validate
+            validate(op["gate_issue"],op["binaries"])
+            if arm=="p_duet":
+                from ffn_duet_live import validate as down
+                down(op["down_issue"],op["binaries"])
     return dict(site=case,rank=0,peak_relative_l2=worst,on_device=entry,graph_us=subgraphs,
         external_fp16=vendor(op,arm),
         first_use_s={n:v.get("first_use_s") for n,v in sites.items()})
@@ -140,7 +148,7 @@ def combine(pair,trace,op,pmc,decode=None):
             graph=trace["arms"][arm]
             assert graph["decode"]["handoff"]==dict(
                 gate="selected_mv<2,0,5,4>",tail="tail16<60,4,5,272>",sites_each=6096)
-            if arm=="p_top8+cross":
+            if arm.removesuffix("+cross") in SELECTION[1:]:
                 assert graph["prefill"]["counts"]["select8_with_histogram"]==192
         else:
             assert live["tail"]["mode"]==decode["packed_mode"]

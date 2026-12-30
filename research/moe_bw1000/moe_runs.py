@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 LAB=Path(__file__).resolve().parent
-STAGES=("capture","proof","counters","fixed","isolate","screen","single","lock","primary","independent")
+STAGES=("capture","proof","counters","fixed","isolate","screen","witness","single","lock","primary","independent")
 
 
 def artifact(a,name):
@@ -76,6 +76,12 @@ def commands(a):
         yield launch("bf","--telemetry","--limit",16,"bf16")
         yield launch("nat",*pairs,"--limit",16,"--audit-dev","natural")
         yield tool("devpanel.py",path("bf"),artifact(a,"dev.json"),"--model",path("nat"))
+    elif a.stage=="witness":
+        if not product or name not in ("p_issue","p_duet","p_top8"):
+            raise ValueError("witness requires the 13/164 route")
+        yield launch("witness",*(x for x in pairs if x!="--issue-serving"),
+                     "--limit",16,"--audit-dev","--value-audit","natural")
+        yield tool("witness_check.py",path("witness"),path("nat"),artifact(a,"-witness.json"))
     elif a.stage=="single":
         one=("--telemetry",*serving,"--arms",name+"+cross","--solo-decode","rgt",
              "--release-row-control","--pack-per-layer",*proof)

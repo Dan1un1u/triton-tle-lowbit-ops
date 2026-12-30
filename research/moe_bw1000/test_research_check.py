@@ -17,6 +17,24 @@ def read(tail):
 
 
 class Records(unittest.TestCase):
+    def test_wrong_candidate_on_an_otherwise_valid_panel(self):
+        with self.assertRaises(AssertionError):
+            check.audit_panel(read("selection"), read("d-aggregate"),
+                              read("drobust"), "primary", "p_duet+cross")
+
+    def test_no_private_fields_in_exports(self):
+        import tempfile
+        from collect_report import clean_write
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"aggregate.json"
+            for key in ("prompt_text","output_text","token_ids"):
+                with self.assertRaises(ValueError):
+                    clean_write(path,{key:[]})
+                self.assertFalse(path.exists())
+            clean_write(path,{"count":192})
+            with self.assertRaises(FileExistsError):
+                clean_write(path,{"count":191})
+
     def test_single_copy_and_costs(self):
         result = check.check(EV)
         self.assertEqual(result["through"], "rebuild")

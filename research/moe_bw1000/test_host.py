@@ -1936,6 +1936,9 @@ class SegmentLayout(unittest.TestCase):
             print_only=True,candidate="p_u1",tail=64,panel=Path("registered"),prefix="case-")
         plans={}
         for a.stage in STAGES:
+            if a.stage=="witness":
+                with self.assertRaises(ValueError): list(commands(a))
+                continue
             plans[a.stage]=list(commands(a))
         self.assertEqual(len(plans["proof"]),3)
         self.assertEqual(Path(plans["proof"][0][plans["proof"][0].index("--out")+1]).name,"case-op")
@@ -2030,6 +2033,25 @@ class SegmentLayout(unittest.TestCase):
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
                 launch.parse(pair)
         self.assertEqual(proto.reserve(dict(candidate="p_issue+cross",packed_decode=164,issue="d"*64)),unseen.SEAL5)
+
+    def test_scheduled_witness_only_uses_the_original_development_set(self):
+        from types import SimpleNamespace
+        import contextlib,io,launch
+        from moe_runs import commands
+        for name in ("p_duet","p_issue"):
+            a=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
+                cases=Path("primary"),reference=Path("s296-lock"),inputs=None,
+                print_only=True,candidate=name,tail=164,panel=None,prefix="q-",stage="witness")
+            cmd,proof=list(commands(a))
+            self.assertTrue(proof[2].endswith("witness_check.py"))
+            argv=cmd[3:]
+            opts=launch.parse(argv)
+            self.assertTrue(opts.value_audit and opts.telemetry)
+            self.assertFalse(opts.issue_serving)
+            self.assertEqual(opts.limit,16)
+            for add in ("--issue-serving","--code-census","--device-crossover","--factorial-product"):
+                with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                    launch.parse(argv[:-1]+[add,argv[-1]])
 
     def test_duet_issue_binding(self):
         from types import SimpleNamespace

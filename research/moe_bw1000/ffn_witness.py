@@ -16,9 +16,18 @@ END=sum(LENGTHS.values())
 assert END==7761 and END<WORDS
 
 
+ROUTE_ARMS=("p_top8+cross","p_issue+cross","p_duet+cross")
+
+
 def permitted(a):
+    # The two issued schedules can use the untimed witness only. They
+    # must never enter the M196 device-policy crossover or a scored panel.
+    checked=(a.arms==["s296",ROUTE_ARMS[0]] or
+             (a.arms in (["s296",ROUTE_ARMS[1]],["s296",ROUTE_ARMS[2]]) and
+              a.value_audit and a.telemetry and not (a.issue_serving or a.code_census
+                  or a.device_crossover or a.event_audit or a.factorial_product)))
     return (a.task=="natural" and a.limit==16 and a.audit_dev and
-            a.arms==["s296","p_top8+cross"] and a.packed_decode==164 and
+            checked and a.packed_decode==164 and
             a.decode_pair=="rgt" and a.pool_pairs==1 and not
             (a.panel or a.solo_decode or a.candidate_first or a.mirror_product or
              a.dev_crossover or a.primary_replica or a.profile_pair or a.selection_lock))

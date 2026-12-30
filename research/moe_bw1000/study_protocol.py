@@ -28,22 +28,25 @@ def reserve(identity):
 
 def issue_signature(plan):
     """Bind the two loaded ELFs and the static schedule. Ignore load durations."""
-    from ffn_issue_live import validate
     duet=plan["arms"]==["s296","p_duet+cross"]
     assert plan["issue_serving"] and (duet or plan["arms"]==["s296","p_issue+cross"])
     assert duet==("down_issue" in plan)
     assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit",
                    "mirror_product","dev_crossover","candidate_first","standalone"))
-    x=plan["gate_issue"]
-    bins=plan["proof"]["binaries"]
+    return projection_signature(plan["proof"]["binaries"],plan["gate_issue"],plan.get("down_issue"))
+
+
+def projection_signature(bins,x,down=None):
+    """Recompute the signed image metadata also from an operator replay."""
+    from ffn_issue_live import validate
     validate(x,{k:bins[k+"+cross"] for k in ("p_top8","p_issue")})
     fields=("before","after","code","input_code","lds","wave","vgprs","schedule")
     gate={k:x[k] for k in fields}
-    if duet:
+    if down is not None:
         from ffn_duet_live import validate as validate_down
-        down=plan["down_issue"]
         validate_down(down,{k:bins[k+"+cross"] for k in ("p_issue","p_duet")})
         return stamp(dict(gate=gate,down={k:down[k] for k in (*fields,"key","spills")}))
+    assert "p_duet+cross" not in bins
     return stamp(gate)
 
 

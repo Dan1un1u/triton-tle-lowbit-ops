@@ -170,6 +170,9 @@ def split(src):
     assert raw["complete"] and raw["arm"]=="ffn"
     plan=read(parent/"ffn-plan.json")
     assert not (raw.get("timing_ineligible") or plan.get("value_audit") or plan.get("device_crossover"))
+    if plan.get("issue_serving"):
+        from issue_receipt import verify_loaded
+        verify_loaded(parent,plan)
     check_graphs(raw,plan)
     if "ffn_driver.py" in plan["overlay"]:
         assert read(parent/"ffn-receipt.json")==dict(sha256=sha(src),complete=True)

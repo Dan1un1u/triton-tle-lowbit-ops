@@ -76,3 +76,26 @@ replay_moe single
 - 先按 [数据流](DATAFLOW.md) 定位修改点。每轮只改一个因素，提交到个人分支并干净检出，重做 `proof`，再看 `fixed` 和 `screen`。不要从其它提交复制编译缓存或借用其通过记录。
 
 正式评估见 RUNBOOK 末尾。先锁定一个候选，再跑完整原题组和未使用的独立题组。公开报告只含汇总。复现既有独立结果时，同一题组不能再次当作新留出集。
+
+## 调整投影发射顺序后的核验
+
+`p_issue` 和 `p_duet` 是两项独立研究。前者改变 Gate，后者在前者基础上改变 Down。禁止将开发模式同图交叉测量作为正式自然生成结果。面向单次复跑，沿用本页两个已核实的源码目录，在独立空工作区选定一个候选，并在该轮保持不变。
+
+~~~bash
+run_projection() {
+    python3 -B "$study/$m/moe_runs.py" --workspace "$root" --prefix "$prefix" \
+        --candidate "$arm" --tail 164 --ref-src "$src" --reference "$job" \
+        --gpu "$gpu" --cases "$cases" "$@"
+}
+run_projection capture
+run_projection proof
+run_projection counters
+run_projection fixed
+run_projection screen
+run_projection witness
+run_projection single
+~~~
+
+`witness` 单独运行原 16 条开发请求。保留同一套投影、Decode 和所有图节点的数值配置，额外插入探针，逐一对比 97536 个层步的十个字段。该进程不参与计时。正式的固定轨迹、初筛与单份部署不注入探针。若更换机器码、权重、题集、设备或捕获配置，原记录无法代替新一轮核验。只需开发复跑时到此为止，禁止用独立题调参。
+
+对于正式锁定后的研究结果，`collect_report.py WORKSPACE PREFIX NEW_OUTPUT_DIR --through fixed` 汇总实测记录。目标文件夹必须不存在。后续按评估进度用新的导出目录和 `primary`、`independent` 或 `rebuild` 复核。需要原实验主机可在无设备、无网络的容器内用同一镜像的 DTK 反汇编，不传输输入、权重或逐题生成文本。另一台机器只需 Python 即可执行 `python3 -B research_check.py --evidence EXPORTED_DIR --prefix PREFIX`。装载回执绑定每个进程的代码及元数据，派发审计确认四段各 48 层，后续 127 步图重放，单份部署另外核对与开发过程不同的内存上界。

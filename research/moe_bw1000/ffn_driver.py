@@ -192,7 +192,8 @@ def trial(engine,report,args,plan):
         assert report["ffn_graphs"]["diagnostic"] and not observing
         report["timing_ineligible"]=True
     if observing:
-        assert natural and len(cases)==16 and arms==["s296","p_top8+cross"]
+        from ffn_witness import ROUTE_ARMS
+        assert natural and len(cases)==16 and len(arms)==2 and arms[0]=="s296" and arms[1] in ROUTE_ARMS
         report.update(timing_ineligible=True,value_pairs=[])
     for i in range(-2*pools,len(cases)):
         if observing and i>=0:
@@ -394,7 +395,8 @@ def measure(engine,report,args):
     if plan.get("device_crossover"):
         from ffn_same_graph import collect
         collect(engine,report,args,plan,rpc,validate,bind)
-    elif plan.get("gate_issue") and plan["task"]=="natural" and not plan.get("issue_serving"):
+    elif plan.get("gate_issue") and plan["task"]=="natural" and not (
+            plan.get("issue_serving") or plan.get("value_audit")):
         from ffn_issue_study import collect
         collect(engine,report,args,plan,rpc,validate,bind)
     elif plan.get("factorial_product"):

@@ -54,7 +54,8 @@ def extract(f):
                  fixture=raw.get("index",raw.get("capture")),bus=raw["bus"])
     for k in ("library","so","code","layers","steps","batch","diagnostic","diagnostic_only",
               "reference","binaries","libraries","py","model_load","rates","fragments","alternative","controls",
-              "accepted","inverse","rounding","compiler","target","knobs","col_gate","col_down"):
+              "accepted","inverse","rounding","compiler","target","knobs","col_gate","col_down",
+              "selection_edge","gate_issue","down_issue"):
         if k in raw: compact[k]=raw[k]
     by=defaultdict(list)
     if isinstance(raw.get("tests"),list) and raw["tests"]:
@@ -62,7 +63,8 @@ def extract(f):
         for row in raw["tests"]:
             i=str(row["site"])
             checks[i]={k:row[k] for k in ("checks","errors","verified","timed_output_exact",
-                           "alloc_bytes","first_use_s","load","post_probe_peak_bytes","tile_count") if k in row}
+                           "alloc_bytes","first_use_s","load","post_probe_peak_bytes","tile_count",
+                           "selection_bits") if k in row}
             for name,v in row.items():
                 if isinstance(v,dict) and "limits" in v:
                     checks[i][name]={n:v[n] for n in ("limits","occupancy_in_asm","exact")}

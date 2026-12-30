@@ -241,7 +241,7 @@ def parse(argv=None):
             p.error("same-graph diagnostic requires a telemetry-enabled 16-prompt development run without an observer")
     if a.value_audit:
         from ffn_witness import permitted
-        if not permitted(a): p.error("Decode value checks require the two matched 16-prompt M183 development captures")
+        if not permitted(a): p.error("Decode value checks require two matched 16-prompt development captures")
     return a
 
 

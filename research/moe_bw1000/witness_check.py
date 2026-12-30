@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 
-from ffn_witness import verify,LENGTHS
+from ffn_witness import verify,LENGTHS,ROUTE_ARMS
 
 
 def digest(path):
@@ -22,7 +22,14 @@ def identify(job,observer):
     assert p["study"]["verified"] and not p["study"]["extra_files"]
     assert p["task"]=="natural" and p["audit_dev"] and not p.get("panel")
     assert p["packed_decode"]==164 and p["decode_pair"]=="rgt"
-    assert p["arms"]==r["arms"]==["s296","p_top8+cross"] and not p["standalone"]
+    assert p["arms"]==r["arms"] and not p["standalone"]
+    first,second=p["arms"]
+    assert first=="s296" and second in ROUTE_ARMS
+    if second in ROUTE_ARMS[1:]:
+        from issue_receipt import verify_loaded
+        assert bool(p.get("issue_serving"))==bool(not observer)
+        assert not (p.get("device_crossover") or p.get("event_audit"))
+        verify_loaded(job,p)
     assert r["complete"] and r["natural"] and len(r["samples"])==32
     assert bool(p.get("value_audit"))==bool(r.get("timing_ineligible"))==observer
     assert read(job/"ffn-receipt.json")==dict(complete=True,sha256=digest(job/"requests.json"))
@@ -56,6 +63,14 @@ def check(observed,timed):
     assert (observed/"device.txt").read_bytes()==(timed/"device.txt").read_bytes()
     p,g,x,r=identify(observed,True)
     t,h,y,_=identify(timed,False)
+    assert p["arms"]==t["arms"]
+    if p["arms"][1] in ROUTE_ARMS[1:]:
+        from issue_receipt import verify_loaded
+        assert p["study"]==t["study"] and p["overlay"]==t["overlay"]
+        assert p["proof"]==t["proof"] and p["decode_checked"]==t["decode_checked"]
+        # Timestamps of compilation need not match. Compare the signed
+        # schedules, the device images and the actual loaded control ABI.
+        assert verify_loaded(observed,p)==verify_loaded(timed,t)
     assert p["study"]["source"]==t["study"]["source"] or t["study"]["source"].startswith("ea4b216dd7e2")
     assert x==y and len(x)==16 and p["ref"]==t["ref"]
     assert p["proof"]["libraries"]==t["proof"]["libraries"]

@@ -1,4 +1,4 @@
-"""Reconcile the public M183 MoE evidence on a CPU with Python 3.10+.
+"""Reconcile the public M183 and scheduled-projection MoE evidence on a CPU with Python 3.10+.
 
 These checks tie records to one execution identity. They cannot replace a
 replay of the private data. No report is produced from partial evidence
@@ -7,21 +7,23 @@ unless an explicit --through stage is requested.
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from statistics import fmean
 
 from evidence_review import bind, near
 from milestone import combine, timings, vendor
-from study_protocol import stamp
+from study_protocol import stamp, projection_signature, reserve
 
 STAGES = ("fixed", "primary", "independent", "rebuild")
 ARM = "p_top8+cross"
 RECIPE = ARM.split("+")[0]
 
 
-def audit_operator(lock, fixed, op, dec, co, elf):
+def audit_operator(lock, fixed, op, dec, co, elf, arm=ARM):
+    recipe = arm.removesuffix("+cross")
     identity = lock["identity"]
-    assert identity["candidate"] == ARM and identity["decode_pair"] == "rgt"
+    assert identity["candidate"] == arm and identity["decode_pair"] == "rgt"
     assert identity["packing"] == [16, 64] and identity["packed_decode"] == 164
     assert lock["allowed_capture_pairs"] == 1
     assert fixed["source"] == lock["precheck"]["fixed"]
@@ -39,10 +41,21 @@ def audit_operator(lock, fixed, op, dec, co, elf):
     assert merged == identity["hip"]
     assert dec["checks"]["rgt"] == [0] * 12 and co["checks"]["forward_p"] == [0] * 8
     b = op["binaries"]
-    assert stamp({"s296": b["s296"], ARM: b[RECIPE]}) == identity["code"]
-    assert b[RECIPE] == b["p_u1"] and op["reference"] == b["s296"]
+    assert b["p_top8"] == b["p_u1"] and op["reference"] == b["s296"]
+    assert recipe in ("p_top8", "p_issue", "p_duet") and arm == recipe + "+cross"
+    proof = {"s296": b["s296"], "p_top8+cross": b["p_top8"]}
+    if arm != ARM:
+        proof["p_issue+cross"] = b["p_issue"]
+        if recipe == "p_duet":
+            proof[arm] = b[recipe]
+        assert ("down_issue" in op) == (recipe == "p_duet")
+        assert all(t["selection_bits"] == [0]*8 for t in op["site_checks"].values())
+        assert projection_signature(proof,op["gate_issue"],op.get("down_issue")) == identity["issue"]
+    else:
+        assert "issue" not in identity
+    assert stamp(proof) == identity["code"] and reserve(identity) == lock["independent"]
     audit = fixed["projection_audit"]
-    assert audit["arm"] == ARM and audit["binaries"] == b[RECIPE]
+    assert audit["arm"] == arm and audit["binaries"] == b[recipe]
     assert audit["pitch"] == {"calls": 192, "stride": 2112}
     assert audit["down_panel"] == {"calls": 192, "mode": 60}
     assert audit["selection"] == dict(variant=8, calls=192, checked=192, sha256=merged["ffn_top8"])
@@ -65,28 +78,28 @@ def audit_operator(lock, fixed, op, dec, co, elf):
         assert overrides[key]["library"] == merged[lib] == elf["binary"][lib]["library"]
     checks = op["site_checks"]
     assert set(checks) == {"0", "60", "120", "191"}
-    assert all(d["checks"][RECIPE]["exact"] and d["timed_output_exact"] for d in checks.values())
-    peak = max(d["checks"][RECIPE]["output_l2"] for d in checks.values())
-    assert 0 <= peak < .01 and vendor(op, RECIPE)
+    assert all(d["checks"][recipe]["exact"] and d["timed_output_exact"] for d in checks.values())
+    peak = max(d["checks"][recipe]["output_l2"] for d in checks.values())
+    assert 0 <= peak < .01 and vendor(op, recipe)
     return peak
 
 
-def audit_observer(lock, dev, witness):
+def audit_observer(lock, dev, witness, arm=ARM):
     assert witness["verified"] and witness["timing_ineligible"] and witness["development_only"]
     assert dev["source"] == witness["timed_receipt"] == lock["precheck"]["development"]
     assert witness["observer_commit"] == witness["timed_commit"] == lock["identity"]["source"]
     assert witness["identical_projection_binaries"] and witness["identical_overrides"]
     assert not witness["changed_overlay"]
-    assert witness["prompts"] == dev["arms"][ARM]["same_as_s296"] == 16
+    assert witness["prompts"] == dev["arms"][arm]["same_as_s296"] == 16
     assert witness["replays"] == dev["replays"] == 127 and witness["layers"] == 48
     assert witness["comparisons"] == 16 * 48 * 127
     assert set(witness["unequal_words"]) == set(witness["matched_fields"])
     assert len(witness["matched_fields"]) == 10 and not any(witness["unequal_words"].values())
 
 
-def audit_panel(lock, agg, blocks, panel):
-    arm = bind(lock, agg, blocks, panel)
-    assert arm == ARM and agg["bus"] == lock["precheck"]["bus"]
+def audit_panel(lock, agg, blocks, panel, arm=ARM):
+    assert bind(lock, agg, blocks, panel) == arm
+    assert agg["bus"] == lock["precheck"]["bus"]
     stats = agg["summary"]
     assert stats["same_sequences"] == 384 and agg["sequence_test"]
     native = stats["pairs"][arm + "_vs_native"]["tasks"]["all"]
@@ -116,17 +129,18 @@ def registration_sha(lock):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def audit_rebuild(lock, op, clean, rebuilt):
+def audit_rebuild(lock, op, clean, rebuilt, arm=ARM):
+    recipe = arm.removesuffix("+cross")
     identity = lock["identity"]
     assert clean["verified"] and clean["identical_archives"]
-    assert clean["recipe"] == RECIPE and clean["mode"] == "164"
+    assert clean["recipe"] == recipe and clean["mode"] == "164"
     assert clean["tensors"]["archives"] == 6 and clean["tensors"]["different"] == 0
     assert clean["identity"]["ref"]["source"] == identity["s296"]
     assert clean["identity"]["study"]["source"] == identity["source"]
     assert clean["identity"]["study"]["tree"] == identity["checkout_tree"]
     assert clean["identity"]["study"]["raw_sha256"] == identity["raw_sha256"]
     assert clean["first"] == clean["second"] and clean["first"]["decode_sites"] == 508
-    assert clean["libraries"] == identity["hip"] and clean["binaries"] == op["binaries"][RECIPE]
+    assert clean["libraries"] == identity["hip"] and clean["binaries"] == op["binaries"][recipe]
     for key, k in (("op", "op"), ("dec", "decode"), ("co", "shared")):
         first, second = clean["records"][key]
         lab = rebuilt[key]
@@ -139,15 +153,15 @@ def audit_rebuild(lock, op, clean, rebuilt):
     assert rebuilt["dec"]["checks"]["rgt"] == [0] * 12
     assert rebuilt["co"]["checks"]["forward_p"] == [0] * 8
     for key, row in rebuilt["op"]["site_checks"].items():
-        assert row["checks"][RECIPE] == op["site_checks"][key]["checks"][RECIPE]
+        assert row["checks"][recipe] == op["site_checks"][key]["checks"][recipe]
         assert row["timed_output_exact"]
-    return {k: v["ratio"] for k, v in vendor(rebuilt["op"], RECIPE, materialized=True).items()}
+    return {k: v["ratio"] for k, v in vendor(rebuilt["op"], recipe, materialized=True).items()}
 
 
-def audit_replica(lock, primary, solo):
+def audit_replica(lock, primary, solo, arm=ARM):
     identity = lock["identity"]
     assert not solo["development"] and solo["source"] == identity["source"]
-    assert solo["name"] == ARM and solo["graph_replays"] == 127
+    assert solo["name"] == arm and solo["graph_replays"] == 127
     assert solo["proof"] == identity["op"]
     assert solo["paired_sha256"] != solo["solo_sha256"]
     assert solo["binding"] == dict(registration=registration_sha(lock), primary=solo["paired_sha256"],
@@ -162,7 +176,7 @@ def audit_replica(lock, primary, solo):
     compared = solo["checked"]
     assert set(compared) == {"paired", "standalone"}
     for label, r in {**compared, "s296": solo["paired_s296"]}.items():
-        baseline = primary["summary"]["arms"]["s296" if label == "s296" else ARM]
+        baseline = primary["summary"]["arms"]["s296" if label == "s296" else arm]
         assert r["n"] == 384 and r["bus"] == primary["bus"]
         if label != "s296":
             assert r["identical_to_s296"] == 384
@@ -178,18 +192,18 @@ def audit_replica(lock, primary, solo):
     return compared["standalone"]["mean_ms"]
 
 
-def audit_resources(lock, solo, costs, sensors):
+def audit_resources(lock, solo, costs, sensors, arm=ARM, prefix="m183r"):
     """Bind requests, telemetry and binary receipts before comparing allocations."""
     identity = lock["identity"]
     builds = costs["build"]
     assert {k: b["binary"] for k, b in builds.items()} == identity["hip"]
-    keys = {"m183rdpair", "m183rxpair", "m183rdeploy"}
+    keys = {prefix+"dpair", prefix+"xpair", prefix+"deploy"}
     assert costs["runs"].keys() == sensors.keys() == keys
     raw = set()
     memory = {}
     for key in sorted(keys):
         session, info = costs["runs"][key], sensors[key]
-        alone = key == "m183rdeploy"
+        alone = key == prefix+"deploy"
         assert session["study"] == info["study"] == identity["source"]
         assert info["source"] == session["requests"] and info["trace"] == session["device"]
         raw.add(info["source"])
@@ -200,9 +214,9 @@ def audit_resources(lock, solo, costs, sensors):
         if alone:
             assert session["packing"] == solo["packing"]
             assert info["source"] == solo["solo_sha256"]
-        elif key == "m183rdpair":
+        elif key == prefix+"dpair":
             assert info["source"] == solo["paired_sha256"]
-        assert set(info["arm"]) == ({ARM} if alone else {"s296", ARM})
+        assert set(info["arm"]) == ({arm} if alone else {"s296", arm})
         for sections in info["arm"].values():
             assert set(sections) == {"prefill", "decode"}
             for section in sections.values():
@@ -218,37 +232,81 @@ def audit_resources(lock, solo, costs, sensors):
                 build_and_isa_s=sum(item["seconds_with_isa"] for item in builds.values()))
 
 
-def check(directory, through="rebuild"):
+def audit_loads(lock, op, witness, data, prefix, through):
+    from issue_receipt import checked_metadata
+    identity = lock["identity"]
+    arm = identity["candidate"]
+    control = {"gate": checked_metadata(op["gate_issue"])}
+    if arm == "p_duet+cross":
+        control["down"] = checked_metadata(op["down_issue"])
+    assert through in STAGES
+    jobs = {"op": ("lab",0), "ab": ("fixed",16), "nat": ("natural",16),
+            "one": ("fixed",12), "onenat": ("natural",16), "witness": ("natural",16)}
+    receipts = {"op": identity["op"], "ab": lock["precheck"]["fixed"],
+                "nat": lock["precheck"]["development"], "witness": witness["observed_receipt"]}
+    if through != "fixed":
+        jobs["dpair"] = ("natural",384)
+    if through in ("independent","rebuild"):
+        jobs["xpair"] = ("natural",384)
+    if through == "rebuild":
+        jobs.update(cop=("lab",0),deploy=("natural",384))
+    seen = set()
+    for name, (task,n) in jobs.items():
+        info = data[prefix+name]
+        solo = name in ("one","onenat","deploy")
+        assert info["standalone"] == solo and info["value_audit"] == (name == "witness")
+        assert info["serving"] == (task != "lab" and name != "witness")
+        assert info["task"] == task and info["source"] == identity["source"]
+        assert info["components"] == control
+        expected = {} if n == 0 else {arm:n} if solo else {"s296":n,arm:n}
+        assert info["counts"] == expected and len(info["evidence"]) == 64
+        assert info["evidence"] not in seen
+        seen.add(info["evidence"])
+        if name in receipts:
+            assert info["evidence"] == receipts[name]
+    return len(seen)
+
+
+def check(directory, through="rebuild", prefix="m183r"):
     if not __debug__:
         raise RuntimeError("run without -O")
+    assert re.fullmatch(r"[A-Za-z0-9_-]{1,48}",prefix)
     def read(tag):
         return json.loads((directory / (tag + ".json")).read_bytes())
     def get(tail):
-        return read("m183r" + tail)
+        return read(prefix + tail)
     lock, fixed, op, trace = map(get, ("selection", "ab", "op-op", "ab-timing"))
-    peak = audit_operator(lock, fixed, op, get("dec-op"), get("co-op"), get("co-elf"))
-    audit_observer(lock, get("dev"), read("m191-witness"))
+    arm = lock["identity"]["candidate"]
+    if prefix == "m183r":
+        assert arm == ARM
+    else:
+        assert arm in ("p_issue+cross","p_duet+cross")
+    peak = audit_operator(lock, fixed, op, get("dec-op"), get("co-op"), get("co-elf"), arm)
+    witness = read("m191-witness") if arm == ARM else get("-witness")
+    audit_observer(lock, get("dev"), witness, arm)
     t = timings(fixed, trace)
-    out = dict(through=through, source=t["study"], candidate=ARM, peak_l2=peak,
+    out = dict(through=through, source=t["study"], candidate=arm, peak_l2=peak,
                fixed_saved_ms=t["saved_ms"]["fixed_mean_ms"],
                prefill_layer_chunks=192, observed_decode_layer_steps=16 * 48 * 127)
+    if arm != ARM:
+        out["loaded_jobs"] = audit_loads(lock,op,witness,get("-loads"),prefix,through)
     if through == "fixed":
         return out
     p = get("d-aggregate")
-    out["primary"] = audit_panel(lock, p, get("drobust"), "primary")
+    out["primary"] = audit_panel(lock, p, get("drobust"), "primary", arm)
     if through == "primary":
         return out
-    out["independent"] = audit_panel(lock, get("x-aggregate"), get("xrobust"), "independent")
+    out["independent"] = audit_panel(lock, get("x-aggregate"), get("xrobust"), "independent", arm)
     if through == "independent":
         return out
     assert through == "rebuild"
     result = combine(fixed, trace, op, get("-pmc"), get("-dpmc"))
     assert result == get("-accounting")
     rebuilt = {key: get("c" + key + "-op") for key in ("op", "dec", "co")}
-    out["clean_ratios"] = audit_rebuild(lock, op, get("rebuild"), rebuilt)
+    out["clean_ratios"] = audit_rebuild(lock, op, get("rebuild"), rebuilt, arm)
     solo = get("deploy")
-    out["clean_single_ms"] = audit_replica(lock, p, solo)
-    out["resources"] = audit_resources(lock, solo, get("-formal-cost"), get("-sensors"))
+    out["clean_single_ms"] = audit_replica(lock, p, solo, arm)
+    out["resources"] = audit_resources(lock, solo, get("-formal-cost"), get("-sensors"), arm, prefix)
     return out
 
 
@@ -256,5 +314,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, default=Path(__file__).with_name("evidence"))
     parser.add_argument("--through", choices=STAGES, default="rebuild")
+    parser.add_argument("--prefix",default="m183r")
     args = parser.parse_args()
-    print(json.dumps(check(args.evidence, args.through), indent=2, allow_nan=False))
+    print(json.dumps(check(args.evidence, args.through, args.prefix), indent=2, allow_nan=False))
