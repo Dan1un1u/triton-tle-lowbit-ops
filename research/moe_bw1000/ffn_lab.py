@@ -343,6 +343,7 @@ def main():
     parser.add_argument("--e4m5",action="store_true",help="M181 read activation scales in the receiver, 10-bit messages")
     parser.add_argument("--step-tail",action="store_true",help="M225 shared bias in the actual 128-consumer Decode handoff")
     parser.add_argument("--column-owner",action="store_true",help="M229 four waves with unique weight ownership")
+    parser.add_argument("--encode-depth",action="store_true",help="M236 same ELF and pointers, cap resident workgroups")
     parser.add_argument("--step-grid",action="store_true",help="M222 BF16 rows with the stored S296 scale")
     parser.add_argument("--ratio-grid",action="store_true",help="M163 verify integer codes over the BF16 exponent range")
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
@@ -476,6 +477,9 @@ def main():
     if args.column_owner:
         from ffn_column_owner import study
         return study(paths,report,args,load,oracle,check)
+    if args.encode_depth:
+        from ffn_encode_depth import study
+        return study(paths,report,args,load)
     if args.step_grid:
         from ffn_step_device import study
         return study(paths,report,args,load,oracle,check)
