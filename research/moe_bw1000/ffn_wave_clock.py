@@ -40,13 +40,14 @@ def tag(text,arguments,waves):
     prefix=f"""	s_memrealtime s[{a}:{b}]
 	s_mov_b64 s[{c}:{d}], s[4:5]
 	v_readfirstlane_b32 s{f}, v0
-	s_lshl_b32 s{e}, s6, {7 if waves==8 else 6}
+	s_lshl_b32 s{e}, s6, {8 if waves==8 else 7}
 	s_and_b32 s{f}, s{f}, {(waves-1)*64}
-	s_lshr_b32 s{f}, s{f}, 2
+	s_lshr_b32 s{f}, s{f}, 1
 	s_add_u32 s{e}, s{e}, s{f}
 	s_waitcnt lgkmcnt(0)
 """
     suffix=f"""	s_memrealtime s[2:3]
+	s_getreg_b32 s4, hwreg(HW_REG_HW_ID)
 	s_load_dwordx2 s[0:1], s[{c}:{d}], {arguments*8}
 	s_mov_b64 exec, 1
 	v_mov_b32_e32 v0, s{e}
@@ -56,6 +57,8 @@ def tag(text,arguments,waves):
 	v_mov_b32_e32 v3, s2
 	v_mov_b32_e32 v4, s3
 	global_store_dwordx4 v0, v[1:4], s[0:1]
+	v_mov_b32_e32 v1, s4
+	global_store_dword v0, v1, s[0:1] offset:16
 """
     for j in ends:lines[j]=suffix+lines[j]
     lines[begin]=prefix+lines[begin]
@@ -90,3 +93,62 @@ def area(pairs,cu,bound,waves):
     return dict(span_ticks=span,integral_wave_ticks=area,
                 waves=len(pairs),mean=area/(cu*span),max_global=peak,
                 share_of_bound=area/(cu*span*bound))
+
+def placement(rows,cu,waves,driver,maximum,shared,total_lds):
+    """Bracket only. Keep the tested driver prediction separate from hard limits.
+
+    The gfx9 HW_ID interpretation is a hypothesis. Retain it only when every
+    block agrees on a location, all CUs are present, no two intervals on the
+    same hardware slot overlap and the independent LDS ceiling holds.
+    """
+    assert len(rows)%waves==0 and rows and shared>0
+    assert all(z==-1 and hw>>32==-1 for _,_,hw,z in rows)
+    raw=[hw&0xffffffff for _,_,hw,_ in rows]
+    assert 0xffffffff not in raw
+    cap=min(maximum,(total_lds//shared)*waves)
+    bracket=area([(a,b) for a,b,_,_ in rows],cu,maximum,waves)
+    bracket.pop("share_of_bound")
+    result=dict(**bracket,driver_prediction=driver,hard_cap=cap,above_prediction=bracket["max_global"]>cu*driver,
+                placement_checked=False)
+    # Never join intervals from separate CUs to infer a local maximum.
+    # Accept only a partition validated independently through identities.
+    mask_counts={}
+    for bits in (7,8,9,10,12,16,22):
+        mask=(1<<bits)-1
+        units=[(x>>10)&mask for x in raw]
+        ids=set(units)
+        mask_counts[bits]=len(ids)
+        if len(ids)!=cu: continue
+        if any(len(set(units[k:k+waves]))!=1 for k in range(0,len(rows),waves)): continue
+        placements={k:[] for k in ids}
+        slots=set()
+        for i,(a,b,_,_) in enumerate(rows):
+            slot=((raw[i]>>8)&3)*16+(raw[i]&15)
+            placements[units[i]].append((a,b,slot))
+            slots.add(slot)
+        conflicts=0
+        maximum_seen=0
+        distinct=0
+        times=[]
+        for loc,hist in placements.items():
+            ends={}
+            events=[]
+            for a,b,key in sorted(hist):
+                if ends.get(key,0)>a: conflicts+=1
+                ends[key]=b
+                events.append((a,1))
+                events.append((b,-1))
+            count=0
+            for _,delta in sorted(events):
+                count+=delta
+                maximum_seen=max(maximum_seen,count)
+            distinct=max(distinct,len(ends))
+            times.append(max(b for a,b,_ in hist)-min(a for a,b,_ in hist))
+        result.update(mask_bits=bits,slot_conflicts=conflicts,slot_count=distinct,
+                      peak_per_location=maximum_seen,unique_slots=len(slots),
+                      local_weighted=bracket["integral_wave_ticks"]/sum(times))
+        if conflicts==0 and maximum_seen<=cap and distinct<=maximum:
+            result.update(placement_checked=True)
+            break
+    result["mask_counts"]=mask_counts
+    return result

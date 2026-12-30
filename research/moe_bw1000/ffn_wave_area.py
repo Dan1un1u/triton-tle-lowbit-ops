@@ -18,7 +18,7 @@ from ffn_pitch import normalize
 from ffn_residency import Program,P
 from ffn_step_device import coded
 from ffn_isa import inspect
-from ffn_wave_clock import area,tag
+from ffn_wave_clock import placement,tag
 from ffn_compiler_ab import code_hash
 from mix_norm import _merged_norm
 import ffn_ops as ops
@@ -70,7 +70,7 @@ def sample(key,base,n,inputs,ref,r,args):
                 expected=expected[:,:2048]
             assert torch.equal(y.view(torch.uint8),expected.view(torch.uint8)),key
 
-    stamp=torch.full((n*waves+128,2),-1,device="cuda",dtype=torch.int64)
+    stamp=torch.full((n*waves+128,4),-1,device="cuda",dtype=torch.int64)
     mark=stamp[64:-64]
     assert mark.is_contiguous() and mark.data_ptr()%16==0
     a=Program(base,n,inputs,dst)
@@ -95,12 +95,15 @@ def sample(key,base,n,inputs,ref,r,args):
                 events["probe_"+str(v)]()
                 data=mark.tolist()
                 assert torch.all(stamp[:64]==-1) and torch.all(stamp[-64:]==-1)
-                result=area(data,cu,a.limits[str(v)]["waves"],waves)
+                result=placement(data,cu,waves,a.limits[str(v)]["waves"],
+                     r["device"]["max_threads_per_multi_processor"]//64,v,r["device"]["shared_memory_per_block"])
+                if not turn:
+                    print("bracket",key,v,result,flush=True)
                 intervals[str(v)].append(result)
         same()
         print("M247",key,"time",timing["median_us"],
               "observed",[(k,round(t[0]["mean"],2)) for k,t in intervals.items()],flush=True)
-        return dict(launches=timing,limits=a.limits,intervals=intervals,exact=True,guard_words=256)
+        return dict(launches=timing,limits=a.limits,intervals=intervals,exact=True,guard_words=512)
     finally:
         a.close()
         b.close()

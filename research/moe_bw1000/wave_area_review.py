@@ -37,7 +37,7 @@ def review(job,source):
             probes=[]
             windows=[]
             for v in rows:
-                assert v["limits"][l]==c and v["guard_words"]==256 and v["exact"]
+                assert v["limits"][l]==c and v["guard_words"]==512 and v["exact"]
                 hist=summary.timing(v["launches"])
                 assert v["launches"]["graph_batch"]==3 and v["launches"]["graph_replay_verified"]
                 original.append(st.median(hist["normal_"+l]))
@@ -46,9 +46,19 @@ def review(job,source):
                 for s in v["intervals"][l]:
                     assert s["waves"]==n*base["waves"]
                     assert s["mean"]==s["integral_wave_ticks"]/(cu*s["span_ticks"])
-                    assert 0<s["mean"]<=s["max_global"]/cu<=c["waves"]
+                    assert 0<s["mean"]<=s["max_global"]/cu<=x["device"]["max_threads_per_multi_processor"]//64
+                    assert c["waves"]==s["driver_prediction"]
+                    assert s["above_prediction"]==(s["max_global"]>cu*c["waves"])
+                    assert s["hard_cap"]==min(x["device"]["max_threads_per_multi_processor"]//64,
+                                              (x["device"]["shared_memory_per_block"]//int(l))*base["waves"])
+                    if s["placement_checked"]:
+                        assert s["slot_conflicts"]==0 and s["peak_per_location"]<=s["hard_cap"]
+                        assert s["mask_counts"][str(s["mask_bits"])]==cu
                     windows.append(s)
-            metrics[l]=dict(bound=c["waves"],stock_us=original,probe_us=probes,
+            valid=all(t["placement_checked"] for t in windows)
+            metrics[l]=dict(driver=c["waves"],valid=valid,stock_us=original,probe_us=probes,
+                            above_prediction=sum(t["above_prediction"] for t in windows),
+                            local_waves=st.median(t["local_weighted"] for t in windows) if valid else None,
                             wave_intervals=windows,median_waves=st.median(t["mean"] for t in windows),
                             probe_time_ratio=st.mean(probes)/st.mean(original))
     return out

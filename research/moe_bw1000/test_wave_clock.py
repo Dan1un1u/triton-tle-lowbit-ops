@@ -1,5 +1,5 @@
 import unittest
-from ffn_wave_clock import area,tag
+from ffn_wave_clock import area,tag,placement
 
 
 def text():
@@ -28,6 +28,17 @@ class TestClock(unittest.TestCase):
         self.assertEqual((q["integral_wave_ticks"],q["mean"],q["max_global"]),(16,2.,2))
         for bad in ([(1,2),(1,2)],[(1,2),(2,2)],[(-1,2),(2,3)]):
             with self.assertRaises(AssertionError):area(bad,1,1,2)
+
+    def test_conservative_prediction(self):
+        def row(a,b,unit,slot):
+            return a,b,(unit<<10)+slot-(1<<32),-1
+        values=[row(10,14,i,v) for i in range(2) for v in range(4)]
+        report=placement(values,2,2,2,4,16,64)
+        self.assertTrue(report["above_prediction"] and report["placement_checked"])
+        self.assertEqual(report["local_weighted"],4)
+        # A matching histogram is insufficient if a slot is double booked.
+        values[1]=values[0]
+        self.assertFalse(placement(values,2,2,2,4,16,64)["placement_checked"])
 
     def test_overlay(self):
         a,s=tag(text(),3,4)
