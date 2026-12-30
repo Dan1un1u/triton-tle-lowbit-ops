@@ -333,6 +333,7 @@ def main():
     parser.add_argument("--relative",action="store_true",help="M177 12-bit Down messages using the pre-existing activation scale")
     parser.add_argument("--continuous",action="store_true",help="M179 compare direct encoding with a rounded BF16 bridge")
     parser.add_argument("--e4m5",action="store_true",help="M181 read activation scales in the receiver, 10-bit messages")
+    parser.add_argument("--step-grid",action="store_true",help="M222 BF16 rows with the stored S296 scale")
     parser.add_argument("--ratio-grid",action="store_true",help="M163 verify integer codes over the BF16 exponent range")
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
     parser.add_argument("--direct-peak",action="store_true",help="M164 bitwise quotient and direct ratio pairs")
@@ -447,6 +448,9 @@ def main():
     if args.transport:
         from ffn_return_test import study
         return study(paths,report,args,load)
+    if args.step_grid:
+        from ffn_step_device import study
+        return study(paths,report,args,load,oracle,check)
     if args.ratio_grid:
         from ffn_ratio_device import study
         return study(report)
