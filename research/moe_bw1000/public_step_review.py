@@ -32,6 +32,7 @@ def main(job,baseline):
         blocks.append(samples)
         result["public_step"].append({k:y for k,y in v.items() if k!="timing"})
     result["matched"]={}
+    result["public_time"]=summary.summarize(blocks)
     for k in blocks[0]:
         if k.startswith("old_"):
             new=k.replace("old_","shared_")
