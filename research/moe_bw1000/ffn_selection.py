@@ -151,7 +151,7 @@ def matched(d,report,stats,batches,burst):
     stats["selection_bits"]=differences(test,original)
     assert stats["selection_bits"]==[0]*8
     from ffn_recipe import COL_GATE,COL_DOWN
-    matched_arms=("p_top8","p_issue",*COL_GATE,*COL_DOWN)
+    matched_arms=("p_top8","p_issue","p_duet",*COL_GATE,*COL_DOWN)
     def call(arm):
         mass,ids,*prepared=execute(d["logits"],8 if arm in matched_arms else -1,True)
         return routed(dict(batches[arm],weights=mass),arm,ids,prepared=prepared)[-1]

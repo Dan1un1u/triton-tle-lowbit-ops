@@ -42,11 +42,12 @@ def commands(a):
     isolate=name!="pd16" and a.tail%4==0
     arms=["s296","tier61"]+(["pd16"] if isolate else [])+[name]
     product=a.tail==164
-    if name in ("p_top8","p_issue"):
+    if name in ("p_top8","p_issue","p_duet"):
         arms.insert(-1,"p_u1")
-        if name=="p_issue": arms.insert(-1,"p_top8")
+        if name in ("p_issue","p_duet"): arms.insert(-1,"p_top8")
+        if name=="p_duet": arms.insert(-1,"p_issue")
         if not product: raise ValueError("use the qualified product reader with Top8")
-    serving=("--issue-serving",) if name=="p_issue" else ()
+    serving=("--issue-serving",) if name in ("p_issue","p_duet") else ()
     proof=("--op-proof",path("op"),"--decode-proof",path("dec"),
            "--packed-decode",mode,"--compact-proof",path("co"))
     pairs=("--telemetry",*serving,"--arms","s296",name+"+cross","--decode-pair","rgt",*proof)

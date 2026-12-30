@@ -319,7 +319,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,
                 global_num_experts=128,use_shuffle=sh,solution_id=sol,routed_scaling_factor=d["factor"])
         def selected(arm="s296"):
             c,s=encode(x,arm)
-            if arm in ("p_top8","p_issue"):
+            if arm in ("p_top8","p_issue","p_duet"):
                 mass,path,*packet=execute(scores,8,True)
                 batch=dict(batches[arm],x=c,xs=s,weights=mass)
                 return routed(batch,arm,path,prepared=packet)[-1].half()

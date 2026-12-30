@@ -1,0 +1,80 @@
+"""M215. Keep the M197 Gate. Change only the Down prefetch distance.
+
+This adapter handles Z=1, contiguous P16/K64 Down with the fused row and
+column scale readout. Stamp wraps the single call that runs on the device.
+"""
+from functools import lru_cache
+from pathlib import Path
+import json
+import time
+
+from ffn_hcu_banks import edit
+from ffn_issue_live import assemble,OPTIONS as GATE_OPTIONS
+
+IMAGE="down-issue.hsaco"
+GRID=(639*8,1,1)
+OPTIONS=dict(GATE_OPTIONS,sched_latency="mmac5-ds10")
+CONTROL="78d1f5f4f35f68c33f7bd5fa4bc4ded15fb4393286e72ac75d920a34aac80c04"
+SCHEDULE="delay4"
+TARGET="3fd649d43e0068d727e866d4136f0a446d72fa277df9770abf55153c3907912d"
+
+
+def validate(v,binaries):
+    before=binaries["p_issue"]
+    after=binaries["p_duet"]
+    assert before.keys()==after.keys()
+    assert {k for k in before if before[k]!=after[k]}=={"down"}
+    assert v["before"]==before["down"]["sha256"] and v["after"]==after["down"]["sha256"]
+    assert len(v["before"])==len(v["after"])==64 and v["before"]!=v["after"]
+    assert v["input_code"]==CONTROL and v["code"]==TARGET and v["key"]==SCHEDULE
+    assert v["lds"]==32768 and v["wave"]==64 and v["spills"]==after["down"]["spills"]==0
+    assert v["vgprs"]==after["down"]["vgprs"]==159
+    s=v["schedule"]
+    assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(4,4,12,33,"stream8")
+    assert s["barrier_pairs"]==11 and s["extra_registers"]==36
+
+
+@lru_cache(maxsize=1)
+def compiled(base):
+    import torch
+    assert not torch.cuda.is_current_stream_capturing()
+    plan=json.loads(Path("ffn-plan.json").read_bytes())
+    k,rec=assemble(base,Path("."),plan,operation="down",symbol="_store4_pair",
+                   options=OPTIONS,control=CONTROL,expected=TARGET,transform=edit,
+                   key=SCHEDULE,image_name=IMAGE)
+    start=time.perf_counter()
+    run=k[GRID]
+    rec.update(key=SCHEDULE,vgprs=k.n_regs,spills=k.n_spills,load_s=time.perf_counter()-start)
+    assert k.n_spills==0 and k.n_regs==159
+    if plan["task"]!="lab":
+        assert all(rec[k]==plan["down_issue"][k] for k in rec if not k.endswith("_s"))
+    Path("ffn-down-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")
+    k.down_issue=rec
+    return k,run
+
+
+class Issue:
+    def __getitem__(self,grid):
+        assert tuple(grid)==GRID
+        def launch(*args):
+            from ffn_scaled import _store4_pair
+            assert len(args)==7 and args[-1]==1
+            base=_store4_pair.warmup(*args,grid=GRID,num_warps=8,num_stages=2,
+                                     sched_latency="mmac5-ds10",enable_fp_fusion=False)
+            k,run=compiled(base)
+            run(*args)
+            return k
+        return launch
+
+
+issued=Issue()
+
+
+def down(c,w,s,u,packet,ptr=None):
+    import torch
+    assert w._ffn_panel_mode==60 and packet.numel()==639
+    assert c.shape==(65536,768) and c.dtype==torch.int8 and c.is_contiguous()
+    y=c.new_empty((65536,2048),dtype=torch.bfloat16)
+    k=issued[GRID](c,w,s,u,packet,y,1)
+    if ptr is not None: ptr["down"]=k
+    return y

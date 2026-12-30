@@ -115,7 +115,11 @@ def one(d,report,args):
             assert cert["scheme"]==scheme
             assert cert["direct" if direct else "unchanged"]==hashes[part_key]["sha256"]
             assert report.setdefault("col_"+part_key,{}).setdefault(str(scheme),cert)==cert
-        if arm=="p_issue":
+        if arm=="p_duet":
+            rec=kernels["down"].down_issue
+            assert report.setdefault("down_issue",rec)==rec
+            assert rec["after"]==hashes["down"]["sha256"]
+        if arm in ("p_issue","p_duet"):
             cert=kernels["gate"].issue_record
             assert report.setdefault("gate_issue",cert)==cert
             assert cert["after"]==hashes["gate"]["sha256"]
@@ -727,6 +731,8 @@ def main():
     report["verified"]=True
     if "p_issue" in report["arms"]:
         validate_grid("p_issue",report)
+    if "p_duet" in report["arms"]:
+        validate_grid("p_duet",report)
     Path("ffn-lab.json").write_text(json.dumps(report,allow_nan=False)+"\n")
     print("all four model sites and graphs verified",flush=True)
 

@@ -144,7 +144,8 @@ def parse(argv=None):
     if (full_product or held_control)!=bool(a.selection_lock):
         p.error("the complete product study requires --selection-lock")
     if full_product and not (a.packed_decode==164 and a.telemetry and not a.audit_dev
-            and a.arms in (["s296","p_top8+cross"],["s296","p_u1+cross"],["s296","p_issue+cross"])):
+            and a.arms in (["s296","p_top8+cross"],["s296","p_u1+cross"],
+                           ["s296","p_issue+cross"],["s296","p_duet+cross"])):
         p.error("unsupported product selection or missing telemetry")
     if any(x.removesuffix("+cross")=="p_top8" for x in a.arms):
         if a.task=="lab":
@@ -154,18 +155,21 @@ def parse(argv=None):
                 (a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel) or
                 full_product or (a.primary_replica and a.packed_decode==164)):
             p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
+    duet=any(x.removesuffix("+cross")=="p_duet" for x in a.arms)
+    issued="p_duet+cross" if duet else "p_issue+cross"
     if a.issue_serving:
-        expected=["p_issue+cross"] if a.solo_decode else ["s296","p_issue+cross"]
+        expected=[issued] if a.solo_decode else ["s296",issued]
         if not (a.arms==expected and a.decode_pair=="rgt" and a.packed_decode==164
                 and a.telemetry and a.pool_pairs==1 and not (a.mirror_product or a.dev_crossover
                     or a.device_crossover or a.value_audit or a.candidate_first)
                 and ((a.task=="fixed" and a.verify_projection) or full_product or
                      (a.task=="natural" and a.audit_dev and (a.limit==16 or a.primary_replica)))):
             p.error("serving requires a checked, non-instrumented Gate pair or deployment replica")
-    elif any(x.removesuffix("+cross")=="p_issue" for x in a.arms):
+    elif duet or any(x.removesuffix("+cross")=="p_issue" for x in a.arms):
         if a.task=="lab":
             if not {"p_top8","p_u1","p_issue"}<=set(a.arms): p.error("issue study needs both routing controls")
-        elif not (a.arms==["s296","p_issue+cross"] and a.decode_pair=="rgt"
+            if duet and "p_duet" not in a.arms: p.error("use p_duet for lab controls")
+        elif not (a.arms==["s296",issued] and a.decode_pair=="rgt"
                 and not (a.panel or a.solo_decode or a.mirror_product or a.dev_crossover or a.selection_lock)
                 and a.packed_decode==164 and a.telemetry and a.pool_pairs==1 and
                 ((a.task=="fixed" and a.verify_projection) or (a.task=="natural" and a.audit_dev and a.limit==16))):
@@ -355,6 +359,9 @@ class Study:
             if a.factorial_product:
                 base["p_top8+cross"]="p_top8"
                 assert r["binaries"]["p_top8"]==r["binaries"]["p_u1"]
+            if "p_duet+cross" in base:
+                base["p_issue+cross"]="p_issue"
+                self.plan["down_issue"]=r["down_issue"]
             if "p_issue+cross" in base:
                 base["p_top8+cross"]="p_top8"
                 self.plan["gate_issue"]=r["gate_issue"]
@@ -486,6 +493,11 @@ class Study:
                 gate_file=self.args.op_proof/IMAGE
                 assert digest(gate_file)==self.plan["gate_issue"]["after"]
                 cmd+="cp "+shlex.quote(str(gate_file.resolve()))+' "$out"/\n'
+            if "down_issue" in self.plan:
+                from ffn_duet_live import IMAGE as DOWN_IMAGE
+                down_file=self.args.op_proof/DOWN_IMAGE
+                assert digest(down_file)==self.plan["down_issue"]["after"]
+                cmd+="cp "+shlex.quote(str(down_file.resolve()))+' "$out"/\n'
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()
                 link=self.args.op_proof/(name+".so")

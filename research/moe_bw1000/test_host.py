@@ -1966,6 +1966,50 @@ class SegmentLayout(unittest.TestCase):
                 launch.parse(pair)
         self.assertEqual(proto.reserve(dict(candidate="p_issue+cross",packed_decode=164,issue="d"*64)),unseen.SEAL5)
 
+    def test_duet_issue_binding(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import contextlib,io,launch,unseen,study_protocol as proto
+        from moe_runs import commands
+        from ffn_issue_live import TWO_SLOT,CONTROL
+        import ffn_duet_live as dd
+        args=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
+            cases=Path("primary"),reference=Path("s296-lock"),inputs=None,
+            print_only=True,candidate="p_duet",tail=164,panel=Path("sealed"),prefix="duet-")
+        with patch("unseen.digest",return_value=unseen.SEAL5):
+            for stage in ("proof","counters","fixed","screen","single","primary","independent"):
+                args.stage=stage
+                for line in commands(args):
+                    if not line[2].endswith("launch.py"): continue
+                    cfg=launch.parse(line[3:])
+                    if cfg.task in ("fixed","natural"):
+                        self.assertTrue(cfg.issue_serving)
+                        self.assertEqual(cfg.arms[-1],"p_duet+cross")
+                    if cfg.task=="lab" and "p_duet" in cfg.arms:
+                        self.assertIn("p_issue",cfg.arms)
+                        with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                            launch.parse([k for k in line[3:] if k!="p_issue"])
+        gate=dict(before="0"*64,after="1"*64,code=TWO_SLOT,input_code=CONTROL,lds=32768,wave=64,
+                  vgprs=149,schedule=dict(banks=2,distance=2,panels=32,loads=93,overlap="stream8"))
+        down=dict(before="2"*64,after="3"*64,code=dd.TARGET,input_code=dd.CONTROL,lds=32768,wave=64,
+                  vgprs=159,spills=0,key=dd.SCHEDULE,schedule=dict(banks=4,distance=4,panels=12,
+                  loads=33,overlap="stream8",barrier_pairs=11,extra_registers=36))
+        a=dict(gate=dict(sha256=gate["before"]),down=dict(sha256=down["before"]))
+        b=dict(a,gate=dict(sha256=gate["after"],vgprs=149,spills=0))
+        c=dict(b,down=dict(sha256=down["after"],vgprs=159,spills=0))
+        data={"p_top8+cross":a,"p_issue+cross":b,"p_duet+cross":c}
+        plan=dict(arms=["s296","p_duet+cross"],issue_serving=True,gate_issue=gate,down_issue=down,
+                  proof=dict(binaries=data))
+        sig=proto.issue_signature(plan)
+        down["load_s"]=1.2
+        self.assertEqual(sig,proto.issue_signature(plan))
+        for k,v in (("key","publish8"),("after",down["before"]),("code",gate["code"]),("vgprs",123)):
+            with self.assertRaises(AssertionError):
+                proto.issue_signature(dict(plan,down_issue=dict(down,**{k:v})))
+        self.assertEqual(proto.reserve(dict(packed_decode=164,candidate="p_duet+cross",issue=sig)),unseen.SEAL5)
+        c["gate"]=a["gate"]
+        with self.assertRaises(AssertionError): proto.issue_signature(plan)
+
     def test_issue_binding_ignores_only_launch_timings(self):
         from ffn_issue_live import TWO_SLOT,CONTROL
         import study_protocol as proto

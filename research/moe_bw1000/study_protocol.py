@@ -17,7 +17,7 @@ def reserve(identity):
     """The original holdout was opened for M140, never for a later product."""
     if identity.get("packed_decode") in (160,164,168):
         assert identity["packed_decode"]==164
-        if identity["candidate"]=="p_issue+cross":
+        if identity["candidate"] in ("p_issue+cross","p_duet+cross"):
             assert len(identity["issue"])==64
             return SEAL5
         assert "issue" not in identity
@@ -29,13 +29,22 @@ def reserve(identity):
 def issue_signature(plan):
     """Bind the two loaded ELFs and the static schedule. Ignore load durations."""
     from ffn_issue_live import validate
-    assert plan["issue_serving"] and plan["arms"]==["s296","p_issue+cross"]
+    duet=plan["arms"]==["s296","p_duet+cross"]
+    assert plan["issue_serving"] and (duet or plan["arms"]==["s296","p_issue+cross"])
+    assert duet==("down_issue" in plan)
     assert not any(plan.get(k) for k in ("value_audit","device_crossover","event_audit",
                    "mirror_product","dev_crossover","candidate_first","standalone"))
     x=plan["gate_issue"]
     bins=plan["proof"]["binaries"]
     validate(x,{k:bins[k+"+cross"] for k in ("p_top8","p_issue")})
-    return stamp({k:x[k] for k in ("before","after","code","input_code","lds","wave","vgprs","schedule")})
+    fields=("before","after","code","input_code","lds","wave","vgprs","schedule")
+    gate={k:x[k] for k in fields}
+    if duet:
+        from ffn_duet_live import validate as validate_down
+        down=plan["down_issue"]
+        validate_down(down,{k:bins[k+"+cross"] for k in ("p_issue","p_duet")})
+        return stamp(dict(gate=gate,down={k:down[k] for k in (*fields,"key","spills")}))
+    return stamp(gate)
 
 
 def control_launch(plan,registered):
@@ -60,7 +69,7 @@ def prelaunch(plan,registered):
     if registered["independent"]==SEAL5:
         assert issue_signature(plan)==r["issue"]
     else:
-        assert not (plan.get("issue_serving") or plan.get("gate_issue"))
+        assert not (plan.get("issue_serving") or plan.get("gate_issue") or plan.get("down_issue"))
     assert registered["primary"]==PRIMARY and registered["requests_per_set"]==384
     assert registered["require_s296_output_match"] and registered["allowed_capture_pairs"]==1
     assert plan["task"]=="natural" and plan["arms"]==["s296",r["candidate"]]
@@ -84,7 +93,7 @@ def identity(plan,run):
     assert not (plan.get("value_audit") or plan.get("device_crossover") or run.get("timing_ineligible"))
     base,name=plan["arms"]
     extras={}
-    if plan.get("gate_issue") or plan.get("issue_serving") or name=="p_issue+cross":
+    if plan.get("gate_issue") or plan.get("down_issue") or plan.get("issue_serving") or name in ("p_issue+cross","p_duet+cross"):
         assert plan.get("issue_serving"),"M197 crossover is diagnostic only"
         extras["issue"]=issue_signature(plan)
     assert base=="s296" and name.endswith("+cross")

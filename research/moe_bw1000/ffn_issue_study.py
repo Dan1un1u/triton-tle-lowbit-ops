@@ -1,39 +1,44 @@
-"""M197. Measure a Gate-only issue schedule on one slot of the S296 pair.
+"""M197/M215. Measure a Gate or Down change on one slot of the S296 pair.
 
 Keep both the prefill selection algorithm and the complete Decode graph fixed.
-After the S296 trial, the baseline for this crossover is M183, not S296.
+After the S296 trial, use M183 for the Gate study and M197 for Down.
 """
 from pathlib import Path
 
 from ffn_mode import order
 
 ARMS=("p_top8+cross","p_issue+cross")
+DUET=("p_issue+cross","p_duet+cross")
 
 
 def collect(engine,report,args,plan,rpc,validate,bind):
     import pv_common as common
     import system_study
     assert report["complete"] and report["natural"] and plan["audit_dev"] and not plan.get("panel")
-    assert plan["arms"]==["s296",ARMS[1]] and plan["packed_decode"]==164
+    duet="down_issue" in plan
+    arms=DUET if duet else ARMS
+    assert plan["arms"]==["s296",arms[1]] and plan["packed_decode"]==164
     assert not (plan.get("device_crossover") or plan.get("value_audit"))
     g=report["ffn_graphs"]
     assert g["product_links"]==48 and g["capture_slots"]==[0,1]
     assert g["overrides"]["gate"]["kernel_mode"]==13 and g["overrides"]["tail"]["mode"]==164
     assert g["counts"]==dict.fromkeys("rgt",48)
     proof=plan["proof"]
-    lhs,rhs=[proof["binaries"][k] for k in ARMS]
-    assert lhs.keys()==rhs.keys() and {k for k in lhs if lhs[k]!=rhs[k]}=={"gate"}
+    lhs,rhs=[proof["binaries"][k] for k in arms]
+    assert lhs.keys()==rhs.keys() and {k for k in lhs if lhs[k]!=rhs[k]}=={"down" if duet else "gate"}
     cases,_=common.read_inputs(args.shards,args.limit)
     observed={(x["pair"],x["arm"]):x for x in report["samples"]}
     assert len(cases)==16 and len(observed)==32
     params=common.sampler(True)
-    out=dict(diagnostic=True,verified=False,arms=ARMS,rows=[],traces=[],matched=0,
+    out=dict(diagnostic=True,verified=False,arms=arms,rows=[],traces=[],matched=0,
              graph_id=g["id"],issue=plan["gate_issue"],gates=[a["gate"] for a in (lhs,rhs)])
+    if duet:
+        out.update(down_issue=plan["down_issue"],downs=[a["down"] for a in (lhs,rhs)])
     selected=rpc(engine,"graph",1)
     assert selected==dict(mode="rgt",slot=1,proof=g["id"])
 
     def run(i,z,filename=None,verify=False):
-        arm=ARMS[z]
+        arm=arms[z]
         assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"
         assert rpc(engine,"verify" if verify else "select",arm)
         if filename:
@@ -53,7 +58,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
             assert actual["verified"]["untimed"] and actual["verified"]["launches"]==192
             assert actual["verified"]["bit_differences"]==0
         for name in ("input_hash","output_hash"):
-            assert row[name]==observed[i,ARMS[1]][name]==observed[i,"s296"][name]
+            assert row[name]==observed[i,arms[1]][name]==observed[i,"s296"][name]
         a=row["audit"]
         assert a["ffn_graph"]==selected and a["mix_norm"]["mode"]=="rowparity"
         validate(row)
@@ -63,16 +68,17 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         out["matched"]+=1
         return dict(prompt=i,policy=z,graph=a["ffn_graph"],replays=a["graph_replays"],file=filename,
                     gate=actual["binaries"]["gate"]["sha256"],calls=actual["calls"],
+                    down=actual["binaries"]["down"]["sha256"],
                     **{k:row[k] for k in ("prefill_s","decode_s","wall_s")})
 
     dest=Path("ffn-issue-pairs.json")
-    # Also warm the M183 control and verify all 192 layers before timing.
+    # Warm both controls and verify all 192 layer/chunk sites before timing.
     out["untimed"]=[run(0,z,verify=True) for z in (0,1)]
     for i in range(16):
         for z in order(i):
             out["rows"].append(run(i,z))
         common.publish(dest,out)
-        print("M197",i,out["matched"],flush=True)
+        print(arms[1],i,out["matched"],flush=True)
     assert {c[2][0] for c in cases[:3]}=={"squad","lookup","hotpot"}
     for i in range(3):
         for z in (i%2,1-i%2):

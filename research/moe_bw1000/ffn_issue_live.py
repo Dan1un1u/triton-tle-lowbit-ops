@@ -42,43 +42,49 @@ def validate(proof,binaries):
     assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(2,2,32,93,"stream8")
 
 
-def build(base,folder,plan):
+def assemble(base,folder,plan,*,operation,symbol,options,control,expected,transform,key,image_name):
+    """Assemble only in the lab. The worker accepts the exact certified file."""
     from triton.compiler.compiler import make_backend
     m=base.metadata
-    assert base.name=="_wide" and m.target.backend=="hip" and m.target.arch=="gfx936"
+    assert base.name==symbol and m.target.backend=="hip" and m.target.arch=="gfx936"
     assert m.target.warp_size==64 and m.shared==32768 and not getattr(m,"global_scratch_size",0)
-    assert all(getattr(m,key)==value for key,value in OPTIONS.items())
+    assert all(getattr(m,k)==value for k,value in options.items())
     before=base.asm["hsaco"]
-    if code_hash(before)!=CONTROL:
-        raise RuntimeError("Unrecognized Gate ISA. Re-evaluate M189 before running the issue study")
-    asm,schedule=edit(base.asm["amdgcn"],"gate","publish8")
-    image=folder/IMAGE
+    if code_hash(before)!=control:
+        raise RuntimeError("Unrecognized "+operation+" ISA. Re-evaluate the issue study")
+    asm,schedule=transform(base.asm["amdgcn"],operation,key)
+    image=folder/image_name
     t=time.perf_counter()
     if plan["task"]=="lab":
         backend=make_backend(m.target)
-        opt=backend.parse_options(OPTIONS.copy())
+        opt=backend.parse_options(options.copy())
         raw=backend.make_hsaco(asm,m._asdict(),opt)
-        if code_hash(raw)!=TWO_SLOT:
-            raise RuntimeError("The rebuilt Gate does not match the measured instruction stream")
+        if code_hash(raw)!=expected:
+            raise RuntimeError("The rebuilt "+operation+" does not match the measured instruction stream")
         if image.exists(): assert image.read_bytes()==raw
         else:
             with image.open("xb") as dst: dst.write(raw)
     else:
-        selected=plan["gate_issue"]
+        selected=plan[operation+"_issue"]
         raw=image.read_bytes()
         assert digest(raw)==selected["after"] and digest(before)==selected["before"]
         assert schedule==selected["schedule"]
-        assert code_hash(raw)==TWO_SLOT and selected["code"]==TWO_SLOT
+        assert code_hash(raw)==expected and selected["code"]==expected
     k=copy(base)
     k.asm=dict(base.asm,amdgcn=asm,hsaco=raw)
     k.kernel=raw
     k.hash=digest(raw)
-    k.metadata_group={IMAGE:str(image.resolve())}
+    k.metadata_group={image_name:str(image.resolve())}
     k.module=k.function=k._run=None
     assert k is not base and base.kernel==base.asm["hsaco"]==before
     meta=dict(before=digest(before),after=k.hash,code=code_hash(raw),input_code=code_hash(before),
               schedule=schedule,lds=m.shared,wave=m.target.warp_size,assemble_s=time.perf_counter()-t)
     return k,meta
+
+
+def build(base,folder,plan):
+    return assemble(base,folder,plan,operation="gate",symbol="_wide",options=OPTIONS,
+                    control=CONTROL,expected=TWO_SLOT,transform=edit,key="publish8",image_name=IMAGE)
 
 
 @lru_cache(maxsize=1)

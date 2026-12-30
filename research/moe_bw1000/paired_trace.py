@@ -210,7 +210,7 @@ def collect(folder,pair=0):
             assert a["ffn_graph"]==r["samples"][2*pair]["audit"]["ffn_graph"]
             if j and plan["decode_pair"]!="duplicate": opts=plan["decode_pair"]
         d=decode(graphs,opts)
-        is_new=arm.removesuffix("+cross") in ("p_top8","p_issue")
+        is_new=arm.removesuffix("+cross") in ("p_top8","p_issue","p_duet")
         z=prefill(gpu,expected=is_new)
         if is_new:
             assert a["pv"]["calls"]==192 and z["counts"]["select8_with_histogram"]==192

@@ -86,7 +86,7 @@ def project(d,meta,arm,store=None):
     if arm in COL_GATE:
         from ffn_gate_direct import gate
         return gate(d,meta[2],*COL_GATE[arm],store)
-    if arm=="p_issue":
+    if arm in ("p_issue","p_duet"):
         from ffn_issue_live import project as issue
         return issue(d,meta[2],store)
     if arm in GATE_PAIR:
@@ -119,6 +119,9 @@ def restore(c,s,w,ws,meta,arm,store=None):
     if arm in GROUPED:
         from ffn_restore4 import run
         return run(c,w,s,ws,meta[2],DW[arm],GROUPED[arm],store)
+    if arm=="p_duet":
+        from ffn_duet_live import down
+        return down(c,w,s,ws,meta[2],store)
     if arm in DOWN_PAIR:
         from ffn_scaled import down as paired_down
         return paired_down(c,w,s,ws,meta[2],DOWN_PAIR[arm],store)
@@ -165,7 +168,7 @@ def routed(d,arm,ids,store=None,validate=False,prepared=None):
     from ffn_native import bucket
     shared=routing(arm)=="bucket_maps"
     if prepared is not None:
-        assert arm in ("p_top8","p_u1","p_issue",*COL_GATE,*COL_DOWN) and layout(arm,shared)==2
+        assert arm in ("p_top8","p_u1","p_issue","p_duet",*COL_GATE,*COL_DOWN) and layout(arm,shared)==2
     order,counts,inv,*maps=prepared if prepared is not None else bucket(ids,layout(arm,shared))
     if validate:
         assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])
@@ -260,7 +263,7 @@ class Live:
         self.maps=None
         self.lib=bucket_call()[1] if self.route!="s296" else None
         self.selection=None
-        if self.variant in ("p_top8","p_issue"):
+        if self.variant in ("p_top8","p_issue","p_duet"):
             from ffn_selection import Selection
             self.selection=Selection(verify)
 
@@ -274,6 +277,9 @@ class Live:
         elif self.variant in GROUPED:
             import ffn_restore4
             self.down=Stamp(ffn_restore4,"_down_scale")
+        elif self.variant=="p_duet":
+            import ffn_duet_live
+            self.down=Stamp(ffn_duet_live,"issued")
         elif self.variant in DOWN_PAIR:
             import ffn_scaled
             self.down=Stamp(ffn_scaled,"_store4_pair")

@@ -12,7 +12,7 @@ from random import Random
 from statistics import fmean
 
 from ffn_mode import order
-from ffn_issue_study import ARMS
+from ffn_issue_study import ARMS,DUET
 
 FIELDS=("prefill_s","decode_s","wall_s")
 
@@ -94,6 +94,8 @@ def summarize(data,choice,repeat=10000):
             assert row["counts"]==([0,0] if not stamp else [6096,0] if z==2 else [0,6096])
         else:
             assert row["calls"]==192 and row["gate"]==data["gates"][z]["sha256"]
+            if "down_issue" in data:
+                assert row["down"]==data["downs"][z]["sha256"]
     for i in range(16):
         for n,z in enumerate(order(i)): verify(rows[4*i+n],i,z)
     for n,r in enumerate(data["traces"]):
@@ -104,7 +106,7 @@ def summarize(data,choice,repeat=10000):
         for row,(i,z) in zip(data["stamps"],[(0,2),(0,3),(15,3),(15,2)],strict=True):
             verify(row,i,z,stamp=True)
     else:
-        assert data["matched"]==72 and data["arms"]==list(ARMS)
+        assert data["matched"]==72 and data["arms"]==list(DUET if "down_issue" in data else ARMS)
         for r,z in zip(data["untimed"],[0,1],strict=True): verify(r,0,z)
     rng=Random(196+int(not choice))
     def draw(n):
@@ -165,7 +167,10 @@ def report(job):
     assert bool(p.get("device_crossover"))!=bool(p.get("gate_issue"))
     choice=bool(p.get("device_crossover"))
     assert q["natural"] and q["complete"] and bool(q.get("timing_ineligible"))==choice
-    assert len(q["samples"])==32 and p["arms"]==q["arms"]==["s296",ARMS[int(not choice)]]
+    duet="down_issue" in p
+    if duet: assert not choice
+    controls=DUET if duet else ARMS
+    assert len(q["samples"])==32 and p["arms"]==q["arms"]==["s296",controls[int(not choice)]]
     assert read(job/"ffn-receipt.json")==dict(complete=True,sha256=digest(job/"requests.json"))
     assert all(digest(job/k)==h for k,h in p["overlay"].items())
     assert all(digest(job/(k+".so"))==h for k,h in p["proof"]["libraries"].items())
@@ -185,11 +190,19 @@ def report(job):
     else:
         from ffn_issue_live import validate,IMAGE
         v=read(job/"ffn-issue-loaded.json")
-        b={k.removesuffix("+cross"):p["proof"]["binaries"][k] for k in ARMS}
+        b={k.removesuffix("+cross"):p["proof"]["binaries"][k] for k in (*ARMS,*controls)}
         assert p["gate_issue"]==data["issue"]
         assert digest(job/IMAGE)==v["after"]==data["issue"]["after"]
         validate(v,b)
-        assert [b[k.removesuffix("+cross")]["gate"] for k in ARMS]==data["gates"]
+        assert [b[k.removesuffix("+cross")]["gate"] for k in controls]==data["gates"]
+        assert duet==("down_issue" in data)
+        if duet:
+            from ffn_duet_live import validate as checked,IMAGE as DOWN_IMAGE
+            record=read(job/"ffn-down-loaded.json")
+            assert p["down_issue"]==data["down_issue"]
+            assert digest(job/DOWN_IMAGE)==record["after"]==data["down_issue"]["after"]
+            checked(record,b)
+            assert [b[k.removesuffix("+cross")]["down"] for k in controls]==data["downs"]
     ref={}
     for n,r in enumerate(q["samples"]):
         i=n//2
@@ -205,6 +218,7 @@ def report(job):
                crossover_sha=digest(tracefile),proof=p["proof"]["sha256"],
                objects=data["libraries"] if choice else data["gates"])
     out["trace"]=trace(job,data,choice)
+    if duet: out.update(down_objects=data["downs"],kind="down_issue",arms=list(DUET))
     return out
 
 
