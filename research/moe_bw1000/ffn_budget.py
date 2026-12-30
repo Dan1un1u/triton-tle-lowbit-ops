@@ -76,6 +76,22 @@ def check_copy(reference,other):
     assert reference.get("encoding")==other.get("encoding")
 
 
+def verify_encoder_counters(op,measurement):
+    """The counter job replays only the projection chain, not adjacent norms."""
+    if "wave_budget" not in op:
+        return
+    proof=op["wave_budget"]
+    prove(proof,op["binaries"]["p_duet"],{"rowparity":program("joint")})
+    expected_row=proof["roles"]["encode"]
+    cap=measurement["ceiling"]
+    name,grid,*_=PROGRAM["encode"]
+    assert cap["symbol"]==name and cap["groups"]==grid and cap["threads"]==256
+    assert cap["program"]==measurement["sha256"]==expected_row["program"]["sha256"]
+    assert cap["lds"]==expected_row["dynamic_lds"]
+    for key in ("blocks_per_cu","waves_per_cu"):
+        assert cap[key]==expected_row[key]
+
+
 def allowed(plan):
     assert plan["budget_grid"] and plan["task"]=="natural" and plan["audit_dev"]
     assert plan["arms"]==["s296",ARM] and plan["packed_decode"]==164

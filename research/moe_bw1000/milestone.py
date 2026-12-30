@@ -96,6 +96,9 @@ def replay(op,pmc,arm):
     assert worst<.01
     case=str(pmc["case"])
     real=sites[case]["load"]["128"]
+    if arm=="p_duet" and "wave_budget" in op:
+        from ffn_budget import verify_encoder_counters
+        verify_encoder_counters(op,pmc["kernels"]["encode_p_duet"])
     entry={}
     for name in ("gate","encode","down","mix"):
         rd,wr=tensor(name,real["empty"])

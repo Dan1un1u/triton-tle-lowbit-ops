@@ -80,5 +80,20 @@ class TestSettings(unittest.TestCase):
         with self.assertRaises(AssertionError):
             b.lab_request(dict(ref,wave_budget_calls=dict(joint=0,post=1,encode=1)))
 
+    def test_probe_cannot_replay_original_encoder_budget(self):
+        base=data("m235op-op")
+        sha=b.program("encode")["sha256"]
+        probe=dict(sha256=sha,ceiling=dict(symbol="_stored",groups=4096,
+            threads=256,program=sha,lds=20480,waves_per_cu=12,blocks_per_cu=3))
+        selected=dict(base,wave_budget=b.expected("norm4-code3"))
+        b.verify_encoder_counters(selected,probe)
+        with self.assertRaises(AssertionError):
+            b.verify_encoder_counters(dict(base,wave_budget=b.expected("norm4")),probe)
+        for k in ("threads","lds","groups","waves_per_cu","blocks_per_cu"):
+            wrong=deepcopy(probe)
+            wrong["ceiling"][k]+=1
+            with self.assertRaises(AssertionError):
+                b.verify_encoder_counters(selected,wrong)
+
 
 if __name__=="__main__": unittest.main()
