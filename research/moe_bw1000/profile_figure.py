@@ -41,7 +41,7 @@ def make(folder, prefix, destination, face, bold):
     arms = a["arms"]
     arm = fixed["candidate"]
     base, alt = arms["s296"], arms[arm]
-    ident = prefix.upper()
+    ident = "M183" if prefix == "m183r" else prefix.upper()
     p = Canvas(str(destination), pagesize=(1080, 743), invariant=1)
     p.setTitle("BW1000 MoE | S296 与 " + ident + " 的同卡测量")
     p.setAuthor("FlagOS · BW1000")

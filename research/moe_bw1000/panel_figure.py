@@ -56,7 +56,7 @@ def draw(folder,dest,face,bold,replica,prefix="m140"):
     from reportlab.pdfbase.pdfmetrics import registerFont,stringWidth
     from reportlab.lib.colors import HexColor as color
     versions,solo=data(folder,replica,prefix)
-    ident=prefix.upper()
+    ident="M183" if prefix=="m183r" else prefix.upper()
     for k,f in (("Body",face),("Strong",bold)):registerFont(TTFont(k,str(f)))
     p=Canvas(str(dest),pagesize=(1080,743),invariant=1)
     p.setTitle(f"BW1000 MoE | {ident} 的双题组自然生成验证")

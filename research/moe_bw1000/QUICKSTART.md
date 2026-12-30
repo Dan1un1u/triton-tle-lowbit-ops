@@ -9,7 +9,7 @@
 在包含研究记录的分支根目录，用 Python 3.10 及以上版本执行。无需模型或加速卡。
 
 ~~~bash
-python3 -B research/moe_bw1000/research_check.py --through primary
+python3 -B research/moe_bw1000/research_check.py --through independent
 python3 -B research/moe_bw1000/test_research_check.py
 ~~~
 

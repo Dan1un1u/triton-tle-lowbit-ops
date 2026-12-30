@@ -519,3 +519,38 @@ python3 -B "$m/profile_figure.py" "$m/evidence" m183r "$root/BW1000-M183-profile
 python3 -B "$m/panel_figure.py" "$m/evidence" "$root/BW1000-M183-panels.pdf" \
     --font "$REGULAR_TTF" --bold "$BOLD_TTF" --prefix m183r --replica
 ~~~
+
+### M183 干净检出复跑
+
+前提是使用上述 `next-` 前缀完成 M183 的 `capture`、`proof`、`lock` 和 `primary`，保留这次的任务目录、`$src`、`$job`、`$gpu` 和 `$cases`。如果首轮显式传入过 `--inputs`，请将下方 `initial` 改成那份已验证的路由采集目录。以下两条推理臂需使用同一张卡。整次完成后可以换卡重新开始。用于复跑的提交已经包含单份权重修复，不需要再叠加驱动补丁。
+
+~~~bash
+(
+    set -euo pipefail
+    pin=707a3b8d58ee7b8eccfae081f4ad2b1665376da1
+    test "$(git -C "$study" rev-parse HEAD)" = "$pin"
+    restore="$root/src/replica-m183"
+    initial="$root/jobs/next-capture/moe-input"
+    git -C "$study" worktree add --detach "$restore" "$pin"
+    clone_product() {
+        python3 -B "$restore/$m/moe_runs.py" --workspace "$root" --gpu "$gpu" \
+            --cases "$cases" --ref-src "$src" --reference "$job" --prefix replica- \
+            --candidate p_top8 --tail 164 "$@"
+    }
+    clone_product capture
+    clone_product proof
+    python3 -B "$restore/$m/rebuild_check.py" "$root/jobs/next-" "$root/jobs/replica-" \
+        "$initial" "$root/jobs/replica-capture/moe-input" "$root/replica-rebuild.json" \
+        --name p_top8 --mode 164
+    python3 -B "$restore/$m/launch.py" --ref-src "$src" --root "$job" --gpu "$gpu" \
+        --cases "$cases" --out "$root/jobs/replica-deploy" --telemetry --arms p_top8+cross \
+        --solo-decode rgt --pack-per-layer --release-row-control --packed-decode 164 --audit-dev \
+        --op-proof "$root/jobs/replica-op" --decode-proof "$root/jobs/replica-dec" \
+        --compact-proof "$root/jobs/replica-co" --primary-replica "$root/jobs/next-dpair" \
+        "$root/next-selection.json" "$restore" natural
+    python3 -B "$restore/$m/devpanel.py" "$root/jobs/next-dpair" "$root/replica-deploy.json" \
+        --single-copy "$root/jobs/replica-deploy" --registration "$root/next-selection.json"
+)
+~~~
+
+预期 `replica-rebuild.json` 中 `verified` 为真，六个归档的张量和序列化元数据一致。检查 `replica-deploy.json` 的 `checked.standalone`。要求 384 道自然生成逐一和 S296 相符，`graph_replays=127`，`single_copy.copies=1`，`packing.extra_allocated=0`。这里检查的是复现和单份配置的绝对时延。加速比沿用同一题组的配对实验。
