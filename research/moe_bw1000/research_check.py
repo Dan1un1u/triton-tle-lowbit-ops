@@ -146,23 +146,76 @@ def audit_rebuild(lock, op, clean, rebuilt):
 
 def audit_replica(lock, primary, solo):
     identity = lock["identity"]
-    assert solo["source"] == identity["source"]
+    assert not solo["development"] and solo["source"] == identity["source"]
     assert solo["name"] == ARM and solo["graph_replays"] == 127
     assert solo["proof"] == identity["op"]
+    assert solo["paired_sha256"] != solo["solo_sha256"]
     assert solo["binding"] == dict(registration=registration_sha(lock), primary=solo["paired_sha256"],
                                     identity=stamp(identity), count=384)
     assert solo["packing"]["per_layer"] and solo["packing"]["extra_allocated"] == 0
+    assert solo["packing"]["layers"] == 48 and solo["packing"]["panel"] == [16, 64]
+    assert solo["packing"]["mode"] == solo["single_copy"]["mode"] == 60
+    assert solo["packing"]["bytes"] == 9 * 1024 ** 3
+    assert solo["packing"]["largest_live_scratch"] == 384 * 1024 ** 2
     assert solo["single_copy"]["copies"] == 1
     assert not solo["single_copy"]["allow_recover_in_timing"]
     compared = solo["checked"]
-    for arm in ("paired", "standalone"):
-        r = compared[arm]
-        assert r["n"] == r["identical_to_s296"] == 384 and r["bus"] == primary["bus"]
-        for task, hits in r["correct"].items():
-            assert hits == primary["summary"]["arms"][ARM]["tasks"][task]["hits"]
-    for name, value in compared["paired"]["mean_ms"].items():
-        near(value, primary["summary"]["arms"][ARM]["times"][name]["mean"] * 1000)
+    assert set(compared) == {"paired", "standalone"}
+    for label, r in {**compared, "s296": solo["paired_s296"]}.items():
+        baseline = primary["summary"]["arms"]["s296" if label == "s296" else ARM]
+        assert r["n"] == 384 and r["bus"] == primary["bus"]
+        if label != "s296":
+            assert r["identical_to_s296"] == 384
+        assert r["domains"] == dict(hotpot=192, squad=96, lookup=96)
+        assert r["correct"] == {k: baseline["tasks"][k]["hits"] for k in r["domains"]}
+        t = r["mean_ms"]
+        assert set(t) == {"prefill_s", "decode_s", "wall_s"}
+        assert t["prefill_s"] > 0 and t["decode_s"] > 0
+        assert t["wall_s"] >= t["prefill_s"] + t["decode_s"]
+        if label != "standalone":
+            for name, value in t.items():
+                near(value, baseline["times"][name]["mean"] * 1000)
     return compared["standalone"]["mean_ms"]
+
+
+def audit_resources(lock, solo, costs, sensors):
+    """Bind requests, telemetry and binary receipts before comparing allocations."""
+    identity = lock["identity"]
+    builds = costs["build"]
+    assert {k: b["binary"] for k, b in builds.items()} == identity["hip"]
+    keys = {"m183rdpair", "m183rxpair", "m183rdeploy"}
+    assert costs["runs"].keys() == sensors.keys() == keys
+    raw = set()
+    memory = {}
+    for key in sorted(keys):
+        session, info = costs["runs"][key], sensors[key]
+        alone = key == "m183rdeploy"
+        assert session["study"] == info["study"] == identity["source"]
+        assert info["source"] == session["requests"] and info["trace"] == session["device"]
+        raw.add(info["source"])
+        assert info["period_s"] == session["observation_period_s"] > 0
+        assert session["task"] == "natural" and session["inputs"] == (384 if alone else 768)
+        assert session["standalone"] == session["single_copy"] == alone
+        assert session["packing"]["extra_allocated"] == (0 if alone else 9 * 1024 ** 3)
+        if alone:
+            assert session["packing"] == solo["packing"]
+            assert info["source"] == solo["solo_sha256"]
+        elif key == "m183rdpair":
+            assert info["source"] == solo["paired_sha256"]
+        assert set(info["arm"]) == ({ARM} if alone else {"s296", ARM})
+        for sections in info["arm"].values():
+            assert set(sections) == {"prefill", "decode"}
+            for section in sections.values():
+                assert 0 < section["measured"] <= 384 and section["readings"] >= section["measured"]
+        libraries = session["library_sizes"]
+        assert {k: x["sha256"] for k, x in libraries.items()} == identity["hip"]
+        assert all(x["bytes"] == builds[k]["size"] for k, x in libraries.items())
+        used = session["measured"]
+        assert used["samples"] > 0 and 0 < used["median_mib"] <= used["max_mib"]
+        memory[key] = used["max_mib"]
+    assert len(raw) == len(keys)
+    return dict(sampled_max_mib=memory,
+                build_and_isa_s=sum(item["seconds_with_isa"] for item in builds.values()))
 
 
 def check(directory, through="rebuild"):
@@ -193,7 +246,9 @@ def check(directory, through="rebuild"):
     assert result == get("-accounting")
     rebuilt = {key: get("c" + key + "-op") for key in ("op", "dec", "co")}
     out["clean_ratios"] = audit_rebuild(lock, op, get("rebuild"), rebuilt)
-    out["clean_single_ms"] = audit_replica(lock, p, get("deploy"))
+    solo = get("deploy")
+    out["clean_single_ms"] = audit_replica(lock, p, solo)
+    out["resources"] = audit_resources(lock, solo, get("-formal-cost"), get("-sensors"))
     return out
 
 

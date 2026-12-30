@@ -17,6 +17,31 @@ def read(tail):
 
 
 class Records(unittest.TestCase):
+    def test_single_copy_and_costs(self):
+        result = check.check(EV)
+        self.assertEqual(result["through"], "rebuild")
+        self.assertIn("wall_s", result["clean_single_ms"])
+        self.assertEqual(len(result["resources"]["sampled_max_mib"]), 3)
+        self.assertGreater(result["resources"]["build_and_isa_s"], 0)
+
+    def test_mixed_telemetry_and_incomplete_coverage(self):
+        receipts = [read(s) for s in ("selection", "deploy", "-formal-cost", "-sensors")]
+        check.audit_resources(*receipts)
+        sensors = receipts[-1]
+        sensors["m183rdeploy"]["trace"] = sensors["m183rdpair"]["trace"]
+        with self.assertRaises(AssertionError):
+            check.audit_resources(*receipts)
+        receipts[-1] = read("-sensors")
+        receipts[2]["runs"]["m183rdeploy"]["packing"]["extra_allocated"] = 9 * 1024**3
+        with self.assertRaises(AssertionError):
+            check.audit_resources(*receipts)
+        base = [receipts[0], read("d-aggregate")]
+        for field in ("correct", "mean_ms", "domains"):
+            solo = read("deploy")
+            solo["checked"]["standalone"][field].popitem()
+            with self.assertRaises(AssertionError):
+                check.audit_replica(*base, solo)
+
     def test_independent(self):
         result = check.check(EV, "independent")
         self.assertEqual(result["independent"]["same_outputs"], 384)

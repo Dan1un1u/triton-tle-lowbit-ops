@@ -9,11 +9,13 @@
 在包含研究记录的分支根目录，用 Python 3.10 及以上版本执行。无需模型或加速卡。
 
 ~~~bash
-python3 -B research/moe_bw1000/research_check.py --through independent
+python3 -B research/moe_bw1000/research_check.py
 python3 -B research/moe_bw1000/test_research_check.py
 ~~~
 
 工具按 M183 的注册记录核对实测代码、单算子和模型派发、逐层取值、题组和统计口径。从旧检出的裸推理源码启动会缺少正式评测后才生成的证据。检查器会拒绝缺失证据和不同批次的混用。脱敏汇总只能验证各记录之间的一致性。要重算逐题分数、逐位差异和时延，仍需在设备端执行下面的流程。
+
+默认会读到干净重编和单份部署。查看输出中的 `clean_single_ms` 和 `resources`。前者是单进程只保留一份 Down 权重时的三段请求均值，单位为毫秒。后者把原题双图、独立题双图和单份部署的每一份设备采样记录与各自的自然生成结果关联。重现到中间阶段时，可加 `--through fixed`、`--through primary` 或 `--through independent`，输出会标出检查到哪一步。
 
 ## 两个源码目录
 
