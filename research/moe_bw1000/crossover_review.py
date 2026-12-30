@@ -124,7 +124,7 @@ def summarize(data,choice,repeat=10000):
                 stats=stats,diagnostic=True)
 
 
-def trace(job,data,choice):
+def trace(job,data,choice,*,records_only=False):
     from paired_trace import visits,prefill,decode,product_signature
     records=[]
     for r in data["traces"]:
@@ -146,6 +146,7 @@ def trace(job,data,choice):
         records.append(record)
         del gpu,graphs
     assert len({v["signature"] for v in records})==1
+    if records_only: return records
     totals={}
     for key in ("prefill","decode","graph"):
         totals[key]={}

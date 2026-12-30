@@ -43,6 +43,8 @@ def parse(argv=None):
     p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
     p.add_argument("--issue-serving",action="store_true",
                    help="Use the checked Gate image without the M197 crossover experiment")
+    p.add_argument("--schedule-control",type=Path,
+                   help="Cross a second, independently verified Gate/Down schedule on the same 16-case graph")
     p.add_argument("--value-audit",action="store_true",help="M191. Instrument both actual Decode graphs on 16 development prompts. Discard all timings")
     p.add_argument("--code-census",action="store_true",help="M194. Aggregate zero blocks on CPU after each M191 pair")
     p.add_argument("--common-zeros",action="store_true",help="M203. Bound static packing on development in worker memory")
@@ -157,6 +159,10 @@ def parse(argv=None):
             p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
     duet=any(x.removesuffix("+cross")=="p_duet" for x in a.arms)
     issued="p_duet+cross" if duet else "p_issue+cross"
+    if a.schedule_control and not (duet and a.task=="natural" and a.audit_dev and a.limit==16
+            and a.op_proof and a.decode_proof and a.compact_proof and not (a.value_audit or a.issue_serving
+            or a.device_crossover or a.candidate_first or a.factorial_product or a.primary_replica)):
+        p.error("schedule controls are restricted to p_duet development pairs")
     if a.issue_serving:
         expected=[issued] if a.solo_decode else ["s296",issued]
         if not (a.arms==expected and a.decode_pair=="rgt" and a.packed_decode==164
@@ -384,6 +390,16 @@ class Study:
                 assert sum("norm_boundary" in x for x in r["tests"])==3
                 assert all(x["norm_boundary"]["exact"] for x in r["tests"] if x["site"]!=191)
                 self.plan["proof"]["norm"]=r["norm"]
+            if a.schedule_control:
+                from ffn_grid_compare import control,allowed
+                from issue_receipt import ledger
+                other=a.schedule_control.resolve(strict=True)
+                assert (other/"device.txt").read_bytes()==(d/"device.txt").read_bytes()
+                for path in (d,other):
+                    proof=ledger(path)
+                    assert proof["task"]=="lab" and proof["source"]==self.plan["study"]["source"]
+                self.plan["comparison"]=control(r,json.loads((other/"ffn-lab.json").read_bytes()),proof["evidence"])
+                allowed(self.plan)
         if a.decode_proof:
             d=a.decode_proof.resolve(strict=True)
             assert (d/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
@@ -498,6 +514,12 @@ class Study:
                 down_file=self.args.op_proof/DOWN_IMAGE
                 assert digest(down_file)==self.plan["down_issue"]["after"]
                 cmd+="cp "+shlex.quote(str(down_file.resolve()))+' "$out"/\n'
+            if self.args.schedule_control:
+                cmd+='mkdir "$out/comparison"\n'
+                for key,image in (("gate",IMAGE),("down",DOWN_IMAGE)):
+                    obj=self.args.schedule_control/image
+                    assert digest(obj)==self.plan["comparison"][key+"_issue"]["after"]
+                    cmd+="cp "+shlex.quote(str(obj.resolve()))+' "$out/comparison"/\n'
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()
                 link=self.args.op_proof/(name+".so")

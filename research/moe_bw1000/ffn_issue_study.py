@@ -17,6 +17,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
     assert report["complete"] and report["natural"] and plan["audit_dev"] and not plan.get("panel")
     duet="down_issue" in plan
     arms=DUET if duet else ARMS
+    grid="comparison" in plan
     assert plan["arms"]==["s296",arms[1]] and plan["packed_decode"]==164
     assert not (plan.get("device_crossover") or plan.get("value_audit"))
     g=report["ffn_graphs"]
@@ -34,11 +35,20 @@ def collect(engine,report,args,plan,rpc,validate,bind):
              graph_id=g["id"],issue=plan["gate_issue"],gates=[a["gate"] for a in (lhs,rhs)])
     if duet:
         out.update(down_issue=plan["down_issue"],downs=[a["down"] for a in (lhs,rhs)])
+    if grid:
+        from ffn_grid_compare import allowed,recipe,sequence
+        policies=allowed(plan)
+        assert duet
+        out=dict(diagnostic=True,verified=False,policies=policies,rows=[],traces=[],matched=0,
+                 first=proof["sha256"],second=plan["comparison"]["sha256"],graph_id=g["id"])
     selected=rpc(engine,"graph",1)
     assert selected==dict(mode="rgt",slot=1,proof=g["id"])
 
     def run(i,z,filename=None,verify=False):
-        arm=arms[z]
+        arm=arms[1] if grid else arms[z]
+        active=recipe(plan,z) if grid else plan
+        if grid:
+            assert rpc(engine,"schedule",z)==[bool(z&1),bool(z&2)]
         assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"
         assert rpc(engine,"verify" if verify else "select",arm)
         if filename:
@@ -50,7 +60,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
                 assert engine.collective_rpc("stop_native_profile",timeout=360)==[0]
         actual=rpc(engine,"finish")
         assert actual["arm"]==arm and actual["calls"]==192
-        assert actual["binaries"]==proof["binaries"][arm]
+        assert actual["binaries"]==active["proof"]["binaries"][arm]
         assert actual["route_sha256"]==proof["libraries"]["ffn_route"]
         assert actual["selection"]==dict(variant=8,calls=192,checked=192 if verify else 0,
                                            sha256=proof["libraries"]["ffn_top8"])
@@ -62,7 +72,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         a=row["audit"]
         assert a["ffn_graph"]==selected and a["mix_norm"]["mode"]=="rowparity"
         validate(row)
-        bind(arm,report,plan,a)
+        bind(arm,report,active,a)
         system_study.hit_proof(a,report["dataflow"],report["expert_proof"])
         system_study.mix_stamp(report,a)
         out["matched"]+=1
@@ -71,6 +81,23 @@ def collect(engine,report,args,plan,rpc,validate,bind):
                     down=actual["binaries"]["down"]["sha256"],
                     **{k:row[k] for k in ("prefill_s","decode_s","wall_s")})
 
+    if grid:
+        path=Path("ffn-grid-pairs.json")
+        out["untimed"]=[run(0,z,verify=True) for z in policies]
+        for i in range(16):
+            for z in sequence(i,policies):
+                out["rows"].append(run(i,z))
+            common.publish(path,out)
+            print("same-graph schedule",i,out["matched"],flush=True)
+        assert {c[2][0] for c in cases[:3]}=={"squad","lookup","hotpot"}
+        for i in range(3):
+            for z in sequence(i,policies)[:len(policies)]:
+                out["traces"].append(run(i,z,f"ffn-grid-{z}-dev{i}.trace.json"))
+        assert out["matched"]==36*len(policies)
+        assert rpc(engine,"schedule",0)==[False,False]
+        out["verified"]=True
+        common.publish(path,out)
+        return
     dest=Path("ffn-issue-pairs.json")
     # Warm both controls and verify all 192 layer/chunk sites before timing.
     out["untimed"]=[run(0,z,verify=True) for z in (0,1)]

@@ -30,6 +30,7 @@ OPTIONS_BY_KEY={
     "twin":("9d09fc9e53b60b227b0ba08e8eeac1c64753d37d6687cca6e39fe3550c965d3e",157),
 }
 _lab_key=None
+_second=False
 
 
 def select(key):
@@ -136,12 +137,13 @@ def build(base,folder,plan):
                     control=CONTROL,expected=OPTIONS_BY_KEY[key][0],transform=gate_asm,key=key,image_name=IMAGE)
 
 
-@lru_cache(maxsize=1)
-def compiled(base):
+@lru_cache(maxsize=2)
+def compiled(base,second=False):
     import torch
     assert not torch.cuda.is_current_stream_capturing()
-    plan=json.loads(Path("ffn-plan.json").read_bytes())
-    k,rec=build(base,Path("."),plan)
+    from ffn_grid_compare import target
+    plan,folder=target(json.loads(Path("ffn-plan.json").read_bytes()),second)
+    k,rec=build(base,folder,plan)
     start=time.perf_counter()
     fn=k[GRID]
     rec.update(vgprs=k.n_regs,spills=k.n_spills,load_s=time.perf_counter()-start)
@@ -149,7 +151,7 @@ def compiled(base):
     identity(rec)
     if plan["task"]!="lab":
         assert rec["vgprs"]==plan["gate_issue"]["vgprs"]
-    Path("ffn-issue-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")
+    (folder/"ffn-issue-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")
     k.issue_record=rec
     return k,fn
 
@@ -164,7 +166,7 @@ def project(d,packet,store):
     # specialization as an ordinary call, without a shadow launch.
     args=(x,d["w"],d["xs"],d["ws"],d["order"],packet,y,True,False,64,True,0)
     base=_wide.warmup(*args,grid=GRID,num_warps=8,num_stages=2,enable_fp_fusion=False)
-    k,run=compiled(base)
+    k,run=compiled(base,_second)
     run(*args,8)
     if store is not None: store["gate"]=k
     return y

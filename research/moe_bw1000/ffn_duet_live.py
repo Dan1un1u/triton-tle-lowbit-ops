@@ -24,6 +24,7 @@ OPTIONS_BY_KEY={
     "offset5":("74cfa79a42c5a16a72f393fcbb8ab3a740e485ee375dd64e93c2a452fcb11d46",171,5),
 }
 _lab_key=None
+_second=False
 
 
 def select(key):
@@ -66,14 +67,15 @@ def validate(v,binaries):
         assert "offsets" not in s
 
 
-@lru_cache(maxsize=1)
-def compiled(base):
+@lru_cache(maxsize=2)
+def compiled(base,second=False):
     import torch
     assert not torch.cuda.is_current_stream_capturing()
-    plan=json.loads(Path("ffn-plan.json").read_bytes())
+    from ffn_grid_compare import target
+    plan,folder=target(json.loads(Path("ffn-plan.json").read_bytes()),second)
     key=selected(plan)
     expected,regs,_=OPTIONS_BY_KEY[key]
-    k,rec=assemble(base,Path("."),plan,operation="down",symbol="_store4_pair",
+    k,rec=assemble(base,folder,plan,operation="down",symbol="_store4_pair",
                    options=OPTIONS,control=CONTROL,expected=expected,transform=edit,
                    key=key,image_name=IMAGE)
     start=time.perf_counter()
@@ -82,7 +84,7 @@ def compiled(base):
     assert k.n_spills==0 and k.n_regs==regs
     if plan["task"]!="lab":
         assert all(rec[k]==plan["down_issue"][k] for k in rec if not k.endswith("_s"))
-    Path("ffn-down-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")
+    (folder/"ffn-down-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")
     k.down_issue=rec
     return k,run
 
@@ -95,7 +97,7 @@ class Issue:
             assert len(args)==7 and args[-1]==1
             base=_store4_pair.warmup(*args,grid=GRID,num_warps=8,num_stages=2,
                                      sched_latency="mmac5-ds10",enable_fp_fusion=False)
-            k,run=compiled(base)
+            k,run=compiled(base,_second)
             run(*args)
             return k
         return launch
