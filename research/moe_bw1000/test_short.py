@@ -11,7 +11,7 @@ class ShortTests(unittest.TestCase):
                 self.assertEqual([a for a,_,_ in rows if a is not None],list(range(d-1,n-1)))
                 self.assertEqual([s for _,s,_ in rows],[j%d for j in range(n-1)])
                 self.assertEqual(max(x for _,_,x in rows),3*(d-1))
-                self.assertEqual(rows[-1],(None,(n-2)%d,0))
+                self.assertEqual(rows[-1],(n-2 if d==1 else None,(n-2)%d,0))
             for mac in (8,16):
                 groups=[set(h.remap(name,mac,b).values())for b in range(1,4)]
                 self.assertEqual(len(set.union(*groups)),3*(8+mac//8))
