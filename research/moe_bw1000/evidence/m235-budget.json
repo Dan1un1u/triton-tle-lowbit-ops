@@ -1,0 +1,433 @@
+{
+ "study": "4c0f8063560c0a83c4ea761481018ffe1e82eaf2",
+ "proof": "5d1ac860381de5d0b8188c8322b1150f09f0a3195be0ed8b04030641f5bf896b",
+ "identity": {
+  "gate": {
+   "sha256": "559f14458a4f6a64c7279908d55ca15f784b922bd07e07b1d6d394dcc2a0cdfb",
+   "size": 28096,
+   "vgprs": 149,
+   "spills": 0
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "vgprs": 50,
+   "spills": 0
+  },
+  "encode": {
+   "sha256": "5ce50da8f9e41f69ad2d8b7eb710a1297c4d136a9e69adb5401bb9374f3634ba",
+   "size": 12360,
+   "vgprs": 145,
+   "spills": 0
+  },
+  "down": {
+   "sha256": "b317bc4ecc7133d99a7f8b8a902a280709972ec373e8970a91388a306644e4f0",
+   "size": 26264,
+   "vgprs": 171,
+   "spills": 0
+  },
+  "rms": {
+   "sha256": "85a465ee927b301c56a44692aabf315f251c170a5bf65c9113970167b81bb76d",
+   "size": 9312,
+   "vgprs": 29,
+   "spills": 0
+  }
+ },
+ "prefill": {
+  "sites": 192,
+  "rows": 12582912,
+  "active_experts": 19290,
+  "tiles": {
+   "128": 97517,
+   "32": 8628,
+   "64": 4317
+  },
+  "padded_rows": 451648,
+  "nonempty_ctas": 1546468,
+  "descriptor_slots": 1717632,
+  "stage": {
+   "post_norm": {
+    "ms": 27.36938399999998,
+    "read": 12885688320,
+    "write": 16112418816,
+    "logical_GBs": 1059.5089438622374
+   },
+   "router": {
+    "ms": 10.634677999999996,
+    "read": 6543114240,
+    "write": 402653184,
+    "logical_GBs": 653.1243751808943,
+    "useful_ops": 824633720832,
+    "useful_TOPs": 77.54195480408532
+   },
+   "topk": {
+    "ms": 2.7993260000000006,
+    "read": 402653184,
+    "write": 163577856,
+    "logical_GBs": 202.2740616848484
+   },
+   "dispatch": {
+    "ms": 3.3805340000000044,
+    "read": 126025728,
+    "write": 164805368,
+    "logical_GBs": 86.03111106115176
+   },
+   "gate_swiglu": {
+    "ms": 196.13198599999998,
+    "read": 64128281856,
+    "write": 19327352832,
+    "logical_GBs": 425.5075186359455,
+    "useful_ops": 79164837199872,
+    "useful_TOPs": 403.63042670598367
+   },
+   "encode": {
+    "ms": 24.330194000000024,
+    "read": 19327352832,
+    "write": 9714008064,
+    "logical_GBs": 1193.634579979098
+   },
+   "down": {
+    "ms": 115.33620000000005,
+    "read": 40213069056,
+    "write": 51539607552,
+    "logical_GBs": 795.5236656661132,
+    "useful_ops": 39582418599936,
+    "useful_TOPs": 343.1916310745108
+   },
+   "weighted_merge_and_next_norm": {
+    "ms": 65.030162,
+    "read": 57949274112,
+    "write": 9602727936,
+    "logical_GBs": 1038.7795442982288
+   }
+  },
+  "issued_by_row_tier_ops_est": 123009541079040,
+  "dense_tile_ops_est": 133433628033024,
+  "span_ms": 445.0577109375,
+  "useful_ops": 118747255799808
+ },
+ "chunk": [
+  {
+   "sites": 48,
+   "rows": 3145728,
+   "active_experts": 4910,
+   "tiles": {
+    "128": 24336,
+    "32": 2278,
+    "64": 1111
+   },
+   "padded_rows": 113280,
+   "nonempty_ctas": 388150,
+   "descriptor_slots": 429408,
+   "stage": {
+    "post_norm": {
+     "ms": 6.93499,
+     "read": 3221422080,
+     "write": 4028104704,
+     "logical_GBs": 1045.3550450685582
+    },
+    "router": {
+     "ms": 2.6628279999999998,
+     "read": 1635778560,
+     "write": 100663296,
+     "logical_GBs": 652.1044002842092,
+     "useful_ops": 206158430208,
+     "useful_TOPs": 77.4208586540325
+    },
+    "topk": {
+     "ms": 0.7082720000000001,
+     "read": 100663296,
+     "write": 40894464,
+     "logical_GBs": 199.8635552443129
+    },
+    "dispatch": {
+     "ms": 0.8856119999999998,
+     "read": 31506432,
+     "write": 41201780,
+     "logical_GBs": 82.0993979304707
+    },
+    "gate_swiglu": {
+     "ms": 49.15927999999998,
+     "read": 16307859264,
+     "write": 4831838208,
+     "logical_GBs": 430.02455430592164,
+     "useful_ops": 19791209299968,
+     "useful_TOPs": 402.5935550717588
+    },
+    "encode": {
+     "ms": 6.0868280000000015,
+     "read": 4831838208,
+     "write": 2428502016,
+     "logical_GBs": 1192.795364679271
+    },
+    "down": {
+     "ms": 28.964729999999996,
+     "read": 10191609664,
+     "write": 12884901888,
+     "logical_GBs": 796.710742755068,
+     "useful_ops": 9895604649984,
+     "useful_TOPs": 341.64325543459245
+    },
+    "weighted_merge_and_next_norm": {
+     "ms": 16.307305,
+     "read": 14487318528,
+     "write": 2400681984,
+     "logical_GBs": 1035.6095327830074
+    }
+   },
+   "issued_by_row_tier_ops_est": 30755858153472,
+   "dense_tile_ops_est": 33490678579200,
+   "span_ms": 111.71859570312499,
+   "useful_ops": 29686813949952
+  },
+  {
+   "sites": 48,
+   "rows": 3145728,
+   "active_experts": 4811,
+   "tiles": {
+    "128": 24370,
+    "32": 2143,
+    "64": 1084
+   },
+   "padded_rows": 111584,
+   "nonempty_ctas": 386358,
+   "descriptor_slots": 429408,
+   "stage": {
+    "post_norm": {
+     "ms": 6.975944,
+     "read": 3221422080,
+     "write": 4028104704,
+     "logical_GBs": 1039.218030419969
+    },
+    "router": {
+     "ms": 2.6586700000000003,
+     "read": 1635778560,
+     "write": 100663296,
+     "logical_GBs": 653.1242523517396,
+     "useful_ops": 206158430208,
+     "useful_TOPs": 77.54194022123843
+    },
+    "topk": {
+     "ms": 0.6908299999999998,
+     "read": 100663296,
+     "write": 40894464,
+     "logical_GBs": 204.9096883459028
+    },
+    "dispatch": {
+     "ms": 0.8230499999999998,
+     "read": 31506432,
+     "write": 41201268,
+     "logical_GBs": 88.33934754875162
+    },
+    "gate_swiglu": {
+     "ms": 48.99624000000001,
+     "read": 15995823936,
+     "write": 4831838208,
+     "logical_GBs": 425.0869483862434,
+     "useful_ops": 19791209299968,
+     "useful_TOPs": 403.93322630405925
+    },
+    "encode": {
+     "ms": 6.079628,
+     "read": 4831838208,
+     "write": 2428502016,
+     "logical_GBs": 1194.207971935125
+    },
+    "down": {
+     "ms": 28.761371999999998,
+     "read": 10035085120,
+     "write": 12884901888,
+     "logical_GBs": 796.9017266631092,
+     "useful_ops": 9895604649984,
+     "useful_TOPs": 344.05885261607136
+    },
+    "weighted_merge_and_next_norm": {
+     "ms": 16.156094999999997,
+     "read": 14487318528,
+     "write": 2400681984,
+     "logical_GBs": 1045.302129753508
+    }
+   },
+   "issued_by_row_tier_ops_est": 30739852689408,
+   "dense_tile_ops_est": 33336059756544,
+   "span_ms": 111.15089648437497,
+   "useful_ops": 29686813949952
+  },
+  {
+   "sites": 48,
+   "rows": 3145728,
+   "active_experts": 4791,
+   "tiles": {
+    "128": 24409,
+    "32": 2109,
+    "64": 1052
+   },
+   "padded_rows": 113440,
+   "nonempty_ctas": 385980,
+   "descriptor_slots": 429408,
+   "stage": {
+    "post_norm": {
+     "ms": 6.7010679999999985,
+     "read": 3221422080,
+     "write": 4028104704,
+     "logical_GBs": 1081.846473427818
+    },
+    "router": {
+     "ms": 2.656108,
+     "read": 1635778560,
+     "write": 100663296,
+     "logical_GBs": 653.7542358970343,
+     "useful_ops": 206158430208,
+     "useful_TOPs": 77.61673478939863
+    },
+    "topk": {
+     "ms": 0.7020319999999999,
+     "read": 100663296,
+     "write": 40894464,
+     "logical_GBs": 201.6400392004923
+    },
+    "dispatch": {
+     "ms": 0.8411360000000004,
+     "read": 31506432,
+     "write": 41201160,
+     "logical_GBs": 86.43975766106783
+    },
+    "gate_swiglu": {
+     "ms": 49.007112,
+     "read": 15932786496,
+     "write": 4831838208,
+     "logical_GBs": 423.7063531513548,
+     "useful_ops": 19791209299968,
+     "useful_TOPs": 403.8436155953855
+    },
+    "encode": {
+     "ms": 6.089232,
+     "read": 4831838208,
+     "write": 2428502016,
+     "logical_GBs": 1192.3244547095594
+    },
+    "down": {
+     "ms": 28.802966000000012,
+     "read": 10003464000,
+     "write": 12884901888,
+     "logical_GBs": 794.653088435406,
+     "useful_ops": 9895604649984,
+     "useful_TOPs": 343.56200156553314
+    },
+    "weighted_merge_and_next_norm": {
+     "ms": 16.335936999999998,
+     "read": 14487318528,
+     "write": 2400681984,
+     "logical_GBs": 1033.7944197507618
+    }
+   },
+   "issued_by_row_tier_ops_est": 30757368102912,
+   "dense_tile_ops_est": 33303444848640,
+   "span_ms": 111.14482128906246,
+   "useful_ops": 29686813949952
+  },
+  {
+   "sites": 48,
+   "rows": 3145728,
+   "active_experts": 4778,
+   "tiles": {
+    "128": 24402,
+    "32": 2098,
+    "64": 1070
+   },
+   "padded_rows": 113344,
+   "nonempty_ctas": 385980,
+   "descriptor_slots": 429408,
+   "stage": {
+    "post_norm": {
+     "ms": 6.757382,
+     "read": 3221422080,
+     "write": 4028104704,
+     "logical_GBs": 1072.8306885714023
+    },
+    "router": {
+     "ms": 2.657072,
+     "read": 1635778560,
+     "write": 100663296,
+     "logical_GBs": 653.517050347149,
+     "useful_ops": 206158430208,
+     "useful_TOPs": 77.5885750209253
+    },
+    "topk": {
+     "ms": 0.6981919999999997,
+     "read": 100663296,
+     "write": 40894464,
+     "logical_GBs": 202.74904324311947
+    },
+    "dispatch": {
+     "ms": 0.8307359999999996,
+     "read": 31506432,
+     "write": 41201160,
+     "logical_GBs": 87.52189865372397
+    },
+    "gate_swiglu": {
+     "ms": 48.96935400000001,
+     "read": 15891812160,
+     "write": 4831838208,
+     "logical_GBs": 423.1963192326367,
+     "useful_ops": 19791209299968,
+     "useful_TOPs": 404.15500069631304
+    },
+    "encode": {
+     "ms": 6.074505999999999,
+     "read": 4831838208,
+     "write": 2428502016,
+     "logical_GBs": 1195.2149234851363
+    },
+    "down": {
+     "ms": 28.807132,
+     "read": 9982910272,
+     "write": 12884901888,
+     "logical_GBs": 793.824673695389,
+     "useful_ops": 9895604649984,
+     "useful_TOPs": 343.51231667157987
+    },
+    "weighted_merge_and_next_norm": {
+     "ms": 16.230825000000003,
+     "read": 14487318528,
+     "write": 2400681984,
+     "logical_GBs": 1040.4893473991615
+    }
+   },
+   "issued_by_row_tier_ops_est": 30756462133248,
+   "dense_tile_ops_est": 33303444848640,
+   "span_ms": 111.0433974609375,
+   "useful_ops": 29686813949952
+  }
+ ],
+ "decode": {
+  "gate": {
+   "ms": 138.76018599999685,
+   "weight_bytes": 153410863104,
+   "weight_GBs": 1105.5827145115204,
+   "useful_TOPs": 2.2111654290230414
+  },
+  "tail": {
+   "ms": 79.7048940000012,
+   "weight_bytes": 76705431552,
+   "weight_GBs": 962.3679011730301,
+   "useful_TOPs": 1.9247358023460603
+  }
+ },
+ "share": {
+  "prefill_core_share": 0.21136497999320256,
+  "prefill_inclusive_share": 0.225214956370872,
+  "decode_nodes_share": 0.27308102070956247,
+  "decode_nodes_graph_share": 0.343742228830593,
+  "request_inclusive_share": 0.2399906159200718
+ },
+ "boundaries_bytes": {
+  "product_bf16_roundtrip": 38654705664,
+  "codes_and_scale_roundtrip": 19428016128,
+  "down_bf16_roundtrip": 103079215104,
+  "pitch_padding_capacity_per_layer": 524288,
+  "removed_merge_buffer_roundtrip": 12616466432,
+  "decode_product_written": 74907648,
+  "decode_product_cta_demand": 9588178944
+ }
+}
