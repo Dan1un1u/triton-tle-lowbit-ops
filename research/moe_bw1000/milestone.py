@@ -52,13 +52,15 @@ def timings(pair,trace):
     return dict(study=pair["commit"],bus=pair["bus"],arms=result,saved_ms=diff)
 
 
-def vendor(op,arm):
+def vendor(op,arm,*,materialized=False):
     t=op["timing"]
     if "vendor/runs/gate" not in t: return {}
     rows=op["site_checks"].values()
     assert all(r["vendor"]["solution"]=="13001+23001" for r in rows)
     endpoints={"gate":"adaptive","swiglu":"restore16","down":"panel16",
                "moe":arm,"routed":arm}
+    if materialized:
+        endpoints.update(gate="wide_padded",down="panel16_group")
     if arm=="p_top8":
         assert set(op["selection_edge"])=={"concentrated","balanced","rotating","ties","wide"}
         assert all(case["diff"]==[0]*8 for case in op["selection_edge"].values())
