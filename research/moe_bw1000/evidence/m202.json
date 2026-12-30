@@ -1,0 +1,325 @@
+{
+ "verified": true,
+ "diagnostic": true,
+ "prompts": 8,
+ "layer_steps_per_request": 6096,
+ "down_prediction": true,
+ "observer": "9e04052c3b94ea8011957c8861c50a502f6a8e3975c9f828437cdfee33d57d1c",
+ "near": 748,
+ "logical_mib_per_request": 219456.0,
+ "layouts": {
+  "observed": {
+   "1": {
+    "gate": {
+     "covered": 4084083,
+     "percent": 4.089118176557887,
+     "elidable_mib": 5982.54345703125,
+     "if_all_near_flip_max_mib": 5982.54345703125
+    },
+    "down": {
+     "covered": 29643893,
+     "percent": 9.893480102325466,
+     "elidable_mib": 7237.278564453125,
+     "if_all_near_flip_max_mib": 7237.461181640625
+    },
+    "ideal_skipped_mib": 13219.822021484375,
+    "percent": 6.02390548514708,
+    "near_sensitivity_max_mib": 13220.004638671875
+   },
+   "4": {
+    "gate": {
+     "covered": 1736,
+     "percent": 0.0017381402764107612,
+     "elidable_mib": 2.54296875,
+     "if_all_near_flip_max_mib": 2.54296875
+    },
+    "down": {
+     "covered": 430180,
+     "percent": 0.14357011983609472,
+     "elidable_mib": 105.0244140625,
+     "if_all_near_flip_max_mib": 105.7548828125
+    },
+    "ideal_skipped_mib": 107.5673828125,
+    "percent": 0.04901546679630541,
+    "near_sensitivity_max_mib": 108.2978515625
+   },
+   "8": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 44056,
+     "percent": 0.014703438559437882,
+     "elidable_mib": 10.755859375,
+     "if_all_near_flip_max_mib": 12.216796875
+    },
+    "ideal_skipped_mib": 10.755859375,
+    "percent": 0.004901146186479294,
+    "near_sensitivity_max_mib": 12.216796875
+   },
+   "16": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 2960,
+     "percent": 0.000987883106408574,
+     "elidable_mib": 0.72265625,
+     "if_all_near_flip_max_mib": 3.64453125
+    },
+    "ideal_skipped_mib": 0.72265625,
+    "percent": 0.000329294368802858,
+    "near_sensitivity_max_mib": 3.64453125
+   },
+   "32": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 128,
+     "percent": 4.271926946631671e-05,
+     "elidable_mib": 0.03125,
+     "if_all_near_flip_max_mib": 5.875
+    },
+    "ideal_skipped_mib": 0.03125,
+    "percent": 1.4239756488772238e-05,
+    "near_sensitivity_max_mib": 5.875
+   },
+   "64": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 11.6875
+    },
+    "ideal_skipped_mib": 0.0,
+    "percent": 0.0,
+    "near_sensitivity_max_mib": 11.6875
+   }
+  },
+  "sorted": {
+   "1": {
+    "gate": {
+     "covered": 4084083,
+     "percent": 4.089118176557887,
+     "elidable_mib": 5982.54345703125,
+     "if_all_near_flip_max_mib": 5982.54345703125
+    },
+    "down": {
+     "covered": 29643893,
+     "percent": 9.893480102325466,
+     "elidable_mib": 7237.278564453125,
+     "if_all_near_flip_max_mib": 7237.461181640625
+    },
+    "ideal_skipped_mib": 13219.822021484375,
+    "percent": 6.02390548514708,
+    "near_sensitivity_max_mib": 13220.004638671875
+   },
+   "4": {
+    "gate": {
+     "covered": 3320,
+     "percent": 0.003324093155347769,
+     "elidable_mib": 4.86328125,
+     "if_all_near_flip_max_mib": 4.86328125
+    },
+    "down": {
+     "covered": 1437988,
+     "percent": 0.4799202879791393,
+     "elidable_mib": 351.0712890625,
+     "if_all_near_flip_max_mib": 351.8017578125
+    },
+    "ideal_skipped_mib": 355.9345703125,
+    "percent": 0.16218949142994496,
+    "near_sensitivity_max_mib": 356.6650390625
+   },
+   "8": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 778712,
+     "percent": 0.25989068566136264,
+     "elidable_mib": 190.115234375,
+     "if_all_near_flip_max_mib": 191.576171875
+    },
+    "ideal_skipped_mib": 190.115234375,
+    "percent": 0.08663022855378755,
+    "near_sensitivity_max_mib": 191.576171875
+   },
+   "16": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 579792,
+     "percent": 0.19350227095636482,
+     "elidable_mib": 141.55078125,
+     "if_all_near_flip_max_mib": 144.47265625
+    },
+    "ideal_skipped_mib": 141.55078125,
+    "percent": 0.06450075698545495,
+    "near_sensitivity_max_mib": 144.47265625
+   },
+   "32": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 470464,
+     "percent": 0.15701467492344706,
+     "elidable_mib": 114.859375,
+     "if_all_near_flip_max_mib": 120.703125
+    },
+    "ideal_skipped_mib": 114.859375,
+    "percent": 0.05233822497448236,
+    "near_sensitivity_max_mib": 120.703125
+   },
+   "64": {
+    "gate": {
+     "covered": 0,
+     "percent": 0.0,
+     "elidable_mib": 0.0,
+     "if_all_near_flip_max_mib": 0.0
+    },
+    "down": {
+     "covered": 387072,
+     "percent": 0.12918307086614172,
+     "elidable_mib": 94.5,
+     "if_all_near_flip_max_mib": 106.1875
+    },
+    "ideal_skipped_mib": 94.5,
+    "percent": 0.043061023622047244,
+    "near_sensitivity_max_mib": 106.1875
+   }
+  },
+  "optimistic_fixed_bound": {
+   "1": {
+    "gate": {
+     "covered": 4084083,
+     "percent": 4.089118176557887,
+     "elidable_mib": 5982.54345703125,
+     "if_all_near_flip_max_mib": 5982.54345703125
+    },
+    "down": {
+     "covered": 29643893,
+     "percent": 9.893480102325466,
+     "elidable_mib": 7237.278564453125,
+     "if_all_near_flip_max_mib": 7237.461181640625
+    },
+    "ideal_skipped_mib": 13219.822021484375,
+    "percent": 6.02390548514708,
+    "near_sensitivity_max_mib": 13220.004638671875
+   },
+   "4": {
+    "gate": {
+     "covered": 4071048,
+     "percent": 4.076067105991634,
+     "elidable_mib": 5963.44921875,
+     "if_all_near_flip_max_mib": 5963.44921875
+    },
+    "down": {
+     "covered": 29446600,
+     "percent": 9.8276346895847,
+     "elidable_mib": 7189.111328125,
+     "if_all_near_flip_max_mib": 7189.841796875
+    },
+    "ideal_skipped_mib": 13152.560546875,
+    "percent": 5.993256300522656,
+    "near_sensitivity_max_mib": 13153.291015625
+   },
+   "8": {
+    "gate": {
+     "covered": 4063440,
+     "percent": 4.068449726254921,
+     "elidable_mib": 5952.3046875,
+     "if_all_near_flip_max_mib": 5952.3046875
+    },
+    "down": {
+     "covered": 29209288,
+     "percent": 9.748433163994148,
+     "elidable_mib": 7131.173828125,
+     "if_all_near_flip_max_mib": 7132.634765625
+    },
+    "ideal_skipped_mib": 13083.478515625,
+    "percent": 5.961777538834664,
+    "near_sensitivity_max_mib": 13084.939453125
+   },
+   "16": {
+    "gate": {
+     "covered": 4048880,
+     "percent": 4.053871775549541,
+     "elidable_mib": 5930.9765625,
+     "if_all_near_flip_max_mib": 5930.9765625
+    },
+    "down": {
+     "covered": 28766480,
+     "percent": 9.600648521229768,
+     "elidable_mib": 7023.06640625,
+     "if_all_near_flip_max_mib": 7025.98828125
+    },
+    "ideal_skipped_mib": 12954.04296875,
+    "percent": 5.9027973574429495,
+    "near_sensitivity_max_mib": 12956.96484375
+   },
+   "32": {
+    "gate": {
+     "covered": 4019648,
+     "percent": 4.024603736056431,
+     "elidable_mib": 5888.15625,
+     "if_all_near_flip_max_mib": 5888.15625
+    },
+    "down": {
+     "covered": 27936192,
+     "percent": 9.323544639927821,
+     "elidable_mib": 6820.359375,
+     "if_all_near_flip_max_mib": 6826.203125
+    },
+    "ideal_skipped_mib": 12708.515625,
+    "percent": 5.790917370680227,
+    "near_sensitivity_max_mib": 12714.359375
+   },
+   "64": {
+    "gate": {
+     "covered": 3958656,
+     "percent": 3.9635365403543306,
+     "elidable_mib": 5798.8125,
+     "if_all_near_flip_max_mib": 5798.8125
+    },
+    "down": {
+     "covered": 26409856,
+     "percent": 8.814138711176728,
+     "elidable_mib": 6447.71875,
+     "if_all_near_flip_max_mib": 6459.40625
+    },
+    "ideal_skipped_mib": 12246.53125,
+    "percent": 5.580403930628463,
+    "near_sensitivity_max_mib": 12258.21875
+   }
+  }
+ },
+ "source": "5a7b4a1289ccff27d59e04af5a1e18e248e995ab3ea06e7787aa056a8216f14c"
+}
