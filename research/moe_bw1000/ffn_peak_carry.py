@@ -206,6 +206,37 @@ ACTIVE={
 }
 KNOWN=("oracle","padded","loop","hold")
 
+# M234. Negative width denotes reserved LDS in KiB, not persistent iteration.
+LIMITED={**{k:ACTIVE[k] for k in ("base","issue")},
+         **{f"{name}_{size}":(*ACTIVE[name][:2],-size)
+            for name in ("repair","try","try_atomic") for size in (32,36)}}
+_controlled={}
+
+
+def _replay(params,kind,amount):
+    from ffn_residency import Program
+    assert amount in (32768,36864) and len(params)==13 and not params[-1]
+    key=kind+str(params[-2])
+    if key not in _controlled:
+        assert not torch.cuda.is_current_stream_capturing()
+        k=_direct.warmup(*params,kind=="repair",False,grid=(639*6,),
+                         num_warps=8,num_stages=2,enable_fp_fusion=False)
+        assert k.metadata.shared==32768
+        k[(639*6,)]  # resolve the original kernel handle for the resource audit
+        mod=Program(k,639*6,(),())
+        _controlled[key]=mod,{n:mod.launch(n) for n in (32768,36864)}
+    mod,runs=_controlled[key]
+    assert not mod.inputs and len(params[:-2])==11
+    mod.inputs=params[:-2]
+    try:
+        assert all(isinstance(v,torch.Tensor) and v.is_cuda and v.is_contiguous()
+                   for v in mod.inputs[1:])
+        assert mod.inputs[0].is_cuda and mod.inputs[0].stride()==(2112,1)
+        runs[amount]()
+    finally:
+        mod.inputs=()
+    return mod.handle
+
 
 def exchange(a,packet,choice,handles=None,poison=False):
     kind,channel,width=choice
@@ -234,7 +265,9 @@ def exchange(a,packet,choice,handles=None,poison=False):
         if peaks is not None and channel!=3: peaks.fill_(float("nan"))
     params=(a["x"],a["w"],a["xs"],a["ws"],a["order"],packet,h,c,s,peaks,mark,
             channel,oracle)
-    if width:
+    if width<0:
+        head=_replay(params,kind,-width*1024)
+    elif width:
         head=_retain[(width*6,)](*params,kind in ("hold","late"),
                                num_warps=8,num_stages=2,enable_fp_fusion=False)
     else:
@@ -286,14 +319,16 @@ def study(paths,report,args,load,oracle,check):
     from ffn_compiler_ab import code_hash
     from ffn_issue_live import TWO_SLOT,CONTROL
     assert args.burst==3
-    active=args.peak_carry=="real"
+    active=args.peak_carry in ("real","residency")
     owner=args.peak_carry=="owner"
     spec=ACTIVE if active else DIRECT
     if owner:
         from ffn_fold_gate import OWNER
         spec=OWNER
+    limited=args.peak_carry=="residency"
+    if limited: spec=LIMITED
     if active: assert not any(c[0] in KNOWN for c in spec.values())
-    report.update(diagnostic=True,stage="M221" if owner else "M218" if active else "M217",spec=spec,
+    report.update(diagnostic=True,stage="M234" if limited else "M221" if owner else "M218" if active else "M217",spec=spec,
                   oracle_only=[n for n,v in spec.items() if v[0] in KNOWN],
                   possible_panel_rows=65536*6,paired_windows=["gate_encode","from_topk"])
     for path in paths:
@@ -360,6 +395,14 @@ def study(paths,report,args,load,oracle,check):
         row["timed_output_exact"]=True
         report["tests"].append(row)
         del a,d,ref,product,ptr
+    if limited:
+        assert set(_controlled)=={"repair2","try2","try3"}
+        report["active_limits"]={}
+        for name,(mod,_) in _controlled.items():
+            assert binary_id(mod.handle)==report["binaries"][name]
+            report["active_limits"][name]=mod.limits
+            mod.close()
+        _controlled.clear()
     report["verified"]=True
     with Path("ffn-peak-carry.json").open("x") as f:
         json.dump(report,f,allow_nan=False)

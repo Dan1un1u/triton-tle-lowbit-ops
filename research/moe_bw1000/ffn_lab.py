@@ -295,7 +295,7 @@ def main():
     parser.add_argument("--known-scale",action="store_true",help="Ineligible projection with a recorded future row scale")
     parser.add_argument("--consumer-quant",action="store_true",help="M205. Separate a Down-side quantizer from free-scale bounds")
     parser.add_argument("--distributed-encode",action="store_true",help="M210. Delayed whole-row consumers with bounded drain")
-    parser.add_argument("--peak-carry",choices=("oracle","real","owner"),
+    parser.add_argument("--peak-carry",choices=("oracle","real","owner","residency"),
                         help="M217/218/221. Scale oracle, bounded carry or single-CTA packed BF16")
     parser.add_argument("--self-read",action="store_true",help="M212. Reuse local matrix fragments after publication")
     parser.add_argument("--lane-store",action="store_true",help="M213. Separate memory and LDS order for self reads")
