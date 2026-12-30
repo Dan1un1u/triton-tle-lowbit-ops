@@ -92,7 +92,7 @@ def remap(line, mapping):
     return re.sub(r"v\[(\d+):(\d+)\]", one, line)
 
 
-def audit(seq, ops, trace, regmap):
+def audit(seq, ops, trace, regmap, *, extra=16):
     """Replay operands from the expanded assembly, not the builder's slots.
 
     Each LDS write is one 64-bit stripe from every lane per destination;
@@ -107,7 +107,7 @@ def audit(seq, ops, trace, regmap):
     load = dot = 0
     refs = [op for op in ops if op.startswith(DOT)]
     inverse = {b: a for a, b in regmap.items()}
-    assert len(inverse) == 16
+    assert len(inverse) == extra and extra in (16,24)
 
     def pages_of(line):
         if line.startswith("ds_write_b64 "):
