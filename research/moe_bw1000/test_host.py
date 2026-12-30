@@ -199,6 +199,22 @@ class AuditTest(unittest.TestCase):
                     bank=other
                 self.assertEqual(bank,0)
 
+    def test_static_and_dynamic_scale_offsets(self):
+        from ffn_hcu_prescale import X_ID, W_OFFSETS, address_check, prefetch
+        for name, src in X_ID.items():
+            address_check(name)
+            pos = {j+101: "global_load_dword v1, v2, s[14:15] offset:"+str(4*i)
+                   for j,i in enumerate(sorted(W_OFFSETS))}
+            for groups, n in (("",0), ("x",4), ("w",16), ("xw",20)):
+                load, dest=prefetch(name, groups, 149, pos)
+                self.assertEqual(sum(x.startswith("global_load") for x in load),n)
+                self.assertEqual(set(dest.values()),set(range(149,149+n)))
+                if "x" in groups:
+                    self.assertTrue(all(i in dest for i in src))
+            pos.popitem()
+            with self.assertRaises(AssertionError):
+                prefetch(name,"w",149,pos)
+
     def test_paired_activations_in_32k(self):
         from ffn_hcu_rotor import layout, relocate, remap
         for n in (32, 12):
