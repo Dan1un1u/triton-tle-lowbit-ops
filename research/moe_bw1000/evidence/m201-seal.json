@@ -1,0 +1,25 @@
+{
+ "tag": "bw-moe-reserve-v5",
+ "sha": "0da9d927ae2d6b1019e49a5fcf115c7c8afb00176af69382c5309ad5a43a324a",
+ "prior": [
+  "cdf4662754c99efdafd625a482d14d761639f321faee75f209e289cda1482417",
+  "9d610d04404ba7a449f2ff57717f5b8e46b0f5222c5079bab4da1b5ba04940ff",
+  "70483650e0bba6229961a5996693fa9a39cf48c07741d21845e1dc67c9e0753d",
+  "000d117f8ebce65b0d6d65807af851fb2d30556f33a4d66a690252a639579361"
+ ],
+ "unique_request_count": 384,
+ "unique_ids": 384,
+ "domains": {
+  "squad": 96,
+  "lookup": 96,
+  "hotpot": 192
+ },
+ "lookup_seeds": [
+  13192,
+  13288
+ ],
+ "parts": 6,
+ "reserved": true,
+ "disjoint_questions": true,
+ "shared_squad_passages": true
+}
