@@ -156,7 +156,7 @@ def trial(engine,report,args,plan):
         assert actual["verified"]["reference"]=={k:baseline[k] for k in ("gate","down")}
         assert actual["verified"]["launches"]==192 and actual["verified"]["untimed"]
         assert actual["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
-        if arm=="p_top8+cross":
+        if arm in ("p_top8+cross","p_issue+cross"):
             assert actual["selection"]==dict(variant=8,calls=192,checked=192,
                                     sha256=plan["proof"]["libraries"]["ffn_top8"])
         if inspected is None:
@@ -225,7 +225,7 @@ def trial(engine,report,args,plan):
                 obs=rpc(engine,"finish")
                 assert obs["arm"]==arm and obs["calls"]==192
                 assert obs["binaries"]==plan["proof"]["binaries"][arm]
-                if arm=="p_top8+cross":
+                if arm in ("p_top8+cross","p_issue+cross"):
                     assert obs["selection"]==dict(variant=8,calls=192,checked=0,
                                       sha256=plan["proof"]["libraries"]["ffn_top8"])
                 if routing(arm.removesuffix("+cross")) in ("bucket","bucket_maps"):
@@ -393,6 +393,9 @@ def measure(engine,report,args):
     if plan["profile_pair"]: profile_pair(engine,report,plan)
     if plan.get("device_crossover"):
         from ffn_same_graph import collect
+        collect(engine,report,args,plan,rpc,validate,bind)
+    elif plan.get("gate_issue") and plan["task"]=="natural":
+        from ffn_issue_study import collect
         collect(engine,report,args,plan,rpc,validate,bind)
     elif plan.get("factorial_product"):
         from ffn_factorial import collect

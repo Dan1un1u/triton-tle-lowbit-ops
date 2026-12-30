@@ -47,6 +47,7 @@ def prelaunch(plan,registered):
 def identity(plan,run):
     """Shared parts of fully independent fixed, development and evaluation jobs."""
     assert not (plan.get("value_audit") or plan.get("device_crossover") or run.get("timing_ineligible"))
+    assert not plan.get("gate_issue"),"M197 is a development study, not a reserved-panel arm"
     base,name=plan["arms"]
     assert base=="s296" and name.endswith("+cross")
     assert plan["study"]["verified"] and plan["study"]["extra_files"]==0

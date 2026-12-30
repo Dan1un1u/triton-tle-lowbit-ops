@@ -28,6 +28,7 @@ GROUPED={"p_joint":1,"p_slice":2}
 GATE_PAIR={"p_g"+str(i):i for i in range(5)}
 DOWN_PAIR={"p_u"+str(i):i for i in range(5)}
 DOWN_PAIR["p_top8"]=DOWN_PAIR["p_u1"]
+DOWN_PAIR["p_issue"]=DOWN_PAIR["p_u1"]
 OWNER_GATE={"p_ga":0,"p_gb":1,"p_gc":2,"p_gd":3}
 DOWN_PAIR.update(dict.fromkeys(OWNER_GATE,DOWN_PAIR["p_u1"]))
 OWNER_BF={"p_m128":(128,0),"p_r64":(64,1),"p_r128":(128,1),
@@ -144,7 +145,11 @@ def validate_grid(name,grid):
     if name not in EXACT: return
     mode,_=EXACT[name]
     if mode<0: return
-    if name=="p_top8" and grid.get("verified"):
+    if name in ("p_top8","p_issue") and grid.get("verified"):
+        if name=="p_issue":
+            from ffn_issue_live import validate
+            validate(grid["gate_issue"],grid["binaries"])
+            assert all("p_issue" in t["from_logits"]["median_us"] for t in grid["tests"])
         assert len(grid["libraries"]["ffn_top8"])==64
         assert all(t["selection_bits"]==[0]*8 and "from_logits" in t for t in grid["tests"])
         cases=grid["selection_edge"]

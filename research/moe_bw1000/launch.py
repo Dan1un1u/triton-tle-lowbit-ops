@@ -129,6 +129,14 @@ def parse(argv=None):
                 (a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel) or
                 full_product or (a.primary_replica and a.packed_decode==164)):
             p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
+    if any(x.removesuffix("+cross")=="p_issue" for x in a.arms):
+        if a.task=="lab":
+            if not {"p_top8","p_u1","p_issue"}<=set(a.arms): p.error("issue study needs both routing controls")
+        elif not (a.arms==["s296","p_issue+cross"] and a.decode_pair=="rgt"
+                and not (a.panel or a.solo_decode or a.mirror_product or a.dev_crossover or a.selection_lock)
+                and a.packed_decode==164 and a.telemetry and a.pool_pairs==1 and
+                ((a.task=="fixed" and a.verify_projection) or (a.task=="natural" and a.audit_dev and a.limit==16))):
+            p.error("issue replay uses only verified fixed or 16-case development calls")
     if a.candidate_first and (not a.decode_pair or a.panel or (a.task=="natural" and not 0<a.limit<384)):
         p.error("reversed capture is only for a two-graph diagnostic on fixed or development inputs")
     if a.decode_pair not in (None,"duplicate"):
@@ -308,6 +316,9 @@ class Study:
             if a.factorial_product:
                 base["p_top8+cross"]="p_top8"
                 assert r["binaries"]["p_top8"]==r["binaries"]["p_u1"]
+            if "p_issue+cross" in base:
+                base["p_top8+cross"]="p_top8"
+                self.plan["gate_issue"]=r["gate_issue"]
             if a.solo_decode: base["s296"]="s296"
             assert set(base.values())<=set(r["arms"])
             assert set(r["contracts"])==set(self.plan["overlay"])
@@ -430,6 +441,11 @@ class Study:
                 assert digest(f)==h
                 cmd+="cp "+shlex.quote(str(f.resolve()))+' "$out"/\n'
         if self.args.op_proof:
+            if "gate_issue" in self.plan:
+                from ffn_issue_live import IMAGE
+                gate_file=self.args.op_proof/IMAGE
+                assert digest(gate_file)==self.plan["gate_issue"]["after"]
+                cmd+="cp "+shlex.quote(str(gate_file.resolve()))+' "$out"/\n'
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()
                 link=self.args.op_proof/(name+".so")

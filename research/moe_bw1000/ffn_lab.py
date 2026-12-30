@@ -108,6 +108,10 @@ def one(d,report,args):
         if arm=="s296":
             assert hashes==report["reference"],(hashes,report["reference"])
         assert report["binaries"].setdefault(arm,hashes)==hashes
+        if arm=="p_issue":
+            cert=kernels["gate"].issue_record
+            assert report.setdefault("gate_issue",cert)==cert
+            assert cert["after"]==hashes["gate"]["sha256"]
         for tag,handle in kernels.items():
             digest=hashes[tag]["sha256"]
             if digest not in report["isa"]: report["isa"][digest]=inspect(handle)
@@ -671,6 +675,8 @@ def main():
         Path("ffn-lab.json").write_text(json.dumps(report,allow_nan=False))
     assert [x["site"] for x in report["tests"]]==[0,60,120,191]
     report["verified"]=True
+    if "p_issue" in report["arms"]:
+        validate_grid("p_issue",report)
     Path("ffn-lab.json").write_text(json.dumps(report,allow_nan=False)+"\n")
     print("all four model sites and graphs verified",flush=True)
 

@@ -739,6 +739,28 @@ class AuditTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     ffn_mode.check_counts(wrong,mode+2,6096)
 
+    def test_product_issue_is_dev_only(self):
+        import launch,contextlib,io
+        from ffn_recipe import physical
+        cmd=("--gpu card --ref-src ref --root checked --out run --cases dev --arms s296 p_issue+cross "
+             "--decode-pair rgt --op-proof leaf --decode-proof dec --compact-proof tail "
+             "--packed-decode 164 --audit-dev --limit 16 --telemetry").split()
+        self.assertEqual(physical(launch.parse(cmd+["natural"]).arms,164),60)
+        for bad in (["--limit","384"],["--limit","32"],["--packed-decode","160"]):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(cmd+bad+["natural"])
+
+    def test_issue_only_changes_gate(self):
+        from ffn_issue_live import validate,TWO_SLOT,CONTROL
+        rec=dict(before="0"*64,after="1"*64,code=TWO_SLOT,input_code=CONTROL,lds=32768,wave=64,
+                 vgprs=149,schedule=dict(banks=2,distance=2,panels=32,loads=93,overlap="stream8"))
+        old=dict(gate=dict(sha256=rec["before"]),down=10)
+        new=dict(gate=dict(sha256=rec["after"],spills=0,vgprs=149),down=10)
+        validate(rec,dict(p_top8=old,p_issue=new))
+        for bad in (dict(new,down=19),dict(new,gate=dict(new["gate"],spills=8)),old):
+            with self.assertRaises(AssertionError):
+                validate(rec,dict(p_top8=old,p_issue=bad))
+
     def test_choice_scope(self):
         import launch,contextlib,io
         cmd=("--gpu card --ref-src ref --root checked --out run --cases dev --arms s296 p_top8+cross "

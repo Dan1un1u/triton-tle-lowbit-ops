@@ -151,9 +151,9 @@ def matched(d,report,stats,batches,burst):
     stats["selection_bits"]=differences(test,original)
     assert stats["selection_bits"]==[0]*8
     def call(arm):
-        mass,ids,*prepared=execute(d["logits"],8 if arm=="p_top8" else -1,True)
+        mass,ids,*prepared=execute(d["logits"],8 if arm in ("p_top8","p_issue") else -1,True)
         return routed(dict(batches[arm],weights=mass),arm,ids,prepared=prepared)[-1]
-    fns={a:lambda name=a:call(name) for a in ("p_u1","p_top8")}
+    fns={a:lambda name=a:call(name) for a in ("p_u1","p_top8","p_issue") if a in batches}
     t,outputs=paired(fns,rounds=report["rounds"],burst=burst)
     for out in outputs.values():
         assert not mismatch(out,d["out"])

@@ -83,6 +83,9 @@ def project(d,meta,arm,store=None):
     if arm in OWNER_GATE:
         from ffn_owner_gate import gate
         return gate(d,meta[2],OWNER_GATE[arm],store)
+    if arm=="p_issue":
+        from ffn_issue_live import project as issue
+        return issue(d,meta[2],store)
     if arm in GATE_PAIR:
         from ffn_scaled import gate
         return gate(d,meta[2],GATE_PAIR[arm],store)
@@ -156,7 +159,7 @@ def routed(d,arm,ids,store=None,validate=False,prepared=None):
     from ffn_native import bucket
     shared=routing(arm)=="bucket_maps"
     if prepared is not None:
-        assert arm in ("p_top8","p_u1") and layout(arm,shared)==2
+        assert arm in ("p_top8","p_u1","p_issue") and layout(arm,shared)==2
     order,counts,inv,*maps=prepared if prepared is not None else bucket(ids,layout(arm,shared))
     if validate:
         assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])
@@ -251,7 +254,7 @@ class Live:
         self.maps=None
         self.lib=bucket_call()[1] if self.route!="s296" else None
         self.selection=None
-        if self.variant=="p_top8":
+        if self.variant in ("p_top8","p_issue"):
             from ffn_selection import Selection
             self.selection=Selection(verify)
 
