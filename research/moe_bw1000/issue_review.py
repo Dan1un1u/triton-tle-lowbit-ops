@@ -79,7 +79,14 @@ def compare(timing, profile):
                 arm="flag" if key=="flag" else step+"_"+key
                 ref=(step+"_"+base) if base else None
                 point["topk_to_merge"]=measured(full,arm,ref)
-    return dict(verified=True,diagnostic=True,source=lab["study"],bus=lab["bus"],
+    extra={}
+    if "signed_inverse" in lab:
+        inverse=lab["signed_inverse"]
+        assert set(inverse)=={"original","guard","negative","pairmul","both"}
+        assert all(t["tested"]==65280 and not t["mismatch"] for t in inverse.values())
+        assert len({nodes["down"][k]["code"] for k in inverse if k!="original"})==1
+        extra["signed_inverse"]=inverse
+    return dict(verified=True,diagnostic=True,source=lab["study"],bus=lab["bus"],**extra,
                 fixture=lab["index"],timing_digest=digest(timing),profile_digest=digest(profile),
                 code_and_compiler_equal=True,copy_calibration=hw["raw_per_MiB"],
                 pmc_site=191,sites=[s["site"] for s in cases],worst_l2=worst,

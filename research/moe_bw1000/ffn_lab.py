@@ -477,7 +477,11 @@ def main():
         return study(report)
     if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
         import ffn_round
-        ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
+        inv_table=ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
+        if args.lds_study=="signed":
+            from ffn_signed_grid import audit
+            report["signed_inverse"]=audit(inv_table)
+        del inv_table
         for name in report["arms"]: validate_grid(name,report)
     if args.bucket_pmc:
         from ffn_route_pmc import study
