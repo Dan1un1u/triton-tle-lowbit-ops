@@ -1,0 +1,43 @@
+{
+ "identity": {
+  "s296": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "candidate": "p_top8+cross",
+  "source": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+  "checkout_tree": "5443230dbbeafd6c112fc9395005005f99853288",
+  "raw_sha256": "5856337eeae7ce08cc8245beaacba3b59d4b71bc0571a128c5e5bb2dea4fcb09",
+  "overlay": "13ba3b2dfa57018a6b8531bdb2b3dae71897a4803324ebdc81f97e8416551853",
+  "launcher": "c598c5e65e083cb1a7713f114fafe1cc22f83db88fe464a5b80b418bc9db222e",
+  "runner": "37f6a02619fed00e7b269d090ebe6a2140c65acecb3859460e87f883fa565b84",
+  "packed_decode": 164,
+  "decode_pair": "rgt",
+  "op": "572c942a79209b6c0f7cc6ad6bcd3830271933829783c588ffc31a54b166f3a3",
+  "decode": "6d9273a183f6e53df1706bef7b5974770f965b2be09d667d42983442cbe9f78e",
+  "shared": "3deb7d0c095dc1b1ab24c7568d5ab39b3599475792b4d4b64cc3925aa81cf417",
+  "code": "be6533f8045ca1f9c6f61b4ae75776460744cc89149b8ed410f68cb703ccaab6",
+  "overrides": "c43c1e8127e74b8a5e610ea9f9bf410b6f89609b70670bb15f729e4e006be41b",
+  "packing": [
+   16,
+   64
+  ],
+  "hip": {
+   "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+   "ffn_top8": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+   "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "ffn_tail": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+   "ffn_product": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6"
+  }
+ },
+ "precheck": {
+  "fixed": "e778f338b441847d31a66ca6b6319021254775b0dbac9f19868e6394c4def001",
+  "development": "43ba37200e1f6286625c4374ebbaa08adf198f5b9c585115ae74e663d970df71",
+  "passed_prompts": 16,
+  "bus": 213
+ },
+ "primary": "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+ "independent": "000d117f8ebce65b0d6d65807af851fb2d30556f33a4d66a690252a639579361",
+ "requests_per_set": 384,
+ "allowed_capture_pairs": 1,
+ "require_s296_output_match": true,
+ "target": 2.1,
+ "notes": "One locked arm. No subset selection. Report each panel separately."
+}
