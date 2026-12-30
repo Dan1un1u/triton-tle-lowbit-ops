@@ -1,0 +1,287 @@
+{
+ "build": {
+  "ffn_top8": {
+   "source": "79ceaf49c29c514325f8f4eb91526f5b1f9ecf23659603bb6d068987a461bfe3",
+   "binary": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+   "seconds_with_isa": 7.930634088814259,
+   "isa": "9166941ed8e1532f81f8cc69352a517389f2bb19a5602041ac6547d6f23833eb",
+   "size": 107464
+  },
+  "ffn_route": {
+   "source": "2373b15387b417991f3cb61c241f45b7d5bebe82adb409e145d949a8fed914f7",
+   "binary": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+   "seconds_with_isa": 4.153751701116562,
+   "isa": "1e7f95b922c7cfe0367a226d1c1264d4a47ddeb33381237d8e38b42349a081b2",
+   "size": 34168
+  },
+  "ffn_tail": {
+   "source": "485f15f08573f80583e1c65a60556ab80771049c5379429f893b241363450eb5",
+   "binary": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+   "seconds_with_isa": 28.469562485814095,
+   "isa": "74834150d8b7335c5f3452615f198a73da258eff6aec0d80a2a1d02b57a98c35",
+   "size": 642680
+  },
+  "ffn_rank": {
+   "source": "99a25e1b8adc7bf047aab441f8d745f34e238184ac1cc36b0b18c068dcab8e13",
+   "binary": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "seconds_with_isa": 11.817275874316692,
+   "isa": "986c8f313007154804f25298c79aff4001675a995302590a5300db4708707932",
+   "size": 282984
+  },
+  "ffn_product": {
+   "source": "e2690e01ba5b8620b8afbaba032ef3d9a701c91a78b8b80efdfe5ceb83c98148",
+   "binary": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+   "seconds_with_isa": 16.34897105768323,
+   "isa": "61d5473eb3e3ede56c209d9cd8d97a3297806351914d0f2968141f346dfe6091",
+   "size": 425720
+  }
+ },
+ "runs": {
+  "m183rab": {
+   "study": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+   "requests": "e778f338b441847d31a66ca6b6319021254775b0dbac9f19868e6394c4def001",
+   "device": "42e20c9aecbe6b6260452cf4457c2a0a6af5414cb7a29a28b28c7904d7d4851b",
+   "task": "fixed",
+   "standalone": false,
+   "single_copy": false,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_top8": {
+     "sha256": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+     "bytes": 107464
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+     "bytes": 642680
+    },
+    "ffn_product": {
+     "sha256": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+     "bytes": 425720
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "repack_and_check_s": 0.1657262146472931,
+    "bytes": 9663676416,
+    "extra_allocated": 9663676416
+   },
+   "additional_graph_bytes": 23068672,
+   "additional_graph_capture_s": 0.18433010205626488,
+   "observation_period_s": 0.5,
+   "inputs": 32,
+   "time_to_warmup_s": 307.48232071200005,
+   "time_to_samples_s": 319.371448496,
+   "warmups": 4,
+   "preparation": {
+    "samples": 638,
+    "median_mib": 30181.3828125,
+    "max_mib": 45912.53125
+   },
+   "measured": {
+    "samples": 190,
+    "median_mib": 45912.53125,
+    "max_mib": 45912.53125
+   },
+   "load_weights_s": 91.32,
+   "engine_init_s": 17.05
+  },
+  "m183rnat": {
+   "study": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+   "requests": "43ba37200e1f6286625c4374ebbaa08adf198f5b9c585115ae74e663d970df71",
+   "device": "f52211b21fc96aaefdc81fddabbbc4414cf9d486da8230fd7f5acb3df93db4c8",
+   "task": "natural",
+   "standalone": false,
+   "single_copy": false,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_top8": {
+     "sha256": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+     "bytes": 107464
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+     "bytes": 642680
+    },
+    "ffn_product": {
+     "sha256": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+     "bytes": 425720
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "repack_and_check_s": 0.16590536385774612,
+    "bytes": 9663676416,
+    "extra_allocated": 9663676416
+   },
+   "additional_graph_bytes": 23068672,
+   "additional_graph_capture_s": 0.18526623025536537,
+   "observation_period_s": 0.5,
+   "inputs": 32,
+   "time_to_warmup_s": 322.914756849,
+   "time_to_samples_s": 334.79810469700004,
+   "warmups": 4,
+   "preparation": {
+    "samples": 669,
+    "median_mib": 30181.39453125,
+    "max_mib": 45912.54296875
+   },
+   "measured": {
+    "samples": 190,
+    "median_mib": 45912.54296875,
+    "max_mib": 45912.54296875
+   },
+   "load_weights_s": 88.84,
+   "engine_init_s": 17.35
+  },
+  "m183rone": {
+   "study": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+   "requests": "3dfeaecaca93208c0ecb98dd83a8c76ed216bc49f2a124390ed9e2ffb7d2b140",
+   "device": "413983946ce3a0f2397c9414734a7328b748eb908e68d70930023c6366f533d1",
+   "task": "fixed",
+   "standalone": true,
+   "single_copy": true,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_top8": {
+     "sha256": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+     "bytes": 107464
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+     "bytes": 642680
+    },
+    "ffn_product": {
+     "sha256": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+     "bytes": 425720
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "bytes": 9663676416,
+    "repack_and_check_s": 0.21435440704226494,
+    "per_layer": true,
+    "extra_allocated": 0,
+    "largest_live_scratch": 402653184,
+    "pointers_unchanged": true
+   },
+   "additional_graph_bytes": 0,
+   "additional_graph_capture_s": 0.0,
+   "observation_period_s": 0.5,
+   "inputs": 12,
+   "time_to_warmup_s": 300.144538414,
+   "time_to_samples_s": 305.913230412,
+   "warmups": 2,
+   "preparation": {
+    "samples": 612,
+    "median_mib": 30181.3671875,
+    "max_mib": 36680.3828125
+   },
+   "measured": {
+    "samples": 69,
+    "median_mib": 36680.3828125,
+    "max_mib": 36680.3828125
+   },
+   "load_weights_s": 85.28,
+   "engine_init_s": 17.13
+  },
+  "m183ronenat": {
+   "study": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+   "requests": "cc6ac956e329a852d3306db90abc9fa5e4e82df17049a04a0de24154e7b88769",
+   "device": "81b045f4c62962542c8a56fed62ce12f5ceb36865a3ad7f9d2b13c7070fc6706",
+   "task": "natural",
+   "standalone": true,
+   "single_copy": true,
+   "library_sizes": {
+    "ffn_route": {
+     "sha256": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+     "bytes": 34168
+    },
+    "ffn_top8": {
+     "sha256": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+     "bytes": 107464
+    },
+    "ffn_rank": {
+     "sha256": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+     "bytes": 282984
+    },
+    "ffn_tail": {
+     "sha256": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+     "bytes": 642680
+    },
+    "ffn_product": {
+     "sha256": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+     "bytes": 425720
+    }
+   },
+   "packing": {
+    "layers": 48,
+    "mode": 60,
+    "panel": [
+     16,
+     64
+    ],
+    "bytes": 9663676416,
+    "repack_and_check_s": 0.2123137079179287,
+    "per_layer": true,
+    "extra_allocated": 0,
+    "largest_live_scratch": 402653184,
+    "pointers_unchanged": true
+   },
+   "additional_graph_bytes": 0,
+   "additional_graph_capture_s": 0.0,
+   "observation_period_s": 0.5,
+   "inputs": 16,
+   "time_to_warmup_s": 315.767184035,
+   "time_to_samples_s": 321.522990465,
+   "warmups": 2,
+   "preparation": {
+    "samples": 643,
+    "median_mib": 30181.40234375,
+    "max_mib": 36680.40625
+   },
+   "measured": {
+    "samples": 92,
+    "median_mib": 36680.40625,
+    "max_mib": 36680.40625
+   },
+   "load_weights_s": 82.71,
+   "engine_init_s": 17.16
+  }
+ }
+}

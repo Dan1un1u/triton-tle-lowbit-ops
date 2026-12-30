@@ -1,0 +1,113 @@
+{
+ "development": true,
+ "source": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+ "name": "p_top8+cross",
+ "proof": "572c942a79209b6c0f7cc6ad6bcd3830271933829783c588ffc31a54b166f3a3",
+ "driver_revision": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+ "binding": null,
+ "paired_sha256": "43ba37200e1f6286625c4374ebbaa08adf198f5b9c585115ae74e663d970df71",
+ "solo_sha256": "cc6ac956e329a852d3306db90abc9fa5e4e82df17049a04a0de24154e7b88769",
+ "packing": {
+  "layers": 48,
+  "mode": 60,
+  "panel": [
+   16,
+   64
+  ],
+  "bytes": 9663676416,
+  "repack_and_check_s": 0.2123137079179287,
+  "per_layer": true,
+  "extra_allocated": 0,
+  "largest_live_scratch": 402653184,
+  "pointers_unchanged": true
+ },
+ "single_copy": {
+  "mode": 60,
+  "copies": 1,
+  "bytes_released": 0,
+  "per_layer": true,
+  "untimed_controls": {
+   "prefill": 960,
+   "decode": 0
+  },
+  "per_layer_reads": 20,
+  "allow_recover_in_timing": false
+ },
+ "paired_s296": {
+  "n": 16,
+  "domains": {
+   "hotpot": 6,
+   "squad": 6,
+   "lookup": 4
+  },
+  "correct": {
+   "hotpot": 3,
+   "squad": 4,
+   "lookup": 3
+  },
+  "mean_ms": {
+   "prefill_s": 2114.1290958039463,
+   "decode_s": 902.1225671749562,
+   "wall_s": 3019.955753814429
+  },
+  "median_ms": {
+   "prefill_s": 2116.947688162327,
+   "decode_s": 903.206380084157,
+   "wall_s": 3022.3096925765276
+  },
+  "bus": 213
+ },
+ "checked": {
+  "paired": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 4,
+    "lookup": 3
+   },
+   "mean_ms": {
+    "prefill_s": 1987.370016751811,
+    "decode_s": 897.0309672877192,
+    "wall_s": 2888.053898466751
+   },
+   "median_ms": {
+    "prefill_s": 1989.9443555623293,
+    "decode_s": 898.6329343169928,
+    "wall_s": 2890.6497973948717
+   },
+   "bus": 213,
+   "identical_to_s296": 16
+  },
+  "standalone": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 4,
+    "lookup": 3
+   },
+   "mean_ms": {
+    "prefill_s": 1982.6747751794755,
+    "decode_s": 870.409298222512,
+    "wall_s": 2857.128896052018
+   },
+   "median_ms": {
+    "prefill_s": 1985.0502237677574,
+    "decode_s": 870.659526437521,
+    "wall_s": 2859.716570004821
+   },
+   "bus": 213,
+   "identical_to_s296": 16
+  }
+ },
+ "graph_replays": 127
+}
