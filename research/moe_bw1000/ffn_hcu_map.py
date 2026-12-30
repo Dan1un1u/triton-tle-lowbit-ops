@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False):
+def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -83,7 +83,11 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
     assert sum((lead,stretch,issue,bank))<=1
-    if carry:
+    if depth:
+        from ffn_hcu_banks import DEPTH,edit as schedule
+        assert bank and not (publish or carry)
+        keys=tuple(DEPTH)
+    elif carry:
         from ffn_hcu_carry import CASES,edit as schedule
         assert bank and not publish
         keys=tuple(CASES)
@@ -156,13 +160,16 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
     from ffn_hcu_issue import ISSUE
     from ffn_hcu_banks import BANKS,PUBLISH,SINGLE
     assert not publish or bank
+    if depth:
+        assert bank and not (publish or carry)
+        from ffn_hcu_banks import DEPTH as BANKS,unroll
     if publish: BANKS=PUBLISH
     if carry:
         assert bank and not publish
@@ -182,6 +189,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
         flag=["bank"] if bank else ["issue"] if issue else ["stretch"] if stretch else ["lead"] if lead else []
         if publish: flag=["publish"]
         if carry: flag=["carry"]
+        if depth: flag=["depth"]
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -192,6 +200,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
                 # Peeling the last panel adds exactly 32 **static** MMACs.
                 mmac=112*MODE[k] if stretch else 144 if lead and k!="original" else 112
                 if carry: mmac+=BANKS[k][1]
+                elif depth and k!="original": mmac+=64*(unroll(k)-1)
                 elif bank and k!="original" and k not in SINGLE: mmac+=64
                 assert v["ops"]["v_mmac_i32_16x16x32_i8"]==mmac
                 assert 0<v["shared"]<=65536
@@ -238,6 +247,6 @@ def controls(record,d,report):
 
 if __name__=="__main__":
     args=sys.argv[2:]
-    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"])
+    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"])
     generate(Path(sys.argv[1]),args==["lead"],args==["stretch"],args==["issue"],
-             args in (["bank"],["publish"],["carry"]),args==["publish"],args==["carry"])
+             args in (["bank"],["publish"],["carry"],["depth"]),args==["publish"],args==["carry"],args==["depth"])

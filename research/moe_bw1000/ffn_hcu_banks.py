@@ -27,9 +27,18 @@ PUBLISH={"original":BANKS["original"],"local":(1,1,10,False),
          "after_read":BANKS["after_read"],"publish8":(2,2,10,"stream8"),
          "publish16":(2,2,10,"stream16")}
 SINGLE={"local","local_stream"}
+DEPTH={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
+       "unroll4":PUBLISH["publish8"],"slots4":(4,2,10,"stream8"),
+       "delay3":(4,3,10,"stream8"),"delay4":(4,4,10,"stream8"),
+       "xfirst":(2,2,"xfirst","stream8"),"xmid":(2,2,"xmid","stream8")}
+
+
+def unroll(key):
+    return 4 if key in ("unroll4","slots4","delay3","delay4") else 2
 
 
 def recipe(key):
+    if key in DEPTH: return DEPTH[key]
     return PUBLISH[key] if key in PUBLISH else BANKS[key]
 
 
@@ -77,14 +86,15 @@ def single_order(ops,how):
 def schedule(n,key):
     """Symbolic proof of the temporal slot use, including the drain."""
     banks,distance,_,_=recipe(key)
-    assert n>2 and n%2==0 and distance<=banks and 1<=distance<=2
+    period=unroll(key)
+    assert n>period and n%period==0 and period%banks==0 and 1<=distance<=banks<=4
     # x and both w vectors use one slot. VMEM issues complete in load
     # order. Each publication waits for all but the newer load triple.
     next_index=1
     staged=0
     pending=[]
-    if distance==2:
-        pending.append((1,0))
+    for slot in range(distance-1):
+        pending.append((next_index,slot))
         next_index+=1
     stream=[]
     for j in range(n-1):
@@ -100,8 +110,8 @@ def schedule(n,key):
         assert issue==j+1 and slot==j%banks
         stream.append((j,new,slot,len(pending)*3))
         staged=issue
-        if j==n-3:
-            assert (next_index-2)*64==(n-4+distance)*64
+        if j==n-period-1:
+            assert (next_index-2)*64==(n-period+distance-2)*64
     assert not pending and staged==n-1 and next_index==n
     return stream
 
@@ -151,6 +161,7 @@ def allocate(text,old,new):
 def edit(text,name,key):
     sig,first,free,n=SIGNATURE[name]
     banks,distance,place,overlap=recipe(key)
+    period=unroll(key)
     lines,i,end,label,ops=match(text,name)
     stream=schedule(n,key)
     details=dict(loop=sig,panels=n,banks=banks,loads=3*(n-1),distance=distance,
@@ -168,14 +179,26 @@ def edit(text,name,key):
     assert ops[compare]=="s_cmpk_lt_u32 s21, "+hex(64*(n-2))
     assert all(move(ops[j],first,free)==ops[j] for j in inner)
     def renamed(ix,b):
-        return [move(ops[j],first,free if b else first) for j in ix]
+        assert 0<=b<banks
+        base=first if b==0 else free+12*(b-1)
+        return [move(ops[j],first,base) for j in ix]
     def block(index):
         _,new,slot,depth=stream[index]
         early=renamed(sample,new[1]) if new else []
-        point=0 if place==0 else inner.index(15)+1 if place==10 else inner.index(35)+1
+        point=0 if place==0 else inner.index(35)+1 if place==16 else inner.index(15)+1
         delayed=postpone(ops,overlap)
         body=[ops[j] for j in inner if j not in delayed]
-        body[point:point]=early
+        if place in ("xfirst","xmid") and early:
+            # The first vector load gathers X. Let only this request start
+            # before (or halfway through) the current LDS read cluster.
+            assert inner[:10]==[4,5,*range(8,16)] and early[3].startswith("buffer_load_")
+            first_pos=2 if place=="xfirst" else 6
+            assert not (set.union(*(registers(s) for s in early[:4])) &
+                        set.union(*(registers(s) for s in body[first_pos:point])))
+            body[point:point]=early[4:]
+            body[first_pos:first_pos]=early[:4]
+        else:
+            body[point:point]=early
         stores=[]
         for x in renamed(range(60,len(ops)-1),slot):
             if x.startswith("s_waitcnt vmcnt("):
@@ -188,14 +211,20 @@ def edit(text,name,key):
         assert sum(x.startswith(DOT) for x in body)==32
         assert body.count("s_barrier")==2
         return body
-    # One prologue for K0 already emitted by the compiler. Two bodies run
-    # (n-2)/2 times, then one drain. K(n-1) remains the original epilogue.
-    pref=renamed(sample,0) if distance==2 else []
-    cmp="s_cmpk_lt_u32 s21, "+hex((n-4+distance)*64)
-    loop=block(0)+block(1)+[cmp,ops[-1]]
-    assert all(block(j)==block(j%2) for j in range(n-2))
-    drain=block(n-2)
+    # The compiler emits K0. Preserve the original final panel epilogue.
+    # s21 starts at -64, advancing once per triple, including the prologue.
+    pref=[x for b in range(distance-1) for x in renamed(sample,b)]
+    cmp="s_cmpk_lt_u32 s21, "+hex((n-period+distance-2)*64)
+    loop=[x for j in range(period) for x in block(j)]+[cmp,ops[-1]]
+    assert all(block(j)==block(j%period) for j in range(n-period))
+    drain=[x for j in range(n-period,n-1) for x in block(j)]
+    expanded=pref+loop*((n-period)//period)+drain
+    assert expanded.count(ops[16])==n-1
+    assert sum(x.startswith("buffer_load_dwordx4") for x in expanded)==3*(n-1)
+    assert sum(x.startswith(DOT) for x in expanded)==32*(n-1)
+    assert expanded.count("s_barrier")==2*(n-1)
+    assert expanded.count("s_waitcnt vmcnt(0)")>=1
     lines[i:end+1]=["\t"+x+"\n" for x in pref]+[lines[i]]+["\t"+x+"\n" for x in loop+drain]
     result=allocate("".join(lines),free,free+details["extra_registers"])
-    assert result.count(DOT)==text.count(DOT)+64
+    assert result.count(DOT)==text.count(DOT)+64*(period-1)
     return result,details
