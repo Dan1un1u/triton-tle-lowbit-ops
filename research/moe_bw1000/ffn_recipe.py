@@ -154,8 +154,9 @@ def validate_grid(name,grid):
     if mode<0: return
     if name in ("p_top8","p_issue","p_duet") and grid.get("verified"):
         if name in ("p_issue","p_duet"):
-            from ffn_issue_live import validate
+            from ffn_issue_live import validate,validate_rounding
             validate(grid["gate_issue"],grid["binaries"])
+            validate_rounding(grid)
             assert all("p_issue" in t["from_logits"]["median_us"] for t in grid["tests"])
         if name=="p_duet":
             from ffn_duet_live import validate as validate_down

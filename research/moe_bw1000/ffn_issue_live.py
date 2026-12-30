@@ -25,7 +25,24 @@ OPTIONS=dict(num_warps=8,num_stages=2,num_ctas=1,kpack=1,sched_latency="none",en
 
 # A recipe identifies the measured instruction stream. Old objects have
 # no recipe field and are interpreted only as the measured publish8 variant.
+# The selected combination has two identities. The .text digest binds
+# its instructions. The schedule digest binds the complete transformation
+# record including all short-path and stripe coverage proofs.
+JOINT={"both4":("69f4034ce2d4f0908993662191613bcbbd51448d1d5e89570abb65d689824351",
+        "6ba6475439c7e7f355424f33bad43f9e1a5a84ca28f4c639bc004cae7bb71e54")}
+
+
+def validate_rounding(r):
+    key=identity(r["gate_issue"])
+    if key not in JOINT:return
+    from ffn_hcu_blend import BLENDS
+    kind=BLENDS[key][2]
+    q=r["signed_inverse"][kind]
+    assert q==dict(tested=65280,first=[],mismatch=0,guard=True,signed=True,pair=kind=="both")
+
+
 OPTIONS_BY_KEY={
+    **{k:(v[0],157) for k,v in JOINT.items()},
     "publish8":(TWO_SLOT,149),
     "twin":("9d09fc9e53b60b227b0ba08e8eeac1c64753d37d6687cca6e39fe3550c965d3e",157),
 }
@@ -52,9 +69,13 @@ def gate_asm(text,name,key):
     assert name=="gate" and key in OPTIONS_BY_KEY
     if key=="publish8":
         return edit(text,name,key)
-    assert key=="twin"
-    from ffn_hcu_stripes import edit as stripe
-    asm,receipt=stripe(text,name,key)
+    if key in JOINT:
+        from ffn_hcu_blend import edit as blend
+        asm,receipt=blend(text,name,key)
+    else:
+        assert key=="twin"
+        from ffn_hcu_stripes import edit as stripe
+        asm,receipt=stripe(text,name,key)
     receipt["gate_recipe"]=key
     # If a metadata value is a tuple on the compiler side, compare the
     # canonical representation also when the object is reloaded by vLLM.
@@ -78,7 +99,12 @@ def validate(proof,binaries):
     assert len(proof["before"])==len(proof["after"])==64
     assert proof["before"]!=proof["after"]
     s=proof["schedule"]
-    if key=="twin":
+    if key in JOINT:
+        from ffn_hcu_blend import BLENDS
+        assert s["joint_schedule"]==key and s["arithmetic"]==BLENDS[key][2]
+        assert s.get("short_variant")==BLENDS[key][3]
+        assert digest(json.dumps(s,sort_keys=True,separators=(",",":"),allow_nan=False).encode())==JOINT[key][1]
+    if key=="twin" or key in JOINT:
         from ffn_hcu_stripes import certify
         assert s["base"]=="publish8" and s["variant"]=="twin"
         assert s["coverage"]==certify("stripe") and s["format"]=="stripe"

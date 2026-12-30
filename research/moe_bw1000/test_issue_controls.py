@@ -45,6 +45,25 @@ class TestIssue(unittest.TestCase):
             rec["schedule"][field]=wrong
             with self.assertRaises(AssertionError): gate.validate(rec,op["binaries"])
 
+    def test_combined(self):
+        v=data("m241")["projections"]["gate"]["both4"]
+        self.assertEqual(v["code"],gate.JOINT["both4"][0])
+        op=variant()
+        rec=op["gate_issue"]
+        rec.update(code=v["code"],after=v["binary"])
+        for name in ("p_issue","p_duet"):
+            op["binaries"][name]["gate"]["sha256"]=v["binary"]
+        rec["schedule"].update(gate_recipe="both4",joint_schedule="both4",
+                               arithmetic="both",short_variant="stream2")
+        # Reusing the (otherwise valid) long expert receipt must be rejected.
+        with self.assertRaises(AssertionError):gate.validate(rec,op["binaries"])
+        q=data("m241")["signed_inverse"]["both"]
+        op["signed_inverse"]={"both":q}
+        gate.validate_rounding(op)
+        for key,value in (("mismatch",1),("pair",False),("tested",65279)):
+            op["signed_inverse"]["both"]=dict(q,**{key:value})
+            with self.assertRaises(AssertionError):gate.validate_rounding(op)
+
     def test_short_experts(self):
         op=data("m235op-op")
         k=data("m230")["projections"]["down"]["only64"]
