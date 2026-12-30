@@ -85,7 +85,8 @@ def trace(job,data,choice):
     records=[]
     for r in data["traces"]:
         path=job/r["file"]
-        gpu,graphs=visits(path)
+        packet_audit={}
+        gpu,graphs=visits(path,packet_audit=packet_audit)
         d=decode(graphs,"rgt",device_choice=choice)
         assert d["n"]==127 and d["nodes"]==436
         if not choice: product_signature(graphs,164)
@@ -94,6 +95,7 @@ def trace(job,data,choice):
         assert pc["gate_swiglu"]["count"]==192
         assert dc["gate"]["count"]==dc["tail"]["count"]==6096
         record=dict(prompt=r["prompt"],policy=r["policy"],sha=digest(path),signature=d["signature"],
+                    packet_audit=packet_audit,
                     prefill={k:v["sum_ms"] for k,v in pc.items()},
                     decode={k:v["sum_ms"] for k,v in dc.items()},
                     graph={k:v["sum_ms"] for k,v in d["intervals"].items()})

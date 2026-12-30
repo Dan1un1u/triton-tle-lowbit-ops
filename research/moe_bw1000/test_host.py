@@ -926,6 +926,33 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
             launch.parse(args+["natural"])
 
+    def test_graph_packet_order_and_clock_inversion(self):
+        from paired_trace import packet_order
+        def packet(i):
+            return [dict(name="op"+str(k),ts=i*2000+k*3,dur=1,
+                         args=dict(stream=0,device=0,correlation=i)) for k in range(436)]
+        packets=[packet(i) for i in range(127)]
+        stats={}
+        a,b=packets[30][10:12]
+        b["ts"]=a["ts"]-1
+        b["dur"]=3
+        packet_order(packets,stats)
+        self.assertEqual(stats["time_inversions"][0]["step"],30)
+        self.assertEqual(stats["time_inversions"][0]["start_inversion_us"],1)
+        for key,bad in (("dur",.5),("name","other"),("args",dict(a["args"],stream=3)),
+                        ("args",dict(a["args"],correlation=3))):
+            v=b[key]
+            b[key]=bad
+            with self.assertRaises(AssertionError):
+                packet_order(packets,{})
+            b[key]=v
+        for g in packets:g[10]["name"]="controlled_gate"
+        with self.assertRaises(AssertionError):
+            packet_order(packets,{})
+        packets[0].pop()
+        with self.assertRaises(AssertionError):
+            packet_order(packets,{})
+
     def test_choice_reads_rounds_from_host_plan(self):
         import ffn_mode
         from argparse import Namespace

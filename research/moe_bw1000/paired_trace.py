@@ -12,18 +12,65 @@ from graph_spans import get_trace,DEVICE_CATEGORIES,annotate_launches,correlatio
 from tally import split,read,sha
 
 
-def visits(raw):
+def packet_order(events,stats):
+    """Use actual trace records for identity. Never adjust GPU timestamps.
+
+    Every single replay must have the same complete record sequence. For
+    interleaved reported start times, retain both identities and check that
+    the inverted pair overlaps in one stream inside that replay, outside
+    the MoE stages. Divergent or incomplete packets are still fatal.
+    """
+    assert len(events)==127 and stats=={}
+    refs=None
+    overlaps=[]
+    measured=("_route_norm","selected_mv","rank_wave_mv","controlled_gate",
+              "controlled_tail","tail16","tail_wave_mv","_hidden_linear")
+    seen=set()
+    for step,g in enumerate(events):
+        names=tuple(v["name"] for v in g)
+        if refs is None: refs=names
+        assert names==refs and len(g)==436
+        ids={correlation(v) for v in g}
+        assert len(ids)==1
+        cid=next(iter(ids))
+        assert cid is not None and cid not in seen
+        seen.add(cid)
+        left,last,_=union(g)
+        assert g[0]["ts"]==left and g[-1]["ts"]+g[-1]["dur"]==last
+        order=sorted(range(len(g)),key=lambda i:g[i]["ts"])
+        positions=[i for i,o in enumerate(order) if i!=o]
+        if not positions: continue
+        assert len(positions)==2 and positions[0]+1==positions[1]
+        x,y=positions
+        assert order[x]==y and order[y]==x
+        a,b=g[x],g[y]
+        assert not any(k in v["name"] for v in (a,b) for k in measured)
+        assert a["args"]["stream"]==b["args"]["stream"] and a["args"]["device"]==b["args"]["device"]
+        delta=a["ts"]-b["ts"]
+        assert 0<delta<b["dur"]
+        overlaps.append(dict(step=step,packet_indices=positions,
+                             start_inversion_us=delta,order=[a["name"][:96],b["name"][:96]],
+                             durations_us=[a["dur"],b["dur"]]))
+    stats.update(checked=len(events),nodes_per_graph=len(refs),
+                 order="profiler_record_within_launch",time_inversions=overlaps)
+
+
+def visits(raw,*,packet_audit=None):
     events=get_trace(raw)
     _,launch=annotate_launches(events)
-    gpu=sorted([v for v in events if v.get("ph")=="X" and
-                v.get("cat") in DEVICE_CATEGORIES and v.get("dur",0)>0],key=lambda e:e["ts"])
+    recorded=[v for v in events if v.get("ph")=="X" and
+              v.get("cat") in DEVICE_CATEGORIES and v.get("dur",0)>0]
+    gpu=sorted(recorded,key=lambda e:e["ts"])
     graphs=collections.defaultdict(list)
-    for e in gpu:
+    for e in (gpu if packet_audit is None else recorded):
         cid=correlation(e)
         host=launch.get(cid)
         if host and host["name"] in ("hipGraphLaunch","cudaGraphLaunch"):
             graphs[cid].append(e)
     assert len(graphs)==127,len(graphs)
+    if packet_audit is not None:
+        packet_order(list(graphs.values()),packet_audit)
+        assert all(a[-1]["ts"]<b[0]["ts"] for a,b in zip(list(graphs.values()),list(graphs.values())[1:]))
     return gpu,list(graphs.values())
 
 
