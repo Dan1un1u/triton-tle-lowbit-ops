@@ -1,0 +1,141 @@
+{
+ "verified": true,
+ "diagnostic": true,
+ "source": "9f0bfb7a0aa6a2897a6ce7597adb3a7fe2bfba46",
+ "prior": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+ "queries": 8,
+ "steps": 127,
+ "layers": 48,
+ "witness": {
+  "prompts": 16,
+  "layers": 48,
+  "replays": 127,
+  "verified": true,
+  "comparisons": 97536,
+  "observer": "9e04052c3b94ea8011957c8861c50a502f6a8e3975c9f828437cdfee33d57d1c",
+  "bytes_per_record": 31044,
+  "matched_fields": [
+   "x",
+   "residual",
+   "updated",
+   "code",
+   "scale",
+   "logits",
+   "expert",
+   "weight",
+   "product",
+   "out"
+  ]
+ },
+ "source_sha": "07237b15ddfd9b7c60d3fd7ab38dc9b1c7f14f361795199067f0a74ed9b3151d",
+ "prior_sha": "967d1361fcdc3903b7f386bd3d32301175b248b04d46e54017308575946d4885",
+ "near": 748,
+ "down_predicted": true,
+ "counts": {
+  "width": [
+   4,
+   16,
+   64
+  ],
+  "fields": [
+   "native",
+   "frequency",
+   "joint",
+   "marginal",
+   "pairs",
+   "rows",
+   "upper"
+  ],
+  "examined": 5387,
+  "counts": {
+   "gate": [
+    [
+     1736,
+     3320,
+     8740,
+     4071048,
+     3176364,
+     4010784,
+     3176364
+    ],
+    [
+     0,
+     0,
+     240,
+     4048880,
+     908560,
+     3718656,
+     908560
+    ],
+    [
+     0,
+     0,
+     0,
+     3958656,
+     261568,
+     2445888,
+     261568
+    ]
+   ],
+   "down": [
+    [
+     430180,
+     1437988,
+     1712212,
+     29446600,
+     27696384,
+     29059064,
+     27695612
+    ],
+    [
+     2960,
+     579792,
+     719552,
+     28766480,
+     17663712,
+     26714816,
+     17659456
+    ],
+    [
+     0,
+     387072,
+     445056,
+     26409856,
+     8248896,
+     16487296,
+     7934848
+    ]
+   ]
+  }
+ },
+ "skippable_mib": {
+  "4": {
+   "native": 107.5673828125,
+   "frequency": 355.9345703125,
+   "joint": 430.8232421875,
+   "marginal": 13152.560546875,
+   "pairs": 11414.689453125,
+   "rows": 12969.669921875,
+   "upper": 11414.5009765625
+  },
+  "16": {
+   "native": 0.72265625,
+   "frequency": 141.55078125,
+   "joint": 176.0234375,
+   "marginal": 12954.04296875,
+   "pairs": 5643.328125,
+   "rows": 11969.421875,
+   "upper": 5642.2890625
+  },
+  "64": {
+   "native": 0.0,
+   "frequency": 94.5,
+   "joint": 108.65625,
+   "marginal": 12246.53125,
+   "pairs": 2397.046875,
+   "rows": 7608.0625,
+   "upper": 2320.375
+  }
+ },
+ "total_mib": 219456
+}
