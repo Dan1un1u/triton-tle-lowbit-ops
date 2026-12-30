@@ -146,6 +146,26 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(move("v[75:78], v75, s[4:7]",75,123),"v[123:126], v123, s[4:7]")
         self.assertEqual(move("v75, v[94:95]",90,137),"v75, v[141:142]")
 
+    def test_decode_zero_weight_payload(self):
+        from zero_traffic import traffic,SPECS
+        count=8*48*127
+        c=dict(verified=True,diagnostic=True,protocol="first eight fit, last eight screen",
+               layers=48,steps=127,counts="values covered",observer="synthetic",
+               widths=[1,4,8,16,32,64],peak_zero=0,near_half_step=1,results={})
+        for kind,(k,experts,_) in SPECS.items():
+            size=count*k*experts
+            zeros=size if kind=="gate" else size//4
+            r=c["results"][kind]=dict(values=size)
+            for v in ("observed","sorted","optimistic_fixed_bound"):
+                r[v]=dict(counts=[zeros]*6)
+        result=traffic(c)
+        item=result["layouts"]["observed"]["16"]
+        self.assertEqual(item["ideal_skipped_mib"],(24+12/4)*48*127)
+        self.assertEqual(item["percent"],75.)
+        self.assertEqual(item["near_sensitivity_max_mib"]-item["ideal_skipped_mib"],16*2048/(8*2**20))
+        c["results"]["down"]["observed"]["counts"][4]-=1
+        with self.assertRaises(AssertionError):traffic(c)
+
     def test_activation_lds_staging(self):
         from ffn_hcu_slice import KEYS,DOT,page,shifted
         from ffn_hcu_banks import publish
