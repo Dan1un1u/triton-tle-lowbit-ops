@@ -349,6 +349,7 @@ def main():
     parser.add_argument("--wave-area",action="store_true",help="M247 estimate the average number of waves in flight")
     parser.add_argument("--wave-limit",action="store_true",help="M246 constrain the three row programs with the same ELF")
     parser.add_argument("--norm-exit",action="store_true",help="M242 paired RMSNorm boundaries")
+    parser.add_argument("--packet-producer",action="store_true",help="M249 full 12 bit Gate handoff")
     parser.add_argument("--word-distance",action="store_true",help="M238 12-bit BF16-to-dynamic-INT8 consumer")
     parser.add_argument("--encode-depth",action="store_true",help="M236 same ELF and pointers, cap resident workgroups")
     parser.add_argument("--step-grid",action="store_true",help="M222 BF16 rows with the stored S296 scale")
@@ -495,6 +496,9 @@ def main():
     if args.norm_exit:
         from ffn_norm_exit import study
         return study(paths,report,args,load)
+    if args.packet_producer:
+        from ffn_producer_device import study
+        return study(paths,report,args,load,oracle,check)
     if args.word_distance:
         from ffn_distance_device import study
         return study(paths,report,args,load)
