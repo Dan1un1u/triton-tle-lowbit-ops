@@ -116,20 +116,37 @@ def registration_sha(lock):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def audit_replica(lock, op, primary, clean, solo):
+def audit_rebuild(lock, op, clean, rebuilt):
     identity = lock["identity"]
     assert clean["verified"] and clean["identical_archives"]
     assert clean["recipe"] == RECIPE and clean["mode"] == "164"
     assert clean["tensors"]["archives"] == 6 and clean["tensors"]["different"] == 0
     assert clean["identity"]["ref"]["source"] == identity["s296"]
-    assert clean["identity"]["study"]["source"] == identity["source"] == solo["source"]
+    assert clean["identity"]["study"]["source"] == identity["source"]
     assert clean["identity"]["study"]["tree"] == identity["checkout_tree"]
     assert clean["identity"]["study"]["raw_sha256"] == identity["raw_sha256"]
     assert clean["first"] == clean["second"] and clean["first"]["decode_sites"] == 508
     assert clean["libraries"] == identity["hip"] and clean["binaries"] == op["binaries"][RECIPE]
     for key, k in (("op", "op"), ("dec", "decode"), ("co", "shared")):
         first, second = clean["records"][key]
-        assert first == identity[k] and second != first
+        lab = rebuilt[key]
+        assert first == identity[k] and second == lab["sha256"] and second != first
+        assert lab["study"] == identity["source"] and lab["fixture"] == op["fixture"]
+        assert lab["bus"] == op["bus"]
+        for lib, digest in lab["libraries"].items():
+            assert digest == identity["hip"][lib]
+    assert rebuilt["op"]["binaries"] == op["binaries"]
+    assert rebuilt["dec"]["checks"]["rgt"] == [0] * 12
+    assert rebuilt["co"]["checks"]["forward_p"] == [0] * 8
+    for key, row in rebuilt["op"]["site_checks"].items():
+        assert row["checks"][RECIPE] == op["site_checks"][key]["checks"][RECIPE]
+        assert row["timed_output_exact"]
+    return {k: v["ratio"] for k, v in vendor(rebuilt["op"], RECIPE, materialized=True).items()}
+
+
+def audit_replica(lock, primary, solo):
+    identity = lock["identity"]
+    assert solo["source"] == identity["source"]
     assert solo["name"] == ARM and solo["graph_replays"] == 127
     assert solo["proof"] == identity["op"]
     assert solo["binding"] == dict(registration=registration_sha(lock), primary=solo["paired_sha256"],
@@ -174,7 +191,9 @@ def check(directory, through="rebuild"):
     assert through == "rebuild"
     result = combine(fixed, trace, op, get("-pmc"), get("-dpmc"))
     assert result == get("-accounting")
-    out["clean_single_ms"] = audit_replica(lock, op, p, get("rebuild"), get("deploy"))
+    rebuilt = {key: get("c" + key + "-op") for key in ("op", "dec", "co")}
+    out["clean_ratios"] = audit_rebuild(lock, op, get("rebuild"), rebuilt)
+    out["clean_single_ms"] = audit_replica(lock, p, get("deploy"))
     return out
 
 

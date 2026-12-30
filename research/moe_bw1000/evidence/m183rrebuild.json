@@ -1,0 +1,118 @@
+{
+ "binaries": {
+  "down": {
+   "sha256": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+   "size": 22096,
+   "spills": 0,
+   "vgprs": 123
+  },
+  "encode": {
+   "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+   "size": 11112,
+   "spills": 0,
+   "vgprs": 131
+  },
+  "gate": {
+   "sha256": "fe13c45c5bdb34c80c195606f5387b09f8a2312dc20ee79e8dd9072e35bffc89",
+   "size": 27232,
+   "spills": 0,
+   "vgprs": 137
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "spills": 0,
+   "vgprs": 50
+  },
+  "rms": {
+   "sha256": "85a465ee927b301c56a44692aabf315f251c170a5bf65c9113970167b81bb76d",
+   "size": 9312,
+   "spills": 0,
+   "vgprs": 29
+  }
+ },
+ "first": {
+  "captures": 4,
+  "decode_sites": 508,
+  "max_relative_l2": {
+   "down_l2": 0,
+   "output_l2": 1.4371939869306516e-05,
+   "product_l2": 0
+  },
+  "physical": {
+   "down_panel": 60,
+   "dtype": "BF16",
+   "pitch": 1536,
+   "width": 768
+  }
+ },
+ "identical_archives": true,
+ "identity": {
+  "launcher": "c598c5e65e083cb1a7713f114fafe1cc22f83db88fe464a5b80b418bc9db222e",
+  "ref": {
+   "bytes": 265869008,
+   "extra_files": 0,
+   "files": 3948,
+   "raw_sha256": "5d0299ce5ed385f9e338e7a1b815307b3ab44b987b726e98b3e4fc3d2212363c",
+   "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+   "tree": "4573244c88686073a269c657e5e8011eab2066f9",
+   "verified": true
+  },
+  "runner": "37f6a02619fed00e7b269d090ebe6a2140c65acecb3859460e87f883fa565b84",
+  "study": {
+   "bytes": 321440205,
+   "extra_files": 0,
+   "files": 4867,
+   "raw_sha256": "5856337eeae7ce08cc8245beaacba3b59d4b71bc0571a128c5e5bb2dea4fcb09",
+   "source": "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",
+   "tree": "5443230dbbeafd6c112fc9395005005f99853288",
+   "verified": true
+  }
+ },
+ "libraries": {
+  "ffn_product": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+  "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+  "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+  "ffn_tail": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+  "ffn_top8": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6"
+ },
+ "mode": "164",
+ "recipe": "p_top8",
+ "records": {
+  "co": [
+   "3deb7d0c095dc1b1ab24c7568d5ab39b3599475792b4d4b64cc3925aa81cf417",
+   "4dc09402a5a8754ce755a2c28378ba58e34ebb62d57396a4cc40527ad0126b41"
+  ],
+  "dec": [
+   "6d9273a183f6e53df1706bef7b5974770f965b2be09d667d42983442cbe9f78e",
+   "0fbf09460415e1a905c64ae74b5a0f65cf51ffdca0568de48bd37d9bc7b4d165"
+  ],
+  "op": [
+   "572c942a79209b6c0f7cc6ad6bcd3830271933829783c588ffc31a54b166f3a3",
+   "5a382fc562f764517201a8b35d48e7f2f66fb3e5e76e0a74d67bb7afae5c46a9"
+  ]
+ },
+ "second": {
+  "captures": 4,
+  "decode_sites": 508,
+  "max_relative_l2": {
+   "down_l2": 0,
+   "output_l2": 1.4371939869306516e-05,
+   "product_l2": 0
+  },
+  "physical": {
+   "down_panel": 60,
+   "dtype": "BF16",
+   "pitch": 1536,
+   "width": 768
+  }
+ },
+ "tensors": {
+  "archives": 6,
+  "different": 0,
+  "records": 157,
+  "storage_bytes": 4438907632,
+  "storages": 127
+ },
+ "verified": true
+}

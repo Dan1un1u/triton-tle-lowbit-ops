@@ -17,6 +17,19 @@ def read(tail):
 
 
 class Records(unittest.TestCase):
+    def test_independent(self):
+        result = check.check(EV, "independent")
+        self.assertEqual(result["independent"]["same_outputs"], 384)
+        self.assertTrue(result["independent"]["positive_by_shard"])
+
+    def test_new_capture_and_recompile(self):
+        reports = [read("selection"), read("op-op"), read("rebuild"),
+                   {k: read("c" + k + "-op") for k in ("op", "dec", "co")}]
+        self.assertIn("swiglu", check.audit_rebuild(*reports))
+        reports[2]["records"]["op"][1] = reports[2]["records"]["op"][0]
+        with self.assertRaises(AssertionError):
+            check.audit_rebuild(*reports)
+
     def test_smallest_bundle(self):
         result = check.check(EV, "primary")
         self.assertEqual(result["primary"]["same_outputs"], 384)
