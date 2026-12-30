@@ -16,13 +16,15 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from ffn_compiler_ab import code_hash
 
 MODES=("original","more_a","more_b","a_phase1","b_phase1")
-STUDIES=("stripes","number")
+STUDIES=("stripes","number","window")
 
 
 def intervention(name):
     # Explicit allowlist for studies with the same code and grid audit.
     if name=="stripes":
         import ffn_hcu_stripes as study
+    elif name=="window":
+        import ffn_hcu_window as study
     elif name=="number":
         import ffn_hcu_number as study
     else:

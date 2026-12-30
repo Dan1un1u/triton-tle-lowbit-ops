@@ -23,7 +23,13 @@ def measured(trials, name, ref):
     # Round indices are paired within site, not independent model samples.
     z=dict(site_us=value,mean_us=st.fmean(value),from_original=paired("flag",name))
     assert len({len(r[name]) for r in runs})==1
-    if ref is not None: z["from_two_slot"]=paired(ref,name)
+    if ref is not None:
+        z["from_two_slot"]=paired(ref,name)
+        assert ref.endswith("publish8")
+        for suffix in ("delay4","offset5","fold","vacant","mirror"):
+            other=ref.removesuffix("publish8")+suffix
+            if other in runs[0]:
+                z["from_"+suffix]=paired(other,name)
     return z
 
 
