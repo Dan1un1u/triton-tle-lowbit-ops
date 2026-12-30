@@ -6,6 +6,23 @@ from ffn_census import totals,upper,Census
 
 
 class TestGeometry(unittest.TestCase):
+    def test_minimum_is_taken_before_summing_experts(self):
+        from common_zero_review import check_aggregate
+        from ffn_common_zeros import score
+        rng=np.random.default_rng(8403)
+        items=[]
+        zeros=0
+        for shape,p in (((21,64),.085),((123,64),.28),((3,64),.025)):
+            x=rng.uniform(size=shape)<p
+            items.append(score(x[:0],x))
+            zeros+=int(x.sum())
+        v=np.sum(items,axis=0)
+        for row in v:check_aggregate(row.tolist(),zeros)
+        # Unit 1 is pair limited (4<8). Unit 2 is row limited (4<8).
+        check_aggregate([0,4,8,16,12,12,8],16)
+        for bad in (4,16):
+            with self.assertRaises(AssertionError):check_aggregate([0,4,4,16,12,12,bad],16)
+
     def test_pair_capacity(self):
         from ffn_common_zeros import fill,score
         for caps in ([4,3,1,1],[8,3,3,2,1],[4,1],[0],[3,0,0]):

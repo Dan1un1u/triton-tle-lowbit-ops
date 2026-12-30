@@ -11,6 +11,16 @@ from witness_check import read,identify,digest,verify
 from zero_traffic import SPECS,MIB
 
 
+def check_aggregate(v,zeros):
+    # Each score() emits min(pair_i,row_i) for one layer or expert.
+    # The sum of these minima can be strictly smaller than either sum.
+    # Each max(pair_i,row_i) is bounded by all zeros in the same unit.
+    assert len(v)==7 and min(v)>=0
+    a,b,joint,marg,pairs,rows,upper=v
+    assert max(a,b,joint,pairs+rows-zeros)<=upper<=min(pairs,rows)
+    assert pairs<=marg<=zeros and rows<=zeros
+
+
 def compare(held,previous):
     plan,g,pairs,r=identify(held,True)
     old,h,exam,t=identify(previous,True)
@@ -46,7 +56,7 @@ def compare(held,previous):
                 assert v[0]==raw["observed"]["counts"][m]
                 assert v[1]==raw["sorted"]["counts"][m]
                 assert v[3]==raw["optimistic_fixed_bound"]["counts"][m]
-                assert max(v[:3])<=v[-1]==min(v[4:6])<=v[4]<=v[3]
+                check_aggregate(v,raw["observed"]["counts"][summary["widths"].index(1)])
                 tbytes+=v[col]*fanout
             traffic.setdefault(str(width),{})[name]=tbytes/(8*MIB)
     return dict(verified=True,diagnostic=True,source=plan["study"]["source"],
