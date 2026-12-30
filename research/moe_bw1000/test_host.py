@@ -201,7 +201,8 @@ class AuditTest(unittest.TestCase):
 
     def test_double_lds_retirement(self):
         from ffn_hcu_banks import publish, schedule, DOT
-        from ffn_hcu_pages import STUDIES, pages, FENCE, offset, relocate
+        from ffn_hcu_pages import STUDIES, pages, FENCE, offset, relocate, coverage
+        self.assertEqual(coverage()["qwords"],6144)
         reads=["ds_read2st64_b64 v[103:106], v85 "+s for s in
                ("offset0:32 offset1:36","offset1:8","offset0:16 offset1:24","offset0:40 offset1:44")]*2
         x=["ds_write_b64 v72, v[90:91] offset:16384","ds_write_b64 v75, v[92:93] offset:16384"]

@@ -179,6 +179,9 @@ def edit(text,name,key):
     if key in SLICE_KEYS:
         details.update(x_schedule=key,x_pages=1 if key=="xorder" else 2)
     if key in PAGE_KEYS:
+        from ffn_hcu_pages import check_address_program, coverage
+        details["prelude"]=check_address_program(lines[:i],ops,name)
+        details["address_ranges"]=coverage()
         count=sum(int(keep) for _,_,keep in pages(key,n))
         details.pop("barrier_pairs")
         details.update(page_schedule=key,required_lds=EXTENT,head_barriers=n-1,

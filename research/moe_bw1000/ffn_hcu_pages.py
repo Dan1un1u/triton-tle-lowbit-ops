@@ -5,6 +5,8 @@ and last panels must remain at their original addresses. With disjoint
 pages the publication barrier at the next loop head also retires the prior
 readers. Never elide that barrier or the same-page drain fence.
 """
+from collections import Counter
+from hashlib import sha256
 import re
 
 from ffn_hcu_issue import DOT, registers
@@ -21,6 +23,57 @@ STUDIES = {
     "post48": (True, True, True, "post8"),
 }
 FENCE = ["s_waitcnt lgkmcnt(0)", "s_barrier"]
+PRELUDE = {
+    "gate": "31c818e6836a95f65b106a622168e35d5deec4c5806d2980ad59a6d84a25f1af",
+    "down": "cc168511f06afde90acaafd4c6ee0727a3a06ff0eef2c8ff8900d941ae883cb8",
+}
+
+
+def check_address_program(lines, ops, name):
+    """Refuse drift in register definitions outside the identified loop."""
+    need = set(re.findall(r"\b(v\d+) offset", " ".join(ops[8:16])))
+    need.update(re.findall(r"ds_write\w+ (v\d+),", " ".join(ops[60:])))
+    code = []
+    mask = "s22" if name == "gate" else "s4"
+    for i in reversed(range(len(lines))):
+        x = lines[i].strip()
+        m = re.match(r"v_\S+ (v\d+),", x)
+        if m and m[1] in need:
+            need.remove(m[1])
+            need.update(re.findall(r"\bv\d+\b", x[m.end():]))
+            code.append(x)
+            if x.startswith("v_and_or_b32 "):
+                assert (", " + mask + ",") in x
+                load = next(t.strip() for t in reversed(lines[:i])
+                            if t.strip().startswith("s_") and (" " + mask + ",") in t)
+                assert load == f"s_movk_i32 {mask}, 0x438"
+    assert need == {"v0"} and code
+    digest = sha256("\n".join([load, *reversed(code)]).encode()).hexdigest()
+    assert PRELUDE[name] == digest
+    return digest
+
+
+def coverage():
+    """The inspected prelude's actual 512 address lanes, in units of bytes."""
+    src, dst = Counter(), Counter()
+    for lane in range(512):
+        store = (lane << 4) ^ (lane & 56)
+        selector = (lane & 48) >> 1
+        x = (((lane << 2) & 0x438) | ((lane & 15) << 6)) ^ selector
+        w = ((lane & 192) << 4) | (((lane << 2) & 56) ^ selector) | ((lane & 15) << 6)
+        for base in (0, PAGE):
+            for b in (store, store ^ 8):
+                for offset_bytes in (0, 8192, 16384):
+                    dst[base+b+offset_bytes] += 1
+            for toggle in (0, 32):
+                for offset_units in (0, 8, 16, 24):
+                    src[base+(w^toggle)+offset_units*512] += 1
+                for offset_units in (32, 36, 40, 44):
+                    src[base+(x^toggle)+offset_units*512] += 1
+    assert src.keys() == dst.keys() == set(range(0, EXTENT, 8))
+    assert set(dst.values()) == {1}
+    assert all(n == (2 if p % PAGE < 16384 else 4) for p, n in src.items())
+    return dict(qwords=len(dst), writes_per_location=1, w_readers=2, x_readers=4)
 
 
 def offset(op):
