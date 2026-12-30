@@ -1,0 +1,49 @@
+"""Admit only public FP16 candidates exact on all four captures. No model mutation."""
+import argparse
+from pathlib import Path
+import json
+import summary
+from ffn_half_proof import certificate
+
+
+def main(job,baseline):
+    raw=job/"ffn-lab.json"
+    base=json.loads((baseline/"ffn-lab.json").read_bytes())
+    data=json.loads(raw.read_bytes())
+    plan=json.loads((job/"ffn-plan.json").read_bytes())
+    assert plan["task"]=="lab" and plan["study"]["verified"] and data["study"]==plan["study"]["source"]
+    assert data["ref"]==plan["ref"]["source"]==base["ref"]
+    assert all(data[k]==base[k] for k in ("index","bus"))
+    assert len(data["tests"])==4 and len({r["site"] for r in data["tests"]})==4
+    assert [r["site"] for r in data["tests"]]==[r["site"] for r in base["tests"]]
+    result=summary.extract(raw)
+    result["public_wave"]=[]
+    blocks=[]
+    for row in data["tests"]:
+        assert row["timed_output_exact"]
+        v=row["vendor"]["public_step"]
+        d=v["domain"]
+        assert d["math"]==certificate() and d["mismatch"]==0 and d["measured"]["positive"]==31743
+        assert v["bytes"]==288*1024**2 and v["code"]["source"]==plan["overlay"]["ffn_public_wave.hip"]
+        assert result.setdefault("build",v["code"])==v["code"]
+        samples=summary.timing(v["timing"])
+        assert {"vendor","triton","add_pair","add_wide"}<=samples.keys()
+        for k in samples:
+            if k=="vendor" or k.startswith("add_"):continue
+            r=v["scores"][k]
+            assert r["elements"]==r["rows"]==0 and r["l2"]<.01
+        blocks.append(samples)
+        result["public_wave"].append({k:y for k,y in v.items() if k not in ("timing","code")})
+    result["diagnostic_only"]=["add_pair","add_wide"]
+    common=[k for k in blocks[0] if all(k in t for t in blocks)]
+    result["public_time"]=summary.summarize([{k:b[k] for k in common} for b in blocks])
+    return result
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    for name in ("job","reference","out"):
+        p.add_argument(name,type=Path)
+    args=p.parse_args()
+    r=main(args.job,args.reference)
+    with args.out.open("x") as f: json.dump(r,f,allow_nan=False)

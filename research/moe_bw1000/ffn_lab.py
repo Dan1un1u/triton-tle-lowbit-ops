@@ -188,7 +188,7 @@ def one(d,report,args):
         from ffn_vendor import compare
         stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution,
                                 args.materialized,batches,args.activation_cost,args.public_step,args.public_lanes,
-                                args.pin_product)
+                                args.pin_product,args.public_wave)
     if args.boundary:
         from ffn_boundary import trial
         trial(d,report,stats,args)
@@ -331,6 +331,7 @@ def main():
     parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
     parser.add_argument("--activation-cost",action="store_true")
     parser.add_argument("--public-step",action="store_true")
+    parser.add_argument("--public-wave",action="store_true",help="M244 wave-owned external rounded product")
     parser.add_argument("--pin-product",action="store_true",help="M228b audit final SwiGLU multiply precision")
     parser.add_argument("--public-lanes",action="store_true",help="Compare two read widths per lane on the restored FP16 endpoint")
     parser.add_argument("--top-eight",action="store_true",help="M141 exact TopK and stable histograms")
@@ -421,6 +422,7 @@ def main():
     if args.activation_cost or args.public_step: assert args.materialized
     if args.public_lanes: assert args.public_step
     if args.pin_product: assert args.public_step and not args.public_lanes
+    if args.public_wave: assert args.public_step and not (args.public_lanes or args.pin_product)
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
     plan=json.loads(Path("ffn-plan.json").read_bytes())

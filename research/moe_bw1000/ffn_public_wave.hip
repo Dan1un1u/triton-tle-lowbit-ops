@@ -1,0 +1,134 @@
+// M244. Public FP16 -> rounded product -> INT8 code+row scale -> FP16.
+// Vary only the order of external memory transactions and the peak tree.
+// Each wave owns exactly one logical (token, expert) row, no LDS.
+#include <hip/hip_runtime.h>
+#include <stdint.h>
+namespace {
+using H=_Float16;
+using U2=unsigned __attribute__((ext_vector_type(2)));
+using U4=unsigned __attribute__((ext_vector_type(4)));
+
+__device__ __forceinline__ float multiply(float g,unsigned up) {
+    float d=1.f+__builtin_amdgcn_exp2f(-g*1.4426950408889634f);
+    float a=__builtin_amdgcn_rcpf(d*0x1p-64f)*0x1p-64f;
+    float inv=a==0.f ? 0.f:__builtin_fmaf(__builtin_fmaf(-a,d,1.f),a,a);
+    unsigned out;
+    float val=inv*g;
+    // The public FP16 product rounds directly from the mixed multiply.
+    asm("v_fma_mixlo_f16 %0, %1, %2, 0 op_sel_hi:[0,1,0]" : "=v"(out) : "v"(val),"v"(up));
+    return float(__builtin_bit_cast(H,(uint16_t)out));
+}
+
+template<bool DPP> __device__ __forceinline__ float rowmax(float x){
+    if constexpr(!DPP) {
+        #pragma unroll
+        for(int i=32;i;i>>=1) x=__builtin_fmaxf(x,__shfl_xor(x,i,64));
+        return x;
+    } else {
+        unsigned k=__float_as_uint(x);
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0xb1,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0x4e,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0x124,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_mov_dpp(k,0x128,15,15,false));
+        k=max(k,(unsigned)__builtin_amdgcn_ds_swizzle(k,(16<<10)|31));
+        k=max(k,__shfl_xor(k,32,64));
+        return __uint_as_float(k);
+    }
+}
+
+template<int Pattern> __device__ __forceinline__ void get(const unsigned* p,unsigned* out,int lane){
+    if constexpr(Pattern==0){
+        #pragma unroll
+        for(int j=0;j<3;++j){
+            U2 x=*(const U2*)(p+j*128+lane*2);
+            out[2*j]=x.x; out[2*j+1]=x.y;
+        }
+    }else if constexpr(Pattern==1){
+        U4 x=*(const U4*)(p+lane*4);
+        U2 z=*(const U2*)(p+256+lane*2);
+        out[0]=x.x;out[1]=x.y;out[2]=x.z;out[3]=x.w;
+        out[4]=z.x;out[5]=z.y;
+    }else{
+        #pragma unroll
+        for(int j=0;j<6;++j)out[j]=p[64*j+lane];
+    }
+}
+
+template<int Pattern,bool Stream> __device__ __forceinline__
+void put(unsigned* p,const unsigned* r,int lane){
+    if constexpr(Pattern==0){
+        #pragma unroll
+        for(int j=0;j<3;j++){
+            U2 x={r[2*j],r[2*j+1]};
+            U2 *o=(U2*)(p+j*128+lane*2);
+            if constexpr(Stream)__builtin_nontemporal_store(x,o);
+            else *o=x;
+        }
+    }else if constexpr(Pattern==1){
+        U4 x={r[0],r[1],r[2],r[3]};
+        U2 z={r[4],r[5]};
+        U4* a=(U4*)(p+lane*4);
+        U2* b=(U2*)(p+256+lane*2);
+        if constexpr(Stream){
+            __builtin_nontemporal_store(x,a);
+            __builtin_nontemporal_store(z,b);
+        }else{*a=x;*b=z;}
+    }else{
+        #pragma unroll
+        for(int j=0;j<6;++j)p[j*64+lane]=r[j];
+    }
+}
+
+template<int Pattern,bool DPP,bool Stream,bool Add,int Group>
+__global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restrict__ x,
+                                                       unsigned* __restrict__ y){
+    const int lane=threadIdx.x%64, row=blockIdx.x*Group+(threadIdx.x/64);
+    unsigned a[6],b[6],r[6]={};
+    get<Pattern>(x+row*768,a,lane);
+    get<Pattern>(x+row*768+384,b,lane);
+    float v[12];
+    float t=0.f;
+    #pragma unroll
+    for(int j=0;j<12;++j){
+        const int shift=(j%2)*16;
+        float g=float(__builtin_bit_cast(H,(uint16_t)(a[j/2]>>shift)));
+        unsigned u=b[j/2]>>shift;
+        if constexpr(Add)v[j]=g+float(__builtin_bit_cast(H,(uint16_t)u));
+        else v[j]=multiply(g,u);
+        t=__builtin_fmaxf(t,__builtin_fabsf(v[j]));
+    }
+    float peak=rowmax<DPP>(t);
+    float s=peak*(1.f/127.f);
+    float safe=s>0.f?s:1.f;
+    bool exact=(__float_as_uint(safe)&0xfffff)==0;
+    int bump=exact?0:(__builtin_fmaf(safe,127.f,-peak)>safe*0x1p-18f?-4:4);
+    float inv=__uint_as_float(__float_as_uint(__builtin_amdgcn_rcpf(safe))+bump);
+    float origin=exact?1536.f:12582912.f;
+    #pragma unroll
+    for(int j=0;j<12;++j){
+        float z=__builtin_fmaf(v[j],inv,origin)+(12582912.f-origin);
+        int8_t code=(int8_t)__float_as_uint(z);
+        H out=H(Add?v[j]:float(code)*s);
+        r[j/2]|=(unsigned)__builtin_bit_cast(uint16_t,out)<<((j%2)*16);
+    }
+    put<Pattern,Stream>(y+row*384,r,lane);
+}
+}
+extern "C" int ffn_public_wave(hipStream_t s,const unsigned* x,unsigned* y,int mode){
+#define K(i,p,d,w,a,g) case i:public_wave<p,d,w,a,g><<<65536/g,64*g,0,s>>>(x,y);break
+    switch(mode){
+    K(0,0,false,false,false,4);
+    K(1,0,true,false,false,4);
+    K(2,1,true,false,false,4);
+    K(3,2,true,false,false,4);
+    K(4,0,true,true,false,4);
+    K(5,1,true,true,false,4);
+    K(6,1,true,false,false,2);
+    K(7,1,true,false,false,8);
+    K(8,0,true,false,true,4);
+    K(9,1,true,false,true,4);
+    default:return -1;
+    }
+#undef K
+    return (int)hipGetLastError();
+}
