@@ -56,16 +56,34 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
     def projected(d,mode,n=None):
         if mode==-1: return gate(d,10,registered_gate,n)
         return gate(d,mode,normal if mode==10 else writer,n)
-    def post(p): return registered_tail if p==-1 else tail
+    if args.step_tail:
+        from ffn_step_xfer import init
+        alternate=init(r,tail)
+        scale=torch.stack([entry[2].reshape(-1) for entry in ref.values()])
+        assert scale.shape==(508,8) and torch.isfinite(scale).all()
+        valid=(scale==0)|(scale>=2.**-102)
+        assert valid.all(), "unguarded experiment would leave its declared domain"
+        r.update(diagnostic=True,scale_proof=dict(rows=scale.numel(),zero=int((scale==0).sum()),
+                 unsupported=int((~valid).sum()),bounds_only=[188,192]))
+    def post(p,t):
+        if args.step_tail and t>=172:
+            assert p==13 and t in (172,176,180,184,188,192)
+            return alternate
+        return registered_tail if p==-1 else tail
     def front(d):
         return launch(d["norm_x"],d["residual"],d["gamma"],d["router_w"],"early_finite")[2:]
     def step(d,p,t):
-        return dispatch(old,post(p),d,t,triple=projected(d,p,front(d)))
+        return dispatch(old,post(p,t),d,t,triple=projected(d,p,front(d)))
     modes={"control":(10,64),"remap":(12,64),"forward":(13,160),
            "read_p":(10,140),"forward_p":(13,164),
            "read_w":(10,148),"forward_w":(13,168)}
     if args.schedule_tail:
         modes={str(t):(10,t) for t in (64,140,144,148,152,156)}
+    if args.step_tail:
+        assert prior is None
+        modes={k:v for k,v in modes.items() if k in ("control","forward","forward_p","forward_w")}
+        modes.update(bits=(13,172),residual=(13,176),bits_wait=(13,180),residual_wait=(13,184),
+                     bits_bound=(13,188),residual_bound=(13,192))
     if prior: modes={"prior":(-1,64),**modes}
     from ffn_product_link import FIELDS as order
     r["product_layout"]=dict(pitch=1536,width=768,down_panel=60,dtype="BF16")
@@ -78,9 +96,9 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         for key,(p,t) in modes.items():
             triple=projected(d,p,front(d))
             x,ids,prob=triple
-            result=dispatch(old,post(p),d,t,True,triple=triple)
+            result=dispatch(old,post(p,t),d,t,True,triple=triple)
             got=(x[:,:768] if p==13 else x,ids,prob,*result,step(d,p,t),
-                 dispatch(old,post(p),d,t,triple=triple))
+                 dispatch(old,post(p,t),d,t,triple=triple))
             want=(product if p==13 else d["gates"],d["ids"],d["prob"],*ref[i],d["output"],ref[i][0])
             for j,(a,b) in enumerate(zip(got,want,strict=True)):
                 assert a.shape==b.shape and a.dtype==b.dtype,(j,a.shape,b.shape)
@@ -101,7 +119,7 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         timing["us_per_layer"]={k:v/len(selected) for k,v in timing["median_us"].items()}
         r["times"][name]=timing
         print("M172",name,timing["us_per_layer"],flush=True)
-    def read(i,p,t): return dispatch(old,post(p),data[i],t,triple=values[p][i])
+    def read(i,p,t): return dispatch(old,post(p,t),data[i],t,triple=values[p][i])
     def write(i,p,t):
         x=projected(data[i],p)[0]
         return x[:,:768] if p==13 else x
@@ -113,5 +131,6 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         import ffn_mode
         ffn_mode.lab(r,args,data,selected,ref,normal,tail,old,lambda g:grid(oracle,g),front,step)
     r.update(verified=True,route_width=8,consumers=128)
-    with Path("ffn-schedule.json" if args.schedule_tail else "ffn-handoff.json").open("x") as f:
+    name="ffn-schedule.json" if args.schedule_tail else "ffn-handoff.json"
+    with Path("ffn-step-tail.json" if args.step_tail else name).open("x") as f:
         json.dump(r,f,allow_nan=False)

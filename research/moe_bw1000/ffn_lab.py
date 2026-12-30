@@ -333,6 +333,7 @@ def main():
     parser.add_argument("--relative",action="store_true",help="M177 12-bit Down messages using the pre-existing activation scale")
     parser.add_argument("--continuous",action="store_true",help="M179 compare direct encoding with a rounded BF16 bridge")
     parser.add_argument("--e4m5",action="store_true",help="M181 read activation scales in the receiver, 10-bit messages")
+    parser.add_argument("--step-tail",action="store_true",help="M225 shared bias in the actual 128-consumer Decode handoff")
     parser.add_argument("--step-grid",action="store_true",help="M222 BF16 rows with the stored S296 scale")
     parser.add_argument("--ratio-grid",action="store_true",help="M163 verify integer codes over the BF16 exponent range")
     parser.add_argument("--row-receive",action="store_true",help="M161 unroll the return consumer only")
@@ -393,6 +394,7 @@ def main():
                                                     args.slice_ir,args.pages_ir,args.rotor_ir,args.prescale_ir))
     if args.prescale_ir: assert args.bank_ir and not any((args.publish_ir,args.carry_ir,args.depth_ir,
                                                         args.slice_ir,args.pages_ir,args.rotor_ir))
+    if args.step_tail: assert args.forward_product and not (args.pmc or args.device_choice or args.schedule_tail)
     if args.device_choice: assert args.forward_product and not args.schedule_tail
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode

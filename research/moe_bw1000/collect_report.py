@@ -22,7 +22,7 @@ import summary
 import tally
 
 
-def decode_elf(folder):
+def decode_elf(folder,kind="handoff"):
     folder=folder.resolve(strict=True)
     image=(folder/"image.txt").read_text().strip()
     assert re.fullmatch(r"sha256:[0-9a-f]{64}",image)
@@ -31,7 +31,7 @@ def decode_elf(folder):
          "--cpus","2","--memory","4g","--tmpfs","/tmp:rw,nosuid,nodev,size=1g",
          "--cap-drop","ALL","--security-opt","no-new-privileges","-e","HOME=/tmp",
          "-v",str(lab)+":/study:ro","-v",str(folder)+":/proof:ro",
-         "--entrypoint","python3",image,"-B","/study/hip_decode_isa.py","/proof","handoff"]
+         "--entrypoint","python3",image,"-B","/study/hip_decode_isa.py","/proof",kind]
     return json.loads(subprocess.check_output(cmd,timeout=180))
 
 

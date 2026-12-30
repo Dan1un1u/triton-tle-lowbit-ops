@@ -131,7 +131,20 @@ __device__ __forceinline__ void tail_body(Task t, int tile, float* publish=nullp
                 peak=fmaxf(peak,fabsf(val[k][j]));
             }
         }
+#ifndef BW_STEP_EXPERIMENT
         scale=rowmax<kind>(peak)*(1.f/127.f);
+#else
+        peak=rowmax<kind>(peak);
+        scale=peak*(1.f/127.f);
+        // Both branches run on the same 64-lane group. Use the original
+        // arithmetic whenever the selected test is outside its proof.
+        if constexpr(Tune&512) {
+            constexpr bool use_fma=(Tune&1024)!=0;
+            if ((Tune&2048) || shared_step::domain<use_fma>(scale))
+                shared_step::packed<use_fma>(val,z,peak,scale>0.f?scale:1.f);
+        }
+        if (!(Tune&512) || (!(Tune&2048) && !shared_step::domain<(Tune&1024)!=0>(scale))) {
+#endif
         float div=scale>0?scale:1.f;
         if(div<0x1p-119f){
             div*=0x1p24f;
@@ -152,6 +165,9 @@ __device__ __forceinline__ void tail_body(Task t, int tile, float* publish=nullp
             }
             z[k]=word;
         }
+#ifdef BW_STEP_EXPERIMENT
+        }
+#endif
         if(!blockIdx.x && t.log_code){
             #pragma unroll
             for(int k=0;k<3;k++) t.log_code[route*192+source+k*64]=z[k];
@@ -435,6 +451,12 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         CLOCKED(152,16+128); CLOCKED(156,16+32+64);
         // 160+ read only the 768 product values populated by ffn_product.
         CLOCKED(160,256); CLOCKED(164,256+16); CLOCKED(168,256+16+64);
+#ifdef BW_STEP_EXPERIMENT
+        CLOCKED(172,256+16+512); CLOCKED(176,256+16+512+1024);
+        CLOCKED(180,256+16+512+64); CLOCKED(184,256+16+512+1024+64);
+        // Last two are bounds on an explicit, pre-validated input range.
+        CLOCKED(188,256+16+512+2048); CLOCKED(192,256+16+512+1024+2048);
+#endif
         #undef CLOCKED
         #undef FOUR
         #undef S
