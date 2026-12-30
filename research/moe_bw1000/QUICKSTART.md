@@ -1,5 +1,7 @@
 # BW1000 MoE 开发入口
 
+[M183 后续改动与 M243、M251 的同图复跑](DEVELOPMENT.md) · [只读核对开发证据](development_limits.py)
+
 [M183 的成绩与限制](M183_RESULTS.md) · [M140 历史对照](RESULTS.md) · [张量和代码位置](DATAFLOW.md) · [主要瓶颈](PROFILE.md)
 
 使用单卡、TP=1、并发 1、32K 输入、8K 分块、128 输出、禁前缀复用和 FULL_DECODE_ONLY。每请求有 4×48 个 Prefill 层块和 127 步 Decode 重放。本文是研究复跑说明，正式交接仍用 [S296](../bw1000_pv/S296_HANDOFF.md)。
