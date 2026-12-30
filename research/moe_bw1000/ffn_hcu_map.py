@@ -16,7 +16,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from ffn_compiler_ab import code_hash
 
 MODES=("original","more_a","more_b","a_phase1","b_phase1")
-STUDIES=("stripes","number","window","uniform")
+STUDIES=("stripes","number","window","uniform","short")
 
 
 def intervention(name):
@@ -25,6 +25,8 @@ def intervention(name):
         import ffn_hcu_stripes as study
     elif name=="window":
         import ffn_hcu_window as study
+    elif name=="short":
+        import ffn_hcu_short as study
     elif name=="uniform":
         import ffn_hcu_uniform as study
     elif name=="number":
