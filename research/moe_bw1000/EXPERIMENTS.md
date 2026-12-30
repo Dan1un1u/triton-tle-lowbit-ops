@@ -2188,3 +2188,9 @@ M197 用[首次投影](evidence/m197op-op.json)与[修正后复跑](evidence/m19
 |路由 logits 至八路归并|2104.13 → 2073.01|100/100|2106.27 → 2078.00|98/100|
 
 [首次配对](evidence/m197op-pairs.json) · [重编配对](evidence/m197rop-pairs.json) · [统计入口](gate_review.py)。Gate 从 137 到 149 VGPR，32 KiB LDS、零 spill、单 CU 16 wave 驻留上限相同。最坏同合同相对 L2 为 0.0014372%，分站点检查 50,331,648 个 BF16 乘积，后续编码、尺度、Down 和归并也逐位相同。保留原来的 96 MiB BF16 中间值，没有改变带宽合同。乘以 192 次调用可得约 5.4 至 6.0 ms 的整模预期，须用相同 Decode 图验证。
+
+## M209　同一方法能否用于 256 列 Down
+
+[Down 核](ffn_down_direct.py) · [布局](ffn_gate_transport.py) · [独立核对](gate_review.py)。M169 已做过 64 和 128 列的高低位交换，旧 256 列写回会触及 64 KiB 的 LDS。此处直接从 128×256 的矩阵片段输出。大块保留全部累加结果、两个 FP32 乘法和 BF16 舍入。小块分别沿用原 64 行与 32 行的四段写出，避免改变尾部计算量。对三个可向量化的列映射，先在相同映射下比较编译默认写回和直写，再和 M183 的四段写回比较。单独锁定 Gate 及后续归并，避免把 M197 的改进计入。
+
+`--arms s296 tier61 pd16 p_u1 p_top8 p_dcol1b p_dcol1d p_dcol2b p_dcol2d p_dcol3b p_dcol3d --rounds 27 lab --parts --burst 3`，同组用 `lab --pmc` 复核。对每个投影分别核对两次的全部 ELF、实际 LDS 和输出。直接写入可能降低静态寄存器用量，但相同的 32 KiB LDS 仍然限制并发，不能从 VGPR 数量直接推算时延。

@@ -69,7 +69,7 @@ def oracle(d):
 
 
 def one(d,report,args):
-    from ffn_recipe import PITCH,DW,COL_GATE
+    from ffn_recipe import PITCH,DW,COL_GATE,COL_DOWN
     name=d["call"]
     ref=oracle(d)
     stats=dict(site=name,load=utilization(d["counts"]),checks={},first_use_s={},
@@ -108,12 +108,13 @@ def one(d,report,args):
         if arm=="s296":
             assert hashes==report["reference"],(hashes,report["reference"])
         assert report["binaries"].setdefault(arm,hashes)==hashes
-        if arm in COL_GATE:
-            scheme,direct=COL_GATE[arm]
-            cert=kernels["gate"].col_receipt
+        if arm in COL_GATE or arm in COL_DOWN:
+            part_key="gate" if arm in COL_GATE else "down"
+            scheme,direct=(COL_GATE if arm in COL_GATE else COL_DOWN)[arm]
+            cert=kernels[part_key].col_receipt
             assert cert["scheme"]==scheme
-            assert cert["direct" if direct else "unchanged"]==hashes["gate"]["sha256"]
-            assert report.setdefault("col_gate",{}).setdefault(str(scheme),cert)==cert
+            assert cert["direct" if direct else "unchanged"]==hashes[part_key]["sha256"]
+            assert report.setdefault("col_"+part_key,{}).setdefault(str(scheme),cert)==cert
         if arm=="p_issue":
             cert=kernels["gate"].issue_record
             assert report.setdefault("gate_issue",cert)==cert

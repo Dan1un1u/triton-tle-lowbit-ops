@@ -768,6 +768,33 @@ class AuditTest(unittest.TestCase):
                     all_indices.extend(rows)
             self.assertEqual(sorted(all_indices),list(range(128*128)))
 
+    def test_down_columns_arrive_at_the_original_aligned_addresses(self):
+        from ffn_gate_transport import column,fragment
+        from ffn_recipe import COL_DOWN,PITCH,DW
+        for key,(mode,direct) in COL_DOWN.items():
+            self.assertEqual((PITCH[key],DW[key]),(2112,60))
+            if not direct: continue
+            reg,lane,wave=fragment(mode)
+            reg.insert(3,[0,128])
+            def offset(bits,v):
+                return sum(m*256+n for b,(m,n) in enumerate(bits) if v>>b&1)
+            idx=[]
+            width=4 if mode==1 else 8
+            for w in range(8):
+                for l in range(64):
+                    group=[]
+                    for z in range(64):
+                        wanted=(l%16+w//4*16+z//16*32)*256+column(
+                            (w%4)*16+l//16+z%4*4+(z//4%4)*64,mode)
+                        have=offset(reg,z)+offset(lane,l)+offset(wave,w)
+                        self.assertEqual(have,wanted)
+                        group.append(have)
+                    for j in range(0,len(group),width):
+                        self.assertEqual(group[j]%width,0)
+                        self.assertEqual(group[j:j+width],list(range(group[j],group[j]+width)))
+                    idx.extend(group)
+            self.assertEqual(sorted(idx),list(range(128*256)))
+
     def test_gate_gain_is_paired_and_graph_bound(self):
         from gate_review import pair
         item=dict(graph_replay_verified=True,graph_batch=3,
@@ -787,6 +814,9 @@ class AuditTest(unittest.TestCase):
         import contextlib,io,launch
         args=("--gpu render --ref-src r --root jobs --cases c --out dest --inputs cap "
               "--arms s296 tier61 pd16 p_u1 p_top8 p_issue p_col2b").split()
+        launch.parse(args[:-2]+["p_dcol2b","p_dcol2d","--rounds","27","lab"])
+        with contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
+            launch.parse(args+["p_col2d","p_dcol2b","p_dcol2d","--rounds","27","lab"])
         launch.parse(args+["p_col2d","--rounds","25","lab"])
         for suffix in (["--rounds","25","lab"],["p_col2d","--rounds","25","fixed"]):
             with contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):

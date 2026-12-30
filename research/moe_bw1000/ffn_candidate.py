@@ -6,7 +6,7 @@ import triton.language as tl
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
 from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH,DW
-from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,OWNER_BF,OWNER_GATE,COL_GATE
+from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,OWNER_BF,OWNER_GATE,COL_GATE,COL_DOWN
 
 
 @triton.jit
@@ -122,6 +122,9 @@ def restore(c,s,w,ws,meta,arm,store=None):
     if arm in DOWN_PAIR:
         from ffn_scaled import down as paired_down
         return paired_down(c,w,s,ws,meta[2],DOWN_PAIR[arm],store)
+    if arm in COL_DOWN:
+        from ffn_down_direct import run
+        return run(c,w,s,ws,meta[2],COL_DOWN[arm],store)
     if arm in OWNER_BF:
         from ffn_owner_dw import run
         return run(c,w,s,ws,meta[2],OWNER_BF[arm],store)
@@ -162,7 +165,7 @@ def routed(d,arm,ids,store=None,validate=False,prepared=None):
     from ffn_native import bucket
     shared=routing(arm)=="bucket_maps"
     if prepared is not None:
-        assert arm in ("p_top8","p_u1","p_issue",*COL_GATE) and layout(arm,shared)==2
+        assert arm in ("p_top8","p_u1","p_issue",*COL_GATE,*COL_DOWN) and layout(arm,shared)==2
     order,counts,inv,*maps=prepared if prepared is not None else bucket(ids,layout(arm,shared))
     if validate:
         assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])

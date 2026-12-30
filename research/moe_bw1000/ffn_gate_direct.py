@@ -94,30 +94,33 @@ def counts(asm):
                 vgpr=fixed("NumVgprs"),occupancy=fixed("Occupancy"))
 
 
-@lru_cache(maxsize=8)
-def compile_pair(k,scheme):
+@lru_cache(maxsize=16)
+def compile_pair(k,scheme,down=False):
     from triton.compiler.compiler import make_backend
     assert not torch.cuda.is_current_stream_capturing()
     m=k.metadata
-    assert k.name=="_permute" and (m.target.backend,m.target.arch,m.target.warp_size)==("hip","gfx936",64)
+    assert k.name==("_direct_down" if down else "_permute") and (m.target.backend,m.target.arch,m.target.warp_size)==("hip","gfx936",64)
     assert not getattr(m,"global_scratch_size",0)
-    assert all(getattr(m,key)==value for key,value in OPTIONS.items())
+    flags=dict(OPTIONS,sched_latency="mmac5-ds10") if down else OPTIONS
+    assert all(getattr(m,key)==value for key,value in flags.items())
     before=k.asm["hsaco"]
     backend=make_backend(m.target)
-    opt=backend.parse_options(OPTIONS.copy())
+    opt=backend.parse_options(flags.copy())
     t=time.perf_counter()
-    text,ll,asm,elf,info=lower(k.asm["ttgir"],backend,opt,scheme)
+    text,ll,asm,elf,info=lower(k.asm["ttgir"],backend,opt,scheme,256 if down else 128)
     dt=time.perf_counter()-t
     a=counts(k.asm["amdgcn"])
     b=counts(asm)
     assert a["mmac"]==b["mmac"]==112 and a["scratch"]==b["scratch"]==0
-    assert a["reads"]-b["reads"]==a["writes"]-b["writes"]==4 and a["barriers"]>b["barriers"]
-    assert b["stores"]==(35,11,7,7)[scheme] and info["shared"]==24576
+    assert a["reads"]-b["reads"]==a["writes"]-b["writes"]==(8 if down else 4)
+    assert a["barriers"]>b["barriers"]
+    assert b["stores"]==((0,24,16,16) if down else (35,11,7,7))[scheme]
+    assert info["shared"]==(32768 if down else 24576)
     alt=copy(k)
     alt.asm=dict(k.asm,ttgir=text,llir=ll,amdgcn=asm,hsaco=elf)
     alt.kernel=elf
     alt.hash=digest(elf)
-    target=Path("col-"+str(scheme)+".hsaco")
+    target=Path(("down-col-" if down else "col-")+str(scheme)+".hsaco")
     if target.exists(): assert target.read_bytes()==elf
     else:
         with target.open("xb") as fp: fp.write(elf)
@@ -125,12 +128,13 @@ def compile_pair(k,scheme):
     alt.module=alt.function=alt._run=None
     alt.metadata=m._replace(shared=info["shared"])
     alt.packed_metadata=backend.pack_metadata(alt.metadata)
-    calls=[x[GRID] for x in (k,alt)]
+    grid=(639*8,1,1) if down else GRID
+    calls=[x[grid] for x in (k,alt)]
     assert k.kernel==k.asm["hsaco"]==before and k.n_spills==alt.n_spills==0
     meta=dict(scheme=scheme,unchanged=digest(before),direct=digest(elf),
               code=[code_hash(e) for e in (before,elf)],compile_s=dt,
               static=[a,b],shared=[m.shared,alt.metadata.shared],
-              vgprs=[k.n_regs,alt.n_regs],physical_layout="P16K64",grid=list(GRID))
+              vgprs=[k.n_regs,alt.n_regs],physical_layout="P16K64",grid=list(grid))
     for h in (k,alt): h.col_receipt=meta
     return ((k,calls[0]),(alt,calls[1]))
 

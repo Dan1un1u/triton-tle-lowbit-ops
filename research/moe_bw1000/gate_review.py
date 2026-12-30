@@ -1,17 +1,17 @@
-"""Compare M197 and M208 beside the registered Gate and optionally bind DTK counters."""
+"""Compare M197, M208 and M209 beside the registered projections and optionally bind DTK counters."""
 import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
 import statistics as st
 
-from ffn_recipe import COL_GATE,validate_grid
+from ffn_recipe import COL_GATE,COL_DOWN,validate_grid
 from flow import machine
 from summary import timing
 
 
-def pair(tests,metric,base,key,n):
-    prefix="gate_" if metric=="parts" else ""
+def pair(tests,metric,base,key,n,op="gate"):
+    prefix=op+"_" if metric=="parts" else ""
     data=[]
     for t in tests:
         entry=t[metric]
@@ -30,15 +30,21 @@ def pair(tests,metric,base,key,n):
 
 def report(lab,profile=None):
     assert lab["verified"] and lab["rounds"]>=17
-    validate_grid("p_issue",lab)
+    down="col_down" in lab
+    op="down" if down else "gate"
+    mapping=COL_DOWN if down else COL_GATE
+    validate_grid("p_top8" if down else "p_issue",lab)
     trials=lab["tests"]
     assert [t["site"] for t in trials]==[0,60,120,191]
     assert lab["binaries"]["p_top8"]==lab["binaries"]["p_u1"]
     assert all(t["timed_output_exact"] for t in trials)
-    keys=["p_issue",*(n for n in COL_GATE if n in lab["arms"])]
+    keys=[n for n in mapping if n in lab["arms"]]
+    if not down: keys.insert(0,"p_issue")
+    assert keys and all(("p_dcol" if down else "p_col")+str(i)+suffix in keys
+                        for i in {mapping[n][0] for n in keys if n in mapping} for suffix in ("b","d"))
     sections=["parts","from_topk","from_logits"]
-    d=dict(arms={},verified=False,study=lab["study"],index=lab["index"],bus=lab["bus"],
-           control=lab["binaries"]["p_top8"]["gate"],rounds=lab["rounds"])
+    d=dict(projection=op,arms={},verified=False,study=lab["study"],index=lab["index"],bus=lab["bus"],
+           control=lab["binaries"]["p_top8"][op],rounds=lab["rounds"])
     if profile is not None:
         assert profile["case"]==191 and all(lab[x]==profile[x] for x in ("study","bus","index","device"))
         hw=machine(profile)
@@ -50,32 +56,32 @@ def report(lab,profile=None):
         peak={k:max(x[k] for x in checks) for k in ("product_l2","down_l2","output_l2")}
         assert max(peak.values())<.01
         kset=lab["binaries"][key]
-        assert {k:v for k,v in kset.items() if k!="gate"}=={
-            k:v for k,v in lab["binaries"]["p_top8"].items() if k!="gate"}
-        gate=kset["gate"]
-        r=lab["isa"][gate["sha256"]]
-        assert r["waves"]==8 and r["spills"]==gate["spills"]==0 and r["vgprs"]==gate["vgprs"]
-        entry=dict(worst=peak,gate=gate,limit=r["limit"],lds=r["lds"],compared={})
+        assert {k:v for k,v in kset.items() if k!=op}=={
+            k:v for k,v in lab["binaries"]["p_top8"].items() if k!=op}
+        kernel=kset[op]
+        r=lab["isa"][kernel["sha256"]]
+        assert r["waves"]==8 and r["spills"]==kernel["spills"]==0 and r["vgprs"]==kernel["vgprs"]
+        entry=dict(worst=peak,**{op:kernel},limit=r["limit"],lds=r["lds"],compared={})
         d["arms"][key]=entry
         refs=["p_top8"]
-        if key in COL_GATE:
-            scheme,direct=COL_GATE[key]
-            receipt=lab["col_gate"][str(scheme)]
+        if key in mapping:
+            scheme,direct=mapping[key]
+            receipt=lab["col_"+op][str(scheme)]
             assert receipt["scheme"]==scheme
-            assert receipt["direct" if direct else "unchanged"]==gate["sha256"]
-            assert gate["vgprs"]==receipt["vgprs"][int(direct)]
+            assert receipt["direct" if direct else "unchanged"]==kernel["sha256"]
+            assert kernel["vgprs"]==receipt["vgprs"][int(direct)]
             assert r["lds"]==receipt["shared"][int(direct)]
             entry["code"]=receipt["code"][int(direct)]
-            refs+=["p_issue"]
-            if direct: refs.append("p_col%db"%scheme)
+            if not down: refs.append("p_issue")
+            if direct: refs.append(("p_dcol%db" if down else "p_col%db")%scheme)
         if key!="p_top8":
             for ref in refs:
-                entry["compared"][ref]={metric:pair(trials,metric,ref,key,lab["rounds"])
+                entry["compared"][ref]={metric:pair(trials,metric,ref,key,lab["rounds"],op)
                                         for metric in sections}
         if profile is not None:
-            name="gate_"+key
+            name=op+"_"+key
             node=nodes[name]
-            assert node["code"]==gate and node["threads"]==512 and node["grid"]==639*6
+            assert node["code"]==kernel and node["threads"]==512 and node["grid"]==639*(8 if down else 6)
             assert node["reported"]["scr"]==0 and node["reported"]["lds"]==r["lds"]==node["lds"]
             assert node["symbol"]==r["name"]
             d["hardware"][key]=hw["kernels"][name]

@@ -19,7 +19,7 @@ sys.path.insert(0,str(PV))
 import next_run
 import runner
 import checkout_receipt
-from ffn_recipe import EXACT,validate_grid,own_proof,COL_GATE
+from ffn_recipe import EXACT,validate_grid,own_proof,COL_GATE,COL_DOWN
 
 
 def parse(argv=None):
@@ -80,6 +80,12 @@ def parse(argv=None):
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
+    if any(x.removesuffix("+cross") in COL_DOWN for x in a.arms):
+        if a.task!="lab" or not {"s296","p_u1","p_top8"}<=set(a.arms) or set(a.arms)&COL_GATE.keys():
+            p.error("Down column stores need the original Gate in a separate lab")
+        for i in range(1,4):
+            if ("p_dcol%db"%i in a.arms)!=("p_dcol%dd"%i in a.arms):
+                p.error("Each Down store needs its normal compiler control")
     if any(x.removesuffix("+cross") in COL_GATE for x in a.arms):
         if a.task!="lab" or not {"s296","p_u1","p_issue","p_top8"}<=set(a.arms):
             p.error("Column permutations require a lab and the three existing projection controls")
