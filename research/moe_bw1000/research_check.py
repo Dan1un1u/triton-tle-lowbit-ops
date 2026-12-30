@@ -40,6 +40,8 @@ def audit_operator(lock, fixed, op, dec, co, elf, arm=ARM):
             assert merged.setdefault(k, v) == v
     assert merged == identity["hip"]
     assert dec["checks"]["rgt"] == [0] * 12 and co["checks"]["forward_p"] == [0] * 8
+    assert co["producer_modes"]["forward_p"] == [13,164]
+    assert co["comparison"] == ["projected","ids","prob","out","codes","scale","full_chain","unlogged"]
     b = op["binaries"]
     assert b["p_top8"] == b["p_u1"] and op["reference"] == b["s296"]
     assert recipe in ("p_top8", "p_issue", "p_duet") and arm == recipe + "+cross"

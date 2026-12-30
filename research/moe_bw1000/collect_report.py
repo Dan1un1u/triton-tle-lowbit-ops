@@ -23,6 +23,7 @@ import tally
 
 
 def decode_elf(folder):
+    folder=folder.resolve(strict=True)
     image=(folder/"image.txt").read_text().strip()
     assert re.fullmatch(r"sha256:[0-9a-f]{64}",image)
     lab=Path(__file__).resolve().parent
