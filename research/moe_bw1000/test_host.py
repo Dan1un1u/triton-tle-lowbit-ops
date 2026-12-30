@@ -199,6 +199,27 @@ class AuditTest(unittest.TestCase):
                     bank=other
                 self.assertEqual(bank,0)
 
+    def test_paired_activations_in_32k(self):
+        from ffn_hcu_rotor import layout, relocate, remap
+        for n in (32, 12):
+            trace = layout(n)
+            self.assertEqual(len(trace), n*3//2)
+            self.assertEqual(trace[-1][1], {0: ("w",n-1), 1: ("w",n-1), 2: ("x",n-1)})
+            for a,b in trace:
+                self.assertFalse(set(a)&set(b))
+                self.assertTrue((set(a)|set(b)).issubset(range(4)))
+        with self.assertRaises(AssertionError):
+            layout(16)
+        w = "ds_read2st64_b64 v[109:112], v76 offset1:8"
+        self.assertTrue(relocate(w,"w",2).endswith("offset0:32 offset1:40"))
+        with self.assertRaises(AssertionError):
+            relocate(w,"w",1)
+        x = "ds_read2st64_b64 v[102:105], v85 offset0:32 offset1:36"
+        self.assertTrue(relocate(x,"x",0).endswith("v85 offset1:4"))
+        self.assertTrue(remap(x,{102+i:173+i for i in range(4)}).startswith("ds_read2st64_b64 v[173:176]"))
+        with self.assertRaises(AssertionError):
+            remap(x,{105:176})
+
     def test_double_lds_retirement(self):
         from ffn_hcu_banks import publish, schedule, DOT
         from ffn_hcu_pages import STUDIES, pages, FENCE, offset, relocate, coverage

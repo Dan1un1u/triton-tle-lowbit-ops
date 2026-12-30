@@ -230,6 +230,7 @@ def main():
     parser.add_argument("--depth-ir",action="store_true",help="M198. Separate issue distance from live registers and loop size")
     parser.add_argument("--slice-ir",action="store_true",help="M199. Alternate two X panels within unchanged 32 KiB LDS")
     parser.add_argument("--pages-ir",action="store_true",help="M204. Two 24 KiB LDS pages and a single steady-state barrier")
+    parser.add_argument("--rotor-ir",action="store_true",help="M206. Rotate two 16 KiB regions through W, X+X, W")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -355,12 +356,13 @@ def main():
     if args.issue_ir: assert args.map_ir and args.compiler_pair and not (args.lead_ir or args.stretch_ir)
     if args.bank_ir:
         assert args.map_ir and not (args.lead_ir or args.stretch_ir or args.issue_ir)
-        assert args.compiler_pair or (args.pmc and (args.depth_ir or args.slice_ir or args.pages_ir) and not args.edge_pmc)
+        assert args.compiler_pair or (args.pmc and (args.depth_ir or args.slice_ir or args.pages_ir or args.rotor_ir) and not args.edge_pmc)
     if args.publish_ir: assert args.bank_ir
     if args.carry_ir: assert args.bank_ir and not args.publish_ir
     if args.depth_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir)
     if args.slice_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir or args.depth_ir)
     if args.pages_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir or args.depth_ir or args.slice_ir)
+    if args.rotor_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir or args.depth_ir or args.slice_ir or args.pages_ir)
     if args.device_choice: assert args.forward_product and not args.schedule_tail
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode
@@ -661,6 +663,7 @@ def main():
         if args.depth_ir or args.slice_ir:
             report["map_schedule"]="depth" if args.depth_ir else "slice"
         if args.pages_ir: report["map_schedule"]="pages"
+        if args.rotor_ir: report["map_schedule"]="rotor"
         if args.edge_pmc:
             assert not args.decode
             report["edge_pmc"]=True

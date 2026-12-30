@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False):
+def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False,rotor_ir=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -83,7 +83,11 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
     assert sum((lead,stretch,issue,bank))<=1
-    if pages_ir:
+    if rotor_ir:
+        from ffn_hcu_rotor import CASES, edit as schedule
+        assert bank and not (publish or carry or depth or slice_ir or pages_ir)
+        keys=tuple(CASES)
+    elif pages_ir:
         from ffn_hcu_banks import PAGES,edit as schedule
         assert bank and not (publish or carry or depth or slice_ir)
         keys=tuple(PAGES)
@@ -173,13 +177,16 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False,pages_ir=False,rotor_ir=False):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
     from ffn_hcu_issue import ISSUE
     from ffn_hcu_banks import BANKS,PUBLISH,SINGLE
     assert not publish or bank
+    if rotor_ir:
+        assert bank and not (publish or carry or depth or slice_ir or pages_ir)
+        from ffn_hcu_rotor import CASES as BANKS
     if pages_ir:
         assert bank and not (publish or carry or depth or slice_ir)
         from ffn_hcu_banks import PAGES as BANKS
@@ -211,6 +218,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
         if depth: flag=["depth"]
         if slice_ir: flag=["slice"]
         if pages_ir: flag=["pages"]
+        if rotor_ir: flag=["rotor"]
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -221,6 +229,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
                 # Peeling the last panel adds exactly 32 **static** MMACs.
                 mmac=112*MODE[k] if stretch else 144 if lead and k!="original" else 112
                 if carry: mmac+=BANKS[k][1]
+                elif rotor_ir and k not in ("original","publish8"): mmac+=192
                 elif depth and k!="original": mmac+=64*(unroll(k)-1)
                 elif bank and k!="original" and k not in SINGLE: mmac+=64
                 assert v["ops"]["v_mmac_i32_16x16x32_i8"]==mmac
@@ -262,9 +271,9 @@ def controls(record,d,report):
     down=restore(d["mid"],d["scale"],a["dw"],a["dws"],packet,arm,st)
     cert={}
     schedule=report.get("map_schedule")
-    assert schedule in (None,"depth","slice","pages")
+    assert schedule in (None,"depth","slice","pages","rotor")
     compiled=reproduce(st,cert,bank=bool(schedule),depth=schedule=="depth",slice_ir=schedule=="slice",
-                       pages_ir=schedule=="pages")
+                       pages_ir=schedule=="pages",rotor_ir=schedule=="rotor")
     pitch=a["x"].as_strided((8192,2112),(2112,1))
     for k,v in compiled.items():
         for label,grid,params,want in (
@@ -279,7 +288,7 @@ def controls(record,d,report):
 
 if __name__=="__main__":
     args=sys.argv[2:]
-    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"],["slice"],["pages"])
+    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"],["slice"],["pages"],["rotor"])
     generate(Path(sys.argv[1]),args==["lead"],args==["stretch"],args==["issue"],
-             args in (["bank"],["publish"],["carry"],["depth"],["slice"],["pages"]),args==["publish"],args==["carry"],
-             args==["depth"],args==["slice"],args==["pages"])
+             args in (["bank"],["publish"],["carry"],["depth"],["slice"],["pages"],["rotor"]),args==["publish"],args==["carry"],
+             args==["depth"],args==["slice"],args==["pages"],args==["rotor"])
