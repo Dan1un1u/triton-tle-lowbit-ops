@@ -1,0 +1,384 @@
+{
+ "kind": "down_issue",
+ "graph_id": "0d3e574899e761815c414cf3a1a8313f5c79a940bc54f362fa7abd6981476ed8",
+ "matched": 72,
+ "timed": 64,
+ "unit": "development prompt",
+ "n": 16,
+ "replicates": 10000,
+ "seed": 197,
+ "stats": {
+  "prefill_s": {
+   "means_ms": [
+    1981.700461008586,
+    1980.0822010729462
+   ],
+   "saved_ms": 1.6182599356397986,
+   "wins": 16,
+   "by_order_ms": [
+    1.6616734210401773,
+    1.57484645023942
+   ],
+   "ci95_ms": [
+    1.425600261427462,
+    1.8329499289393425
+   ],
+   "two_prompt_ci95_ms": [
+    1.418268191628158,
+    1.8253570888191462
+   ]
+  },
+  "decode_s": {
+   "means_ms": [
+    887.9934758879244,
+    887.9210794111714
+   ],
+   "saved_ms": 0.07239647675305605,
+   "wins": 9,
+   "by_order_ms": [
+    0.1209902111440897,
+    0.0238027423620224
+   ],
+   "ci95_ms": [
+    -0.12828432954847813,
+    0.3008847124874592
+   ],
+   "two_prompt_ci95_ms": [
+    -0.06636092439293861,
+    0.23023737594485283
+   ]
+  },
+  "wall_s": {
+   "means_ms": [
+    2873.7902272259817,
+    2872.0923408400267
+   ],
+   "saved_ms": 1.6978863859549165,
+   "wins": 16,
+   "by_order_ms": [
+    1.808118773624301,
+    1.587653998285532
+   ],
+   "ci95_ms": [
+    1.397429616190493,
+    2.0057341316714883
+   ],
+   "two_prompt_ci95_ms": [
+    1.4197216369211674,
+    1.9594975747168064
+   ]
+  }
+ },
+ "diagnostic": true,
+ "source": "646936266f97362ae7dfb68750f83dca6baaf1af",
+ "request_sha": "f15da82be502a97a074ffe5fb54243c8f0b6434e8a5aa60e23157ac58fb9f4a4",
+ "crossover_sha": "236ce0b9c8875ca82b10e33c9b45b62af4ea1da75f8570cf7478c8855d563f5c",
+ "proof": "aa5e73091dc9ce2186a61b302d316207427c8e15d88d764145d83d3d332e1571",
+ "objects": [
+  {
+   "sha256": "559f14458a4f6a64c7279908d55ca15f784b922bd07e07b1d6d394dcc2a0cdfb",
+   "size": 28096,
+   "vgprs": 149,
+   "spills": 0
+  },
+  {
+   "sha256": "559f14458a4f6a64c7279908d55ca15f784b922bd07e07b1d6d394dcc2a0cdfb",
+   "size": 28096,
+   "vgprs": 149,
+   "spills": 0
+  }
+ ],
+ "trace": {
+  "separate_replay": true,
+  "requests": [
+   {
+    "prompt": 0,
+    "policy": 0,
+    "sha": "8d037d3c5b5481ff312f74233b7bbe935aa72a7b123d9021a19dd658ed6ff245",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "packet_audit": {
+     "checked": 127,
+     "nodes_per_graph": 436,
+     "order": "profiler_record_within_launch",
+     "time_inversions": []
+    },
+    "prefill": {
+     "post_norm": 28.09658,
+     "router": 10.612286000000008,
+     "topk": 2.7706860000000018,
+     "dispatch": 3.224862,
+     "gate_swiglu": 195.86610000000005,
+     "encode": 26.11946599999999,
+     "down": 118.55652600000006,
+     "weighted_merge_and_next_norm": 65.49479399999996,
+     "whole_span": 450.791677734375,
+     "whole_union": 450.73519140625,
+     "whole_idle": 0.056486328125,
+     "router_to_norm_span": 422.6857890625,
+     "router_to_norm_union": 422.6386181640625,
+     "router_to_norm_idle": 0.0471708984375
+    },
+    "decode": {
+     "router_norm": 29.620759999998548,
+     "gate": 136.7349309999983,
+     "tail": 77.01608600000247,
+     "hidden": 75.8814960000018
+    },
+    "graph": {
+     "span": 712.10155078125,
+     "union": 712.0406650390624,
+     "idle": 0.0608857421875,
+     "between": 210.2109931640625
+    }
+   },
+   {
+    "prompt": 0,
+    "policy": 1,
+    "sha": "4d22343aa8129542f975415fb3c5ed77b73ef68ff0535d0d5f924db1ead5a411",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "packet_audit": {
+     "checked": 127,
+     "nodes_per_graph": 436,
+     "order": "profiler_record_within_launch",
+     "time_inversions": []
+    },
+    "prefill": {
+     "post_norm": 28.005231999999992,
+     "router": 10.612282,
+     "topk": 2.771488000000001,
+     "dispatch": 3.2191039999999993,
+     "gate_swiglu": 195.80319999999986,
+     "encode": 26.125229999999995,
+     "down": 117.11558400000001,
+     "weighted_merge_and_next_norm": 65.05576399999998,
+     "whole_span": 448.760921875,
+     "whole_union": 448.70609765625,
+     "whole_idle": 0.05482421875,
+     "router_to_norm_span": 420.7465341796875,
+     "router_to_norm_union": 420.7008701171875,
+     "router_to_norm_idle": 0.0456640625
+    },
+    "decode": {
+     "router_norm": 29.62412399999855,
+     "gate": 136.8402039999982,
+     "tail": 77.07930400000251,
+     "hidden": 76.04054300000165
+    },
+    "graph": {
+     "span": 712.72940234375,
+     "union": 712.669123046875,
+     "idle": 0.060279296875,
+     "between": 210.3273466796875
+    }
+   },
+   {
+    "prompt": 1,
+    "policy": 1,
+    "sha": "3fde1d09f956747ff234cf61abbb972b3d447e00e20914c7b845a7e06d8993b4",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "packet_audit": {
+     "checked": 127,
+     "nodes_per_graph": 436,
+     "order": "profiler_record_within_launch",
+     "time_inversions": []
+    },
+    "prefill": {
+     "post_norm": 27.46634999999999,
+     "router": 10.613724000000007,
+     "topk": 2.769888000000004,
+     "dispatch": 3.1778239999999984,
+     "gate_swiglu": 196.22575600000005,
+     "encode": 26.142513999999995,
+     "down": 117.55142200000006,
+     "weighted_merge_and_next_norm": 65.09145799999999,
+     "whole_span": 449.085826171875,
+     "whole_union": 449.0328623046875,
+     "whole_idle": 0.0529638671875,
+     "router_to_norm_span": 421.6103291015625,
+     "router_to_norm_union": 421.566521484375,
+     "router_to_norm_idle": 0.0438076171875
+    },
+    "decode": {
+     "router_norm": 29.611806999998553,
+     "gate": 136.78246199999845,
+     "tail": 77.0039390000024,
+     "hidden": 75.94614100000186
+    },
+    "graph": {
+     "span": 712.276205078125,
+     "union": 712.2162373046875,
+     "idle": 0.0599677734375,
+     "between": 209.399302734375
+    }
+   },
+   {
+    "prompt": 1,
+    "policy": 0,
+    "sha": "6ddf324fdd8adcea7545905cc67a2decf9b9b7d0d461ad4068d4db27e0b543e7",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "packet_audit": {
+     "checked": 127,
+     "nodes_per_graph": 436,
+     "order": "profiler_record_within_launch",
+     "time_inversions": []
+    },
+    "prefill": {
+     "post_norm": 27.664428000000004,
+     "router": 10.600282000000002,
+     "topk": 2.765724000000003,
+     "dispatch": 3.1741439999999983,
+     "gate_swiglu": 196.23489200000006,
+     "encode": 26.107628000000005,
+     "down": 118.90389600000002,
+     "weighted_merge_and_next_norm": 65.299278,
+     "whole_span": 450.8012646484375,
+     "whole_union": 450.748462890625,
+     "whole_idle": 0.0528017578125,
+     "router_to_norm_span": 423.1293076171875,
+     "router_to_norm_union": 423.0858134765625,
+     "router_to_norm_idle": 0.043494140625
+    },
+    "decode": {
+     "router_norm": 29.625249999998545,
+     "gate": 136.88948599999839,
+     "tail": 77.06585500000243,
+     "hidden": 75.94630600000214
+    },
+    "graph": {
+     "span": 712.7813974609375,
+     "union": 712.7213740234375,
+     "idle": 0.0600234375,
+     "between": 209.3801533203125
+    }
+   },
+   {
+    "prompt": 2,
+    "policy": 0,
+    "sha": "651f65bfab41bedce732f76b7cd96bcd3dcbc3da044a06ac654f03ce8d4b0953",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "packet_audit": {
+     "checked": 127,
+     "nodes_per_graph": 436,
+     "order": "profiler_record_within_launch",
+     "time_inversions": []
+    },
+    "prefill": {
+     "post_norm": 27.461706,
+     "router": 10.607318000000003,
+     "topk": 2.7754860000000017,
+     "dispatch": 3.248064000000001,
+     "gate_swiglu": 191.21421800000005,
+     "encode": 26.119472000000002,
+     "down": 115.12966999999999,
+     "weighted_merge_and_next_norm": 65.27896000000001,
+     "whole_span": 441.886298828125,
+     "whole_union": 441.832892578125,
+     "whole_idle": 0.05340625,
+     "router_to_norm_span": 414.4152841796875,
+     "router_to_norm_union": 414.371189453125,
+     "router_to_norm_idle": 0.0440947265625
+    },
+    "decode": {
+     "router_norm": 29.61692599999856,
+     "gate": 136.21173499999915,
+     "tail": 76.93383100000261,
+     "hidden": 76.02020500000205
+    },
+    "graph": {
+     "span": 711.6204482421875,
+     "union": 711.5594970703125,
+     "idle": 0.060951171875,
+     "between": 211.8505546875
+    }
+   },
+   {
+    "prompt": 2,
+    "policy": 1,
+    "sha": "9e2a116ea71eef991bae92d5e638e4ffefedfca3fdf4abf50fec5d32bfd1c113",
+    "signature": "9d25b30495c944d3e4e2d78b884c444829df6fe208f25a9e6bfa3b80e8dbc358",
+    "packet_audit": {
+     "checked": 127,
+     "nodes_per_graph": 436,
+     "order": "profiler_record_within_launch",
+     "time_inversions": []
+    },
+    "prefill": {
+     "post_norm": 27.38556000000001,
+     "router": 10.615322000000003,
+     "topk": 2.776126000000001,
+     "dispatch": 3.2461439999999997,
+     "gate_swiglu": 191.28029400000003,
+     "encode": 26.126192000000003,
+     "down": 113.29333400000004,
+     "weighted_merge_and_next_norm": 65.04375399999999,
+     "whole_span": 439.8182080078125,
+     "whole_union": 439.765263671875,
+     "whole_idle": 0.0529443359375,
+     "router_to_norm_span": 412.42317578125,
+     "router_to_norm_union": 412.3797109375,
+     "router_to_norm_idle": 0.04346484375
+    },
+    "decode": {
+     "router_norm": 29.63019699999854,
+     "gate": 136.30116899999842,
+     "tail": 76.98248200000239,
+     "hidden": 76.0439170000017
+    },
+    "graph": {
+     "span": 712.199166015625,
+     "union": 712.1388681640625,
+     "idle": 0.0602978515625,
+     "between": 209.1197021484375
+    }
+   }
+  ],
+  "mean_saved_ms": {
+   "prefill": {
+    "post_norm": 0.12185733333333697,
+    "router": -0.007147333333332284,
+    "topk": -0.0018686666666664447,
+    "dispatch": 0.0013326666666673148,
+    "gate_swiglu": 0.0019866666667383015,
+    "encode": -0.015789999999999083,
+    "down": 1.5432506666666512,
+    "weighted_merge_and_next_norm": 0.2940186666666686,
+    "whole_span": 1.9380950520833455,
+    "whole_union": 1.9374410807291536,
+    "whole_idle": 0.0006539713541666667,
+    "router_to_norm_span": 1.816780598958341,
+    "router_to_norm_union": 1.8161728515624986,
+    "router_to_norm_idle": 0.0006077473958333302
+   },
+   "decode": {
+    "router_norm": -0.001063999999995957,
+    "gate": -0.02922766666641034,
+    "tail": -0.016650999999929656,
+    "hidden": -0.06086466666640433
+   },
+   "graph": {
+    "span": -0.2337923177083591,
+    "union": -0.23423079427084303,
+    "idle": 0.0004384765625000027,
+    "between": 0.8651165364583259
+   }
+  }
+ },
+ "down_objects": [
+  {
+   "sha256": "25a6f640814c5446a95c69edc6fce26bd8f0eced8b2096d909cfc96134d873ef",
+   "size": 22096,
+   "vgprs": 123,
+   "spills": 0
+  },
+  {
+   "sha256": "4ea13090826e811d039c733c377b73fb70f74185d246eed4b939fd40a23ee0d1",
+   "size": 24752,
+   "vgprs": 159,
+   "spills": 0
+  }
+ ],
+ "arms": [
+  "p_issue+cross",
+  "p_duet+cross"
+ ]
+}
