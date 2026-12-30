@@ -1,4 +1,4 @@
-"""M215. Keep the M197 Gate. Change only the Down prefetch distance.
+"""M215/M224. Reuse M197 Gate, schedule Down prefetch and address increments.
 
 This adapter handles Z=1, contiguous P16/K64 Down with the fused row and
 column scale readout. Stamp wraps the single call that runs on the device.
@@ -19,6 +19,31 @@ SCHEDULE="delay4"
 TARGET="3fd649d43e0068d727e866d4136f0a446d72fa277df9770abf55153c3907912d"
 
 
+OPTIONS_BY_KEY={
+    "delay4":(TARGET,159,4),
+    "offset5":("74cfa79a42c5a16a72f393fcbb8ab3a740e485ee375dd64e93c2a452fcb11d46",171,5),
+}
+_lab_key=None
+
+
+def select(key):
+    """Run once at lab startup only. Serving reads the proven selection."""
+    global _lab_key
+    assert key in OPTIONS_BY_KEY and _lab_key is None
+    assert not compiled.cache_info().currsize
+    _lab_key=key
+
+
+def selected(plan):
+    if plan["task"]=="lab":
+        return _lab_key or SCHEDULE
+    assert _lab_key is None
+    key=plan["down_issue"]["key"]
+    assert key in OPTIONS_BY_KEY
+    assert plan["down_issue"]["code"]==OPTIONS_BY_KEY[key][0]
+    return key
+
+
 def validate(v,binaries):
     before=binaries["p_issue"]
     after=binaries["p_duet"]
@@ -26,12 +51,19 @@ def validate(v,binaries):
     assert {k for k in before if before[k]!=after[k]}=={"down"}
     assert v["before"]==before["down"]["sha256"] and v["after"]==after["down"]["sha256"]
     assert len(v["before"])==len(v["after"])==64 and v["before"]!=v["after"]
-    assert v["input_code"]==CONTROL and v["code"]==TARGET and v["key"]==SCHEDULE
+    assert v["key"] in OPTIONS_BY_KEY
+    target,regs,depth=OPTIONS_BY_KEY[v["key"]]
+    assert v["input_code"]==CONTROL and v["code"]==target
     assert v["lds"]==32768 and v["wave"]==64 and v["spills"]==after["down"]["spills"]==0
-    assert v["vgprs"]==after["down"]["vgprs"]==159
+    assert v["vgprs"]==after["down"]["vgprs"]==regs
     s=v["schedule"]
-    assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(4,4,12,33,"stream8")
-    assert s["barrier_pairs"]==11 and s["extra_registers"]==36
+    assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(depth,depth,12,33,"stream8")
+    assert s["barrier_pairs"]==11 and s["extra_registers"]==12*(depth-1)
+    if depth==5:
+        assert s["offsets"]==dict(variant="both",removed=57,groups=11,max_load_offset=3072)
+        assert s["main_mmac"]==352 and s["prefetch_after"]==10
+    else:
+        assert "offsets" not in s
 
 
 @lru_cache(maxsize=1)
@@ -39,13 +71,15 @@ def compiled(base):
     import torch
     assert not torch.cuda.is_current_stream_capturing()
     plan=json.loads(Path("ffn-plan.json").read_bytes())
+    key=selected(plan)
+    expected,regs,_=OPTIONS_BY_KEY[key]
     k,rec=assemble(base,Path("."),plan,operation="down",symbol="_store4_pair",
-                   options=OPTIONS,control=CONTROL,expected=TARGET,transform=edit,
-                   key=SCHEDULE,image_name=IMAGE)
+                   options=OPTIONS,control=CONTROL,expected=expected,transform=edit,
+                   key=key,image_name=IMAGE)
     start=time.perf_counter()
     run=k[GRID]
-    rec.update(key=SCHEDULE,vgprs=k.n_regs,spills=k.n_spills,load_s=time.perf_counter()-start)
-    assert k.n_spills==0 and k.n_regs==159
+    rec.update(key=key,vgprs=k.n_regs,spills=k.n_spills,load_s=time.perf_counter()-start)
+    assert k.n_spills==0 and k.n_regs==regs
     if plan["task"]!="lab":
         assert all(rec[k]==plan["down_issue"][k] for k in rec if not k.endswith("_s"))
     Path("ffn-down-loaded.json").write_text(json.dumps(rec,allow_nan=False)+"\n")

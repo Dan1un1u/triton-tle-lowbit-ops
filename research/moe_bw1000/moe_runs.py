@@ -28,6 +28,13 @@ def commands(a):
         return item.parent/"jobs"/item.name
     name=a.candidate
     mode=str(a.tail)
+    choice=getattr(a,"down_schedule",None)
+    if choice and name!="p_duet":
+        raise ValueError("the additional Down schedule is only available with p_duet")
+    schedule=("--down-schedule",choice) if choice else ()
+    if choice and a.stage not in ("proof","capture") and not getattr(a,"print_only",True):
+        p=json.loads((path("op")/"ffn-lab.json").read_bytes())
+        assert p["verified"] and p["down_issue"]["key"]==choice
     physical(["s296",name+"+cross"],a.tail)
     cap=a.inputs.resolve() if a.inputs else path("capture")/"moe-input"
     prefix=[sys.executable,"-B"]
@@ -56,12 +63,12 @@ def commands(a):
         yield launch("capture","--trace-decode","--trace-post","capture")
     elif a.stage=="proof":
         yield lab("op",21,"--parts","--boundary","--burst",3,
-                  "--vendor-solution","13001+23001","--materialized",arms=arms)
+                  "--vendor-solution","13001+23001","--materialized",*schedule,arms=arms)
         yield lab("dec",57,"--decode","--decode-chain","--burst",4)
         yield lab("co",55,"--decode","--shared-dw","--compact-tail","--burst",4,
                   *(["--forward-product"] if product else []))
     elif a.stage=="counters":
-        yield lab("pmc",5,"--pmc",arms=arms)
+        yield lab("pmc",5,"--pmc",*schedule,arms=arms)
         yield lab("dpmc",57,"--decode","--pmc","--tail-pmc",mode,"--burst",4)
     elif a.stage=="fixed":
         yield launch("ab",*pairs,"--rounds",16,"--verify-projection","--profile-pair","fixed")
@@ -128,6 +135,8 @@ def main():
     p.add_argument("--gpu",required=True)
     p.add_argument("--candidate",required=True,help="Prefill Down panel recipe without +cross")
     p.add_argument("--tail",type=int,default=64)
+    p.add_argument("--down-schedule",choices=("delay4","offset5"),
+                   help="Use the selected p_duet code in both timing and counter jobs")
     p.add_argument("--panel",type=Path,help="For the independent stage only")
     p.add_argument("--print-only",action="store_true")
     a=p.parse_args()

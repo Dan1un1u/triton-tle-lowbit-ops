@@ -2053,6 +2053,41 @@ class SegmentLayout(unittest.TestCase):
                 with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
                     launch.parse(argv[:-1]+[add,argv[-1]])
 
+    def test_offset5_schedule_and_counter_schedule(self):
+        from types import SimpleNamespace
+        from moe_runs import commands
+        import ffn_duet_live as dd
+        import launch
+        a=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
+            cases=Path("primary"),reference=Path("s296-lock"),inputs=None,
+            print_only=True,candidate="p_duet",tail=164,panel=None,prefix="shift-",
+            down_schedule="offset5")
+        for a.stage in ("proof","counters"):
+            run=list(commands(a))
+            self.assertEqual(sum("--down-schedule" in cmd for cmd in run),1)
+            i=run[0].index("--down-schedule")
+            self.assertEqual(run[0][i+1],"offset5")
+            self.assertEqual(launch.parse(run[0][3:]).arms[-1],"p_duet")
+        a.candidate="p_issue"
+        with self.assertRaises(ValueError): list(commands(a))
+        first="a"*64
+        second="b"*64
+        obj={"p_issue":{"down":dict(sha256=first)},
+             "p_duet":{"down":dict(sha256=second,vgprs=171,spills=0)}}
+        rec=dict(before=first,after=second,key="offset5",input_code=dd.CONTROL,
+                 code=dd.OPTIONS_BY_KEY["offset5"][0],lds=32768,wave=64,vgprs=171,
+                 spills=0,schedule=dict(banks=5,distance=5,panels=12,loads=33,
+                    overlap="stream8",barrier_pairs=11,extra_registers=48,main_mmac=352,
+                    prefetch_after=10,offsets=dict(variant="both",groups=11,removed=57,
+                                                 max_load_offset=3072)))
+        self.assertEqual(dd.selected(dict(task="natural",down_issue=rec)),"offset5")
+        dd.validate(rec,obj)
+        for defect in (dict(code=dd.TARGET),dict(key=dd.SCHEDULE),dict(vgprs=159),
+                       dict(schedule=dict(rec["schedule"],distance=4)),
+                       dict(schedule=dict(rec["schedule"],offsets={}))):
+            with self.assertRaises(AssertionError):
+                dd.validate(dict(rec,**defect),obj)
+
     def test_duet_issue_binding(self):
         from types import SimpleNamespace
         from unittest.mock import patch

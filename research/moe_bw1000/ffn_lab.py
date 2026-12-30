@@ -346,6 +346,7 @@ def main():
     parser.add_argument("--pipeline",nargs="+",help="Hold 128x128 and test register lookahead and unrolling")
     parser.add_argument("--graph-ops",action="store_true",help="Check isolated reversible HIP graph kernel selection")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
+    parser.add_argument("--down-schedule",choices=("delay4","offset5"),help="Audited p_duet Down schedule for this lab")
     args=parser.parse_args()
     if args.tail_pmc: assert args.decode and args.pmc
     if args.sectors: assert args.decode and args.shared_dw
@@ -402,6 +403,10 @@ def main():
     torch.set_num_threads(4)
     plan=json.loads(Path("ffn-plan.json").read_bytes())
     assert plan["task"]=="lab" and plan["arms"][0]=="s296"
+    if args.down_schedule:
+        import ffn_duet_live
+        assert plan["arms"][-1]=="p_duet" and not args.decode
+        ffn_duet_live.select(args.down_schedule)
     assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in plan["overlay"].items())
     cases=Path("/cases")
     raw=(cases/"index.json").read_bytes()
