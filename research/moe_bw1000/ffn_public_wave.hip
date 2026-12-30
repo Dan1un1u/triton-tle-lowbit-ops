@@ -36,11 +36,14 @@ template<bool DPP> __device__ __forceinline__ float rowmax(float x){
     }
 }
 
-template<int Pattern> __device__ __forceinline__ void get(const unsigned* p,unsigned* out,int lane){
+template<int Pattern,bool Bypass> __device__ __forceinline__ void get(const unsigned* p,unsigned* out,int lane){
     if constexpr(Pattern==0){
         #pragma unroll
         for(int j=0;j<3;++j){
-            U2 x=*(const U2*)(p+j*128+lane*2);
+            auto q=(const U2*)(p+j*128+lane*2);
+            U2 x;
+            if constexpr(Bypass) x=__builtin_nontemporal_load(q);
+            else x=*q;
             out[2*j]=x.x; out[2*j+1]=x.y;
         }
     }else if constexpr(Pattern==1){
@@ -79,13 +82,13 @@ void put(unsigned* p,const unsigned* r,int lane){
     }
 }
 
-template<int Pattern,bool DPP,bool Stream,bool Add,int Group>
+template<int Pattern,bool DPP,bool Stream,bool Add,int Group,bool Bypass=false>
 __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restrict__ x,
                                                        unsigned* __restrict__ y){
     const int lane=threadIdx.x%64, row=blockIdx.x*Group+(threadIdx.x/64);
     unsigned a[6],b[6],r[6]={};
-    get<Pattern>(x+row*768,a,lane);
-    get<Pattern>(x+row*768+384,b,lane);
+    get<Pattern,Bypass>(x+row*768,a,lane);
+    get<Pattern,Bypass>(x+row*768+384,b,lane);
     float v[12];
     float t=0.f;
     #pragma unroll
@@ -114,8 +117,23 @@ __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restri
     put<Pattern,Stream>(y+row*384,r,lane);
 }
 }
-extern "C" int ffn_public_wave(hipStream_t s,const unsigned* x,unsigned* y,int mode){
-#define K(i,p,d,w,a,g) case i:public_wave<p,d,w,a,g><<<65536/g,64*g,0,s>>>(x,y);break
+// M252. Expose the resource controls without adding data access to LDS.
+extern "C" int ffn_public_limit(int mode,int bytes){
+    int count=0;
+    switch(mode){
+#define L(I,A,B) case I: if(hipOccupancyMaxActiveBlocksPerMultiprocessor( \
+        &count,public_wave<0,true,true,A,4,B>,256,bytes)!=hipSuccess)return -2; break
+    L(4,false,false);
+    L(10,true,false);
+    L(11,false,true);
+    L(12,true,true);
+    default: return -1;
+#undef L
+    }
+    return count;
+}
+extern "C" int ffn_public_wave(hipStream_t s,const unsigned* x,unsigned* y,int mode,int bytes){
+#define K(i,p,d,w,a,g) case i:public_wave<p,d,w,a,g><<<65536/g,64*g,bytes,s>>>(x,y);break
     switch(mode){
     K(0,0,false,false,false,4);
     K(1,0,true,false,false,4);
@@ -127,6 +145,9 @@ extern "C" int ffn_public_wave(hipStream_t s,const unsigned* x,unsigned* y,int m
     K(7,1,true,false,false,8);
     K(8,0,true,false,true,4);
     K(9,1,true,false,true,4);
+    K(10,0,true,true,true,4);
+    case 11:public_wave<0,true,true,false,4,true><<<16384,256,bytes,s>>>(x,y);break;
+    case 12:public_wave<0,true,true,true,4,true><<<16384,256,bytes,s>>>(x,y);break;
     default:return -1;
     }
 #undef K

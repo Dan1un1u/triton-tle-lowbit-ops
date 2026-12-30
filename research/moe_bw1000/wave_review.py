@@ -34,7 +34,15 @@ def main(job,baseline):
             assert r["elements"]==r["rows"]==0 and r["l2"]<.01
         blocks.append(samples)
         result["public_wave"].append({k:y for k,y in v.items() if k not in ("timing","code")})
-    result["diagnostic_only"]=["add_pair","add_wide"]
+    result["diagnostic_only"]=sorted(k for k in blocks[0] if k.startswith("add_"))
+    if "limits" in result["public_wave"][0]:
+        first=result["public_wave"][0]["limits"]
+        assert all(v["limits"]==first for v in result["public_wave"])
+        assert set(first)<=blocks[0].keys() and len(first)==16
+        for k,a in first.items():
+            assert a["waves"]==4*a["blocks"] and 0<a["waves"]<=40
+            assert a["blocks"]*a["dynamic"]<=65536
+            assert (a["mode"] in (10,12))==k.startswith("add_")
     common=[k for k in blocks[0] if all(k in t for t in blocks)]
     result["public_time"]=summary.summarize([{k:b[k] for k in common} for b in blocks])
     return result
