@@ -489,11 +489,33 @@ python3 -B "$m/panel_figure.py" "$m/evidence" "$root/BW1000-M140-panels.pdf" \
 
 ## M183 同口径复核
 
+按 [开发入口](QUICKSTART.md#m183-开发复跑)选定 `707a3b8d58ee`。完整的 `replay_product` 流程结束后，如要复现逐层审计，请额外执行下列命令。审计进程带有观测写出，时延不得用于性能对照。先在独立进程中用同一题目和不含插桩的同一对模型运行过 `screen`。
+
+~~~bash
+python3 -B "$study/$m/launch.py" --ref-src "$src" --root "$job" --gpu "$gpu" \
+    --cases "$cases" --out "$root/jobs/inspect" --telemetry \
+    --arms s296 p_top8+cross --decode-pair rgt --packed-decode 164 \
+    --op-proof "$root/jobs/next-op" --decode-proof "$root/jobs/next-dec" \
+    --compact-proof "$root/jobs/next-co" --audit-dev --limit 16 --value-audit --code-census natural
+python3 -B "$study/$m/witness_check.py" "$root/jobs/inspect" "$root/jobs/next-nat" "$root/witness.json"
+python3 -B "$study/$m/census_review.py" "$root/jobs/inspect" "$root/census.json"
+~~~
+
+M183 的独立题组为第四组。若没有原题包，在已有第三组的同一私有目录运行上文的 `panels.py`，把 `--series 3` 改成 `--series 4`。从头准备时用 `--series 3 4`。第四组的 `panel.json` 摘要由 [SEAL4](../bw1000_pv/unseen.py) 校验。严禁将这套题作为其他方法选优后再宣称首次留出。
+
+~~~bash
+replay_product lock
+replay_product primary
+replay_product independent --panel "$root/panels/panel4"
+~~~
+
+正式主结果包括同进程双臂的两次对照。另建干净检出时，`--candidate p_top8 --tail 164`、入口版本、观察的投影与两种 Decode 动态库必须一致。单图复跑只复用原题，不能替换双臂结果。
+
 使用含有已脱敏证据的研究目录制作图。固定图按本轮同场单算子、整模对照和分段采样校对。自然生成图等两组汇总都已完成才可生成。图中区间根据数据自动决定范围。没有单份权重复跑证据时省去 `--replica`。
 
 ~~~bash
-python3 -B "$m/profile_figure.py" "$m/evidence" m183 "$root/BW1000-M183-profile.pdf" \
+python3 -B "$m/profile_figure.py" "$m/evidence" m183r "$root/BW1000-M183-profile.pdf" \
     --font "$REGULAR_TTF" --bold "$BOLD_TTF"
 python3 -B "$m/panel_figure.py" "$m/evidence" "$root/BW1000-M183-panels.pdf" \
-    --font "$REGULAR_TTF" --bold "$BOLD_TTF" --prefix m183 --replica
+    --font "$REGULAR_TTF" --bold "$BOLD_TTF" --prefix m183r --replica
 ~~~
