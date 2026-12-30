@@ -4,6 +4,10 @@ from decode_bridge import PageAudit as Base
 
 class PageAudit(Base):
     def research_experts(self,what,arm):
+        if what in ("event_begin","event_cancel","event_end"):
+            from ffn_replay_clock import control as clock_control
+            assert not self._bw1000_active
+            return clock_control(self._ffn_pair,what,arm)
         if what in ("set_policy","check_policy"):
             pair=self._ffn_pair
             assert not self._bw1000_active and pair.choice is not None and pair.check()["slot"]==1

@@ -1016,6 +1016,20 @@ class AuditTest(unittest.TestCase):
                   stamps=[row(i,z) for i,z in ((0,2),(0,3),(15,3),(15,2))])
         proof=cross.summarize(data,True,80)
         self.assertEqual((proof["n"],proof["timed"]),(16,64))
+        import ffn_replay_clock as clk
+        ev=dict(steps=127,events_ms=[6.]*127,between_ms=[.7]*126,window_ms=850.2,
+                host_api_ms=[.09]*127,cpu_span_ms=842.)
+        probe=copy.deepcopy(data)
+        probe.update(matched=140,clocked=[dict(v,events=ev) for v in probe["rows"]],
+                     warm_event=[dict(row(0,i),events=ev) for i in range(2)],
+                     event_order=[[i,z,k] for i in range(16) for z,k in clk.sequence(i)])
+        ck=cross.summarize(probe,True,80)["clock"]
+        self.assertEqual(ck["measured_steps"],64*127)
+        self.assertAlmostEqual(ck["stats"]["graph"]["means_ms"][0],762.)
+        self.assertAlmostEqual(ck["stats"]["event_effect"]["saved_ms"],0.)
+        ev["window_ms"]=840.
+        with self.assertRaises(AssertionError):
+            cross.summarize(probe,True,80)
         self.assertAlmostEqual(proof["stats"]["decode_s"]["saved_ms"],10)
         for change in [dict(counts=[1,0]),dict(replays=126),dict(graph={}),dict(file="extra"),dict(policy=1)]:
             with self.assertRaises(AssertionError):
@@ -1032,12 +1046,57 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             cross.summarize(data,False,80)
 
+    def test_replay_clocks_restore_class_after_cancel_or_short_run(self):
+        from ffn_replay_clock import ReplayClock,sequence
+        from collections import Counter
+        from ffn_mode import order
+        for j in range(8):
+            positions=Counter(sequence(i)[j] for i in range(4))
+            self.assertEqual(set(positions.values()),{1})
+        for i in range(16):
+            for b in (True,False):
+                self.assertEqual([z for z,mark in sequence(i) if mark==b],order(i))
+        class Device:
+            cuda_stream=12
+            @classmethod
+            def current_stream(cls):return cls
+            @staticmethod
+            def is_current_stream_capturing():return False
+            class Event:
+                n=0
+                def __init__(self,enable_timing):assert enable_timing
+                def record(self,*a):
+                    type(self).n+=1
+                    self.ms=type(self).n
+                def elapsed_time(self,other):return other.ms-self.ms
+                def synchronize(self):pass
+        class Base:
+            def replay(self):return "ok"
+        class Graph(Base):pass
+        g=Graph()
+        other=Graph()
+        timer=ReplayClock(g,Device)
+        for n in (0,1,127):
+            timer.start()
+            self.assertEqual(other.replay(),"ok")
+            self.assertFalse(timer.records)
+            for _ in range(n):self.assertEqual(g.replay(),"ok")
+            if n==0:timer.end(cancel=True)
+            if n==1:
+                with self.assertRaises(AssertionError):timer.end()
+            if n==127:self.assertEqual(timer.end()["window_ms"],253.)
+            self.assertNotIn("replay",Graph.__dict__)
+            self.assertIs(Graph.replay,Base.replay)
+
     def test_choice_scope(self):
         import launch,contextlib,io
         cmd=("--gpu card --ref-src ref --root checked --out run --cases dev --arms s296 p_top8+cross "
              "--decode-pair rgt --op-proof leaf --decode-proof dec --compact-proof tail "
              "--packed-decode 164 --audit-dev --limit 16 --telemetry --device-crossover").split()
         self.assertTrue(launch.parse(cmd+["natural"]).device_crossover)
+        self.assertTrue(launch.parse(cmd+["--event-audit","natural"]).event_audit)
+        with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+            launch.parse(cmd[:-1]+["--event-audit","natural"])
         for bad in (["--value-audit"],["--candidate-first"],["--limit","384"],["--packed-decode","160"]):
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
                 launch.parse(cmd+bad+["natural"])

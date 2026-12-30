@@ -36,6 +36,47 @@ def effects(values,draws,draw_pair):
                 ci95_ms=interval(values,draws),two_prompt_ci95_ms=interval(pair,draw_pair))
 
 
+def clocks(data,draws,balanced,check):
+    from ffn_replay_clock import sequence
+    marked=data["clocked"]
+    plain=data["rows"]
+    assert data["event_order"]==[[i,z,c] for i in range(16) for z,c in sequence(i)]
+    assert len(marked)==len(plain)==64 and len(data["warm_event"])==2
+    assert not any("events" in r for r in plain)
+    def ledger(row):
+        v=row["events"]
+        assert v["steps"]==len(v["events_ms"])==len(v["host_api_ms"])==127
+        assert len(v["between_ms"])==126
+        assert min(v["events_ms"])>0 and min(v["host_api_ms"]+v["between_ms"])>=0
+        graph=sum(v["events_ms"])
+        gap=sum(v["between_ms"])
+        window=v["window_ms"]
+        assert abs(graph+gap-window)<.25
+        decode=row["decode_s"]*1000
+        return dict(graph=graph,gaps=gap,window=window,host_api=sum(v["host_api_ms"]),
+                    host_span=v["cpu_span_ms"],decode=decode,outside=decode-window,
+                    wall=row["wall_s"]*1000)
+    for z,r in enumerate(data["warm_event"]):
+        check(r,0,z)
+        ledger(r)
+    rows=[]
+    for n,r in enumerate(marked):
+        check(r,n//4,order(n//4)[n%4])
+        assert r["policy"]==plain[n]["policy"] and r["prompt"]==plain[n]["prompt"]
+        row=ledger(r)
+        row["event_effect"]=row["decode"]-plain[n]["decode_s"]*1000
+        rows.append(row)
+    values={}
+    for key in rows[0]:
+        by=[[fmean(rows[k][key] for k in range(4*i,4*i+4) if marked[k]["policy"]==z)
+             for i in range(16)] for z in (0,1)]
+        diff=[a-b for a,b in zip(*by,strict=True)]
+        values[key]=dict(means_ms=list(map(fmean,by)),**effects(diff,draws,balanced))
+    return dict(warmups=2,paired_marked=64,measured_steps=64*127,
+                event_contrast="marked minus plain",stats=values)
+
+
+
 def summarize(data,choice,repeat=10000):
     assert data["diagnostic"] and data["verified"]
     g=dict(slot=1,mode="rgt",proof=data["graph_id"])
@@ -59,7 +100,7 @@ def summarize(data,choice,repeat=10000):
         i=n//2
         verify(r,i,(i+n)%2,trace=True)
     if choice:
-        assert data["matched"]==74 and data["mode"]==["10/64","13/164"]
+        assert data["matched"]==(140 if "clocked" in data else 74) and data["mode"]==["10/64","13/164"]
         for row,(i,z) in zip(data["stamps"],[(0,2),(0,3),(15,3),(15,2)],strict=True):
             verify(row,i,z,stamp=True)
     else:
@@ -75,7 +116,8 @@ def summarize(data,choice,repeat=10000):
              for i in range(16)] for z in (0,1)]
         delta=[a-b for a,b in zip(*by)]
         stats[k]=dict(means_ms=list(map(fmean,by)),**effects(delta,draws,balanced))
-    return dict(kind=kind,graph_id=data["graph_id"],matched=data["matched"],timed=64,
+    extra=dict(clock=clocks(data,draws,balanced,verify)) if "clocked" in data else {}
+    return dict(kind=kind,graph_id=data["graph_id"],matched=data["matched"],timed=64,**extra,
                 unit="development prompt",n=16,replicates=repeat,seed=196+int(not choice),
                 stats=stats,diagnostic=True)
 
@@ -133,6 +175,8 @@ def report(job):
     tracefile=job/("ffn-choice.json" if choice else "ffn-issue-pairs.json")
     data=read(tracefile)
     assert data["graph_id"]==g["id"]
+    assert bool(p.get("event_audit"))==("clocked" in data)
+    if p.get("event_audit"): assert choice
     if choice:
         assert g["diagnostic"] and p["device_crossover"]["libraries"]==data["libraries"]
         for k,name in (("gate","controlled_gate"),("tail","controlled_tail")):
