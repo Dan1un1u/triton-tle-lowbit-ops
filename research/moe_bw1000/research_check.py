@@ -163,6 +163,10 @@ def audit_rebuild(lock, op, clean, rebuilt, arm=ARM):
         for lib, digest in lab["libraries"].items():
             assert digest == identity["hip"][lib]
     assert rebuilt["op"]["binaries"] == op["binaries"]
+    if recipe=="p_duet":
+        from ffn_budget import check_copy
+        check_copy(op,rebuilt["op"])
+        assert clean.get("wave_budget")==op.get("wave_budget")
     assert rebuilt["dec"]["checks"]["rgt"] == [0] * 12
     assert rebuilt["co"]["checks"]["forward_p"] == [0] * 8
     for key, row in rebuilt["op"]["site_checks"].items():
@@ -271,6 +275,7 @@ def audit_loads(lock, op, witness, data, prefix, through):
         assert info["serving"] == (task != "lab" and name != "witness")
         assert info["task"] == task and info["source"] == identity["source"]
         assert info["components"] == control
+        assert info.get("wave_budget")==op.get("wave_budget")
         expected = {} if n == 0 else {arm:n} if solo else {"s296":n,arm:n}
         assert info["counts"] == expected and len(info["evidence"]) == 64
         assert info["evidence"] not in seen

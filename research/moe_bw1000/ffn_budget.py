@@ -55,6 +55,27 @@ def require(proof,actual):
     assert actual["wave_budget"]==dict(**proof["wave_budget"],calls=VISITS)
 
 
+def lab_request(entry):
+    """Bind actual launch parameters as well as the ELF on a proof job."""
+    if "wave_budget" not in entry:
+        assert "wave_budget_calls" not in entry
+        return None
+    request=entry["wave_budget"]
+    prove(request,entry["binaries"]["p_duet"],entry["norm"])
+    visits=entry["wave_budget_calls"]
+    assert set(visits)==set(ROLES)
+    assert all(type(n) is int and n>0 for n in visits.values())
+    return request
+
+
+def check_copy(reference,other):
+    # Rebuilding the same ELF with a different shared-memory argument changes
+    # residency. Compare launch contracts even for two bitwise identical ELFs.
+    assert reference.get("wave_budget")==other.get("wave_budget")
+    assert reference.get("wave_budget_calls")==other.get("wave_budget_calls")
+    assert reference.get("encoding")==other.get("encoding")
+
+
 def allowed(plan):
     assert plan["budget_grid"] and plan["task"]=="natural" and plan["audit_dev"]
     assert plan["arms"]==["s296",ARM] and plan["packed_decode"]==164

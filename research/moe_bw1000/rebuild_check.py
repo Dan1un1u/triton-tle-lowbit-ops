@@ -120,6 +120,16 @@ def compare(original,copy,first,second,name="p_u1",mode="64"):
             by_run[i].append(x)
         assert not files[0].samefile(files[1])
         x,y=[a[-1] for a in by_run]
+        if key=="op" and name=="p_duet":
+            from ffn_budget import check_copy,lab_request
+            check_copy(x,y)
+            for observed in (x,y):
+                lab_request(observed)
+            if "wave_budget" in x:
+                out["wave_budget"]=x["wave_budget"]
+            from issue_receipt import checked_metadata
+            for record in ("gate_issue","down_issue"):
+                assert checked_metadata(x[record])==checked_metadata(y[record])
         for k in ("bus","index","contracts","libraries","binaries","reference","norm","routers",
                   "baseline","selection_edge","product_layout","producer_modes","comparison"):
             if k in x or k in y:assert x[k]==y[k],(key,k)

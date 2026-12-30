@@ -57,6 +57,11 @@ def ledger(job):
     receipt=verify_loaded(job,p)
     count={}
     filename="ffn-lab.json"
+    if p["task"]=="lab":
+        from ffn_budget import lab_request
+        resource=lab_request(read(filename))
+    else:
+        resource=p["proof"].get("wave_budget")
     if p["task"]!="lab":
         filename="requests.json"
         response=read(filename)
@@ -73,10 +78,13 @@ def ledger(job):
             assert r["audit"]["graph_replays"]==127 and r["audit"]["pv"]["calls"]==192
             count[r["arm"]]=count.get(r["arm"],0)+1
         assert set(count)==set(response["arms"]) and len(set(count.values()))==1
-    return dict(components=receipt,counts=count,source=p["study"]["source"],
+    result=dict(components=receipt,counts=count,source=p["study"]["source"],
                 evidence=sha256((job/filename).read_bytes()).hexdigest(),task=p["task"],
                 standalone=p["standalone"],value_audit=bool(p.get("value_audit")),
                 serving=bool(p.get("issue_serving")))
+    if resource is not None:
+        result["wave_budget"]=resource
+    return result
 
 
 def chart(paths):

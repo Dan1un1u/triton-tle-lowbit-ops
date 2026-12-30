@@ -63,5 +63,22 @@ class TestSettings(unittest.TestCase):
         bad["roles"]["post"]["program"]["spills"]=1
         with self.assertRaises(AssertionError):sign(*x,bad)
 
+    def test_copy_with_same_elf_and_wrong_capacity(self):
+        _,plan=setup()
+        ref=data("m235op-op")
+        ref.update(norm=plan["proof"]["norm"],wave_budget=b.expected("norm4"),
+                   wave_budget_calls=dict(joint=3,post=4,encode=4))
+        self.assertEqual(b.lab_request(ref),b.expected("norm4"))
+        b.check_copy(ref,deepcopy(ref))
+        for tag in ("wave_budget","wave_budget_calls","encoding"):
+            new=deepcopy(ref)
+            del new[tag]
+            with self.assertRaises(AssertionError):b.check_copy(ref,new)
+        alt=dict(ref,wave_budget=b.expected("joint4"))
+        self.assertEqual(b.lab_request(alt),b.expected("joint4"))
+        with self.assertRaises(AssertionError):b.check_copy(ref,alt)
+        with self.assertRaises(AssertionError):
+            b.lab_request(dict(ref,wave_budget_calls=dict(joint=0,post=1,encode=1)))
+
 
 if __name__=="__main__": unittest.main()
