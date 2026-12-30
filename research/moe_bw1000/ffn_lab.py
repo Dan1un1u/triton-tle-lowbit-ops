@@ -345,6 +345,7 @@ def main():
     parser.add_argument("--e4m5",action="store_true",help="M181 read activation scales in the receiver, 10-bit messages")
     parser.add_argument("--step-tail",action="store_true",help="M225 shared bias in the actual 128-consumer Decode handoff")
     parser.add_argument("--column-owner",action="store_true",help="M229 four waves with unique weight ownership")
+    parser.add_argument("--norm-exit",action="store_true",help="M242 paired RMSNorm boundaries")
     parser.add_argument("--word-distance",action="store_true",help="M238 12-bit BF16-to-dynamic-INT8 consumer")
     parser.add_argument("--encode-depth",action="store_true",help="M236 same ELF and pointers, cap resident workgroups")
     parser.add_argument("--step-grid",action="store_true",help="M222 BF16 rows with the stored S296 scale")
@@ -481,6 +482,9 @@ def main():
     if args.column_owner:
         from ffn_column_owner import study
         return study(paths,report,args,load,oracle,check)
+    if args.norm_exit:
+        from ffn_norm_exit import study
+        return study(paths,report,args,load)
     if args.word_distance:
         from ffn_distance_device import study
         return study(paths,report,args,load)
