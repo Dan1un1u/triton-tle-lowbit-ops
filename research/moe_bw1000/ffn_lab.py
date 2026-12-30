@@ -262,6 +262,7 @@ def main():
     parser.add_argument("--decode-capacity",action="store_true",help="Measure residency sensitivity of selected_mv and tail16")
     parser.add_argument("--schedule-tail",action="store_true",help="Move the routing probability read ahead of the DOT4 tree")
     parser.add_argument("--forward-product",action="store_true",help="Evaluate a BF16 SwiGLU product handoff between the selected experts")
+    parser.add_argument("--device-choice",action="store_true",help="M195. Same-graph Gate/Tail control")
     parser.add_argument("--quad-tail",type=int,choices=range(60,64),
                         help="Ablate four-lane broadcast at fixed K64 panel layout")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
@@ -347,6 +348,7 @@ def main():
     if args.bank_ir: assert args.map_ir and args.compiler_pair and not (args.lead_ir or args.stretch_ir or args.issue_ir)
     if args.publish_ir: assert args.bank_ir
     if args.carry_ir: assert args.bank_ir and not args.publish_ir
+    if args.device_choice: assert args.forward_product and not args.schedule_tail
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode
         if args.compiler_pair: assert args.compiler_arm=="p_u1"

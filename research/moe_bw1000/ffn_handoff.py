@@ -109,6 +109,9 @@ def probe(rows,old,normal,tail,ref,r,args,prior=None):
         run("gate",{k:v for k,v in modes.items() if k in ("prior","control","remap","forward")},write)
     run("tail",{k:v for k,v in modes.items() if k!="remap"},read)
     run("chain",modes,lambda i,p,t:step(data[i],p,t))
+    if args.device_choice:
+        import ffn_mode
+        ffn_mode.lab(r,args,data,selected,ref,normal,tail,old,lambda g:grid(oracle,g),front,step)
     r.update(verified=True,route_width=8,consumers=128)
     with Path("ffn-schedule.json" if args.schedule_tail else "ffn-handoff.json").open("x") as f:
         json.dump(r,f,allow_nan=False)

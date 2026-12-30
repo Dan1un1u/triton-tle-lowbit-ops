@@ -719,6 +719,18 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
             launch.parse(args+["natural"])
 
+    def test_choice_counts_cover_both_endpoints(self):
+        import ffn_mode
+        for mode in (0,1):
+            self.assertEqual(ffn_mode.check_counts([mode,0,0,0,0],mode,6096),[0,0])
+            counts=[0,0]
+            counts[mode]=6096
+            self.assertEqual(ffn_mode.check_counts([mode+2,*counts,*counts],mode+2,6096),counts)
+            for wrong in ([mode+2,*counts,0,0],[mode+2,*counts,*reversed(counts)],
+                          [mode,*counts,*counts]):
+                with self.assertRaises(AssertionError):
+                    ffn_mode.check_counts(wrong,mode+2,6096)
+
     def test_decode_product_panel_aliases(self):
         from ffn_recipe import decode_layout,physical
         for kind in (160,164,168):

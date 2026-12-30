@@ -68,7 +68,11 @@ __device__ __forceinline__ void issue(Work a,int selected,U4 *ahead,int route) {
 }
 
 template<int Mode,int Slots,int Schedule=-1,int Partials=1>
+#ifdef FFN_RUNTIME_CHOICE
+__device__ __forceinline__ void selected_body(Work a,const uint16_t *logits,int *ids,float *prob) {
+#else
 __global__ __launch_bounds__(128) void selected_mv(Work a,const uint16_t *logits,int *ids,float *prob) {
+#endif
     const int l=threadIdx.x%64;
     // The number of serial reductions is route+1. Keep all eight physical
     // expert rows unchanged and vary only their arrival order at a CU.
@@ -117,6 +121,7 @@ __global__ __launch_bounds__(128) void selected_mv(Work a,const uint16_t *logits
     return;
 }
 }
+#ifndef FFN_RUNTIME_CHOICE
 extern "C" int ffn_rank(const void* x,const void* w,const float* xs,const float* ws,
                         const uint16_t* logits,int* ids,float* prob,uint16_t* y,
                         int rows,int fp16,int mode,hipStream_t stream) {
@@ -145,3 +150,4 @@ extern "C" int ffn_rank(const void* x,const void* w,const float* xs,const float*
     }
     return hipGetLastError();
 }
+#endif
