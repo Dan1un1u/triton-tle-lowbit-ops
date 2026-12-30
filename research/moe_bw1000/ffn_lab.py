@@ -289,6 +289,7 @@ def main():
     parser.add_argument("--consumer-quant",action="store_true",help="M205. Separate a Down-side quantizer from free-scale bounds")
     parser.add_argument("--distributed-encode",action="store_true",help="M210. Delayed whole-row consumers with bounded drain")
     parser.add_argument("--self-read",action="store_true",help="M212. Reuse local matrix fragments after publication")
+    parser.add_argument("--lane-store",action="store_true",help="M213. Separate memory and LDS order for self reads")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
@@ -507,7 +508,8 @@ def main():
         from ffn_gate_layout import study
         study(paths,report,args,load,oracle,check)
         return
-    if args.self_read:
+    if args.self_read or args.lane_store:
+        assert args.self_read!=args.lane_store
         assert not (args.decode or args.pmc or args.distributed_encode or args.compiler_pair)
         from ffn_self_read import study
         study(paths,report,args,load,oracle,check)

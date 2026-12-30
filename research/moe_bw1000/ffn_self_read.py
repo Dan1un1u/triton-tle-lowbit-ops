@@ -11,14 +11,14 @@ from ffn_candidate import mapped, project, restore
 from ffn_dw_live import pack_checked
 from ffn_native import bucket,library
 from ffn_pitch_live import prepare
-from ffn_self_read_check import CASES,emitted
+from ffn_self_read_check import CASES,PANELS,emitted
 import ffn_ops as ops
 from moe_next import binary_id
 
 
 @lru_cache(maxsize=1)
-def bind():
-    h,digest=library("ffn_self_read")
+def bind(stem):
+    h,digest=library(stem)
     fn=h.self_read
     fn.argtypes=[ct.c_void_p,ct.c_int,ct.POINTER(ct.c_void_p),ct.POINTER(ct.c_int)]
     fn.restype=ct.c_int
@@ -26,7 +26,8 @@ def bind():
 
 
 def launch(inputs,packet,key,poison=False,query=False):
-    fn,_=bind()
+    lane=key in PANELS
+    fn,_=bind("ffn_lane_store" if lane else "ffn_self_read")
     y=inputs["x"].new_empty((65536,768),dtype=torch.bfloat16)
     if poison: y.fill_(float("nan"))
     args=[inputs[k] for k in ("x","w","xs","ws")]+[packet,inputs["order"],y]
@@ -35,7 +36,7 @@ def launch(inputs,packet,key,poison=False,query=False):
                                       torch.int32,torch.int64,torch.bfloat16]
     argv=(ct.c_void_p*7)(*(x.data_ptr() for x in args))
     occupancy=ct.c_int()
-    ret=fn(torch.cuda.current_stream().cuda_stream,list(CASES).index(key),argv,
+    ret=fn(torch.cuda.current_stream().cuda_stream,list(PANELS if lane else CASES).index(key),argv,
            ct.byref(occupancy) if query else None)
     if ret: raise RuntimeError((key,ret))
     if query:
@@ -47,12 +48,16 @@ def launch(inputs,packet,key,poison=False,query=False):
 def study(paths,report,args,load,oracle,check):
     assert args.burst==3
     k0="p_u1"
-    keys=("p_top8","p_issue",*CASES)
-    report.update(stage="M212",diagnostic=True,paired_windows=["gate_product","from_topk"])
-    _,report["library"]=bind()
-    report["build"]=json.loads(Path("ffn_self_read-build.json").read_bytes())
+    lane=args.lane_store
+    family=PANELS if lane else CASES
+    keys=("p_top8","p_issue",*family)
+    stem="ffn_lane_store" if lane else "ffn_self_read"
+    report.update(stage="M213" if lane else "M212",diagnostic=True,paired_windows=["gate_product","from_topk"])
+    _,report["library"]=bind(stem)
+    report["build"]=json.loads(Path(stem+"-build.json").read_bytes())
     assert report["library"]==report["build"]["binary"]
-    report["isa"]=emitted(Path("ffn_self_read.s").read_text())
+    report["isa"]=emitted(Path(stem+".s").read_text(),lane)
+    if lane:report["packing"]=[]
     for path in paths:
         d=load(path)
         a=prepare(d,k0,{})
@@ -63,8 +68,26 @@ def study(paths,report,args,load,oracle,check):
         h0=ops.gate(d,ops.maps(d["counts"]))
         assert torch.isfinite(h0).all()
         row=dict(site=d["call"],checks={})
+        packed=None
+        if lane:
+            # Within each original 16x64 tile, reverse three 2-bit
+            # subfields of its vector index. No column or K moves to a
+            # different tile. The inverse is the same permutation.
+            def flip(w):
+                assert w.is_contiguous() and w.numel()==128*1536*2048 and w.dtype==torch.int8
+                return w.view(-1,4,4,4,16).transpose(1,3).contiguous().view_as(w)
+            start,stop=[torch.cuda.Event(enable_timing=True)for _ in range(2)]
+            start.record()
+            packed=flip(a["w"])
+            stop.record()
+            stop.synchronize()
+            assert torch.equal(flip(packed),a["w"])
+            report["packing"].append(dict(site=d["call"],ms=start.elapsed_time(stop),
+                                            extra_bytes=packed.numel(),verified=True))
         def gate(key,data,pack,stamp=None,poison=False):
-            if key in CASES: return launch(data,pack,key,poison)
+            if key in family:
+                if lane and PANELS[key][0]&2: data=dict(data,w=packed)
+                return launch(data,pack,key,poison)
             return project(data,(None,None,pack),key,stamp)
 
         def verify(h):
@@ -72,7 +95,7 @@ def study(paths,report,args,load,oracle,check):
             assert not diff,(path.stem,key,diff)
 
         for key in keys:
-            if key in CASES and not report["tests"]:
+            if key in family and not report["tests"]:
                 report["isa"][key]["blocks_per_cu"]=launch(a,packet,key,query=True)
             ptr={}
             h=gate(key,a,packet,ptr,True)
@@ -111,7 +134,7 @@ def study(paths,report,args,load,oracle,check):
             del out,value
         row["timed_output_exact"]=True
         report["tests"].append(row)
-        del d,a,h0,ref
+        del d,a,h0,ref,packed
     report["verified"]=True
-    with Path("ffn-self-read.json").open("x") as f:
+    with Path(stem.replace("_","-")+".json").open("x") as f:
         json.dump(report,f,allow_nan=False)

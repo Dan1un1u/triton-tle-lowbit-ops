@@ -2005,6 +2005,17 @@ class SegmentLayout(unittest.TestCase):
         with self.assertRaises(AssertionError):g.validate(96,3,3)
         with self.assertRaises(AssertionError):g.emitted("")
 
+    def test_lane_store_permutation_and_reads(self):
+        import ffn_self_read_check as g
+        for t in range(64):
+            idx=g.lane_addr(t//4,t%4)
+            self.assertEqual(idx,t%4*16+(t//4%4)*4+t//16)
+            self.assertEqual(t,g.lane_addr(idx//4,idx%4))
+        for h in (128,64,32):
+            for layout,passed in g.PANELS.values():
+                self.assertEqual(g.validate(h,2,passed,layout),g.validate(h,2,passed))
+        with self.assertRaises(AssertionError):g.validate(128,3,3,2)
+
     def test_machine_instructions(self):
         import projection_isa as pi
         q=pi.instructions("v_pk_fma_f32 v[2:3],v[4:5],v[6:7] // 43\n"

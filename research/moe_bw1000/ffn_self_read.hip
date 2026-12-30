@@ -7,7 +7,13 @@ namespace selfread {
 using namespace preload;
 struct Input { V x, lo, hi; };
 
-template<int R,int Owners,int Pass>
+__device__ __forceinline__ int lane_order(int row,int part) {
+    // Transpose the subfields exactly once. For w = 4*(lane%4)+lane/4,
+    // the inverse subfield transpose reconstructs the physical lane.
+    return (row/16)*64+part*16+row%4*4+(row%16)/4;
+}
+
+template<int R,int Owners,int Pass,int Layout=0>
 __device__ __forceinline__ void run(Params p,int word,int slot,V* slab) {
     static_assert((Pass & Owners)==Pass);
     constexpr int X=1,W=2;
@@ -25,9 +31,10 @@ __device__ __forceinline__ void run(Params p,int word,int slot,V* slab) {
     int token=int(p.perm[xoff])>>3;
     int cx=token*Pitch+tx*16;
     int col0=slot*256+n*32+m*16+aw;
-    int cw=(col0/16)*(K*16)+(col0%16)*64+tw*16;
+    int cw=(col0/16)*(K*16)+((Layout&2)?lane_order(aw,tw)*16:(col0%16)*64+tw*16);
     V dx=view(p.x,8192u*Pitch), dw=view(p.w+expert*(N*K),N*K);
-    int wx=loc(ax,tx), ww=512+loc(n*64+m*16+aw,tw);
+    auto target=[&](int r,int u){return 512+((Layout&1)?lane_order(r,u):loc(r,u));};
+    int wx=loc(ax,tx), ww=target(n*64+m*16+aw,tw);
     auto fetch=[&](int i){
         Input v{};
         if(R==4 || ax<32*R) v.x=read4(dx,cx+i*64,0,0);
@@ -58,7 +65,7 @@ __device__ __forceinline__ void run(Params p,int word,int slot,V* slab) {
         #pragma unroll
         for(int j=0;j<4;j++){
             if((Pass&W) && !(j&1)) b[j]=j==0?current.lo:current.hi;
-            else b[j]=slab[512+loc(n*64+(j^m)*16+wr,q)];
+            else b[j]=slab[target(n*64+(j^m)*16+wr,q)];
         }
         if(!last) {
             __syncthreads();
@@ -108,6 +115,7 @@ __device__ __forceinline__ void run(Params p,int word,int slot,V* slab) {
     return;
 }
 
+#ifndef BW_LANE_STORAGE
 template<int Id,int Owners,int Pass>
 __global__ __launch_bounds__(512) void retain(Params p) {
     int word=p.packet[blockIdx.x/6];
@@ -136,3 +144,6 @@ extern "C" int self_read(hipStream_t s,int mode,void** x,int* capacity) {
     }
     return int(hipGetLastError());
 }
+#else
+}
+#endif
