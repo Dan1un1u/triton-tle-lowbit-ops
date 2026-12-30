@@ -20,6 +20,12 @@ __device__ __forceinline__ void run(Params p,int word,int slot,V* slab) {
     constexpr int K=2048,N=1536,Pitch=2112;
     int first=word&65535, valid=word>>23, expert=(word>>16)&127;
     int t=threadIdx.x, lane=t%16, q=t/16%4, m=t/64%2, n=t/128;
+#ifdef BW_LANE_STORAGE
+    // Each 512-thread CTA has eight full waves. Keep the wave coordinate
+    // scalar in all M213 layout controls, including the two short paths.
+    unsigned wave=__builtin_amdgcn_readfirstlane(unsigned(t)>>6);
+    n=wave>>1; m=wave&1;
+#endif
     int wr=t%4*4+lane/4;
     // Keep both short paths identical across schedules. The active matrix
     // still covers the whole CTA and all 512 threads reach every barrier.
