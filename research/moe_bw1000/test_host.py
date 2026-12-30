@@ -847,6 +847,14 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
             launch.parse(args+["natural"])
 
+    def test_choice_reads_rounds_from_host_plan(self):
+        import ffn_mode
+        from argparse import Namespace
+        self.assertEqual(ffn_mode.settings({"rounds":56},Namespace(burst=4)),(56,4))
+        for n,b in ((15,4),(16.0,4),(16,0)):
+            with self.assertRaises(AssertionError):
+                ffn_mode.settings({"rounds":n},Namespace(burst=b,rounds=56))
+
     def test_choice_counts_cover_both_endpoints(self):
         import ffn_mode
         import study_protocol

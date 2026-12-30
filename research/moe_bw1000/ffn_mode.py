@@ -72,6 +72,14 @@ class Choice:
         return check_counts(self.state.tolist(),self.policy,n)
 
 
+def settings(r,args):
+    # The host stores rounds in the lab plan. Only the burst is a worker flag.
+    rounds=r["rounds"]
+    assert type(rounds)==int and rounds>=16
+    assert type(args.burst)==int and args.burst>=1
+    return rounds,args.burst
+
+
 def lab(r,args,data,selected,ref,normal,tail,old,grid,front,step):
     import statistics
     import torch
@@ -80,8 +88,9 @@ def lab(r,args,data,selected,ref,normal,tail,old,grid,front,step):
     from ffn_epilogue import dispatch
     from ffn_router import bitdiff
     obj=Choice(normal,tail)
+    rounds,burst=settings(r,args)
     rec=dict(diagnostic=True,libraries=obj.libs,control="10/64",product="13/164",
-             mode_counts={},exact={},samples={},rounds=args.rounds,burst=args.burst,
+             mode_counts={},exact={},samples={},rounds=rounds,burst=burst,
              sites=len(data),selected=len(selected),same_graph=True)
     def chain(d):
         tri=gate(d,13,obj.head,front(d))
@@ -124,18 +133,18 @@ def lab(r,args,data,selected,ref,normal,tail,old,grid,front,step):
     start,end=(torch.cuda.Event(enable_timing=True) for _ in range(2))
     order=("old","new","a","b")
     values=rec["samples"]={k:[] for k in order}
-    for i in range(args.rounds):
+    for i in range(rounds):
         for offset in (0,1,3,2):
             q=(i+offset)%4
             obj.set(q%2)
             graph=outside[q][0] if q<2 else switch
             start.record()
-            for _ in range(args.burst):
+            for _ in range(burst):
                 graph.replay()
             end.record()
             end.synchronize()
-            values[order[q]].append(start.elapsed_time(end)*1000/(len(selected)*args.burst))
-            obj.checked(len(selected)*args.burst)
+            values[order[q]].append(start.elapsed_time(end)*1000/(len(selected)*burst))
+            obj.checked(len(selected)*burst)
     valid(outs)
     rec["us_per_layer"]={k:statistics.median(v) for k,v in values.items()}
     rec["verified"]=True
