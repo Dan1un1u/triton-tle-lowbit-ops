@@ -12,16 +12,19 @@ def data(folder, replica=False, prefix="m140"):
     def read(name):
         return json.loads((folder / (prefix+name+".json")).read_bytes())
     lock=read("selection")
-    assert lock["identity"]["candidate"]=={"m140":"p_u1+cross","m183":"p_top8+cross"}[prefix]
+    assert lock["identity"]["candidate"]=={"m140":"p_u1+cross","m183":"p_top8+cross","m183r":"p_top8+cross"}[prefix]
     versions=[]
     for code,n in (("x","independent"),("d","primary")):
         agg=read(code+"-aggregate")
         robust=read(code+"robust")
         candidate=bind(lock,agg,robust,n)
         z=agg["summary"]
-        assert all(z["engineering"].values()) and z["same_sequences"]==384
+        # A below-target ratio must remain visible. Never replace that panel.
+        assert all(z["engineering"][k] for k in ("native","s296","positive_paired","positive_shards"))
+        assert z["same_sequences"]==384
         pairs={key:z["pairs"][candidate+"_vs_"+key] for key in ("bf16","native","s296")}
         v=pairs["bf16"]["speed"]["wall_s"]
+        assert z["engineering"]["target"]==(v["ratio"]>=lock["target"])
         v_block=robust["controls"]["bf16"]["seconds"]["wall_s"]
         speed,lo,hi=v["ratio"],*v_block["ratio_block_ci95"]
         quality=pairs["native"]["tasks"]["all"]
@@ -193,6 +196,6 @@ if __name__=="__main__":
     a.add_argument("--font",required=True,type=Path)
     a.add_argument("--bold",required=True,type=Path)
     a.add_argument("--replica",action="store_true")
-    a.add_argument("--prefix",choices=("m140","m183"),default="m140")
+    a.add_argument("--prefix",choices=("m140","m183","m183r"),default="m140")
     q=a.parse_args()
     draw(q.folder,q.output,q.font,q.bold,q.replica,q.prefix)

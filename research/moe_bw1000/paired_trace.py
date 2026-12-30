@@ -38,13 +38,16 @@ def describe(values):
                 min_us=s[0],p95_us=s[int(.95*len(s))],max_us=s[-1])
 
 
-def decode(graphs,opts=""):
+def decode(graphs,opts="",*,device_choice=False):
     nodes=collections.defaultdict(list)
     times=collections.defaultdict(list)
     last=signature=common=None
     router="_route_norm_m28" if "r" in opts else "_route_norm"
     head="selected_mv" if "g" in opts else "rank_wave_mv"
     tail="tail16" if "t" in opts else "tail_wave_mv"
+    if device_choice:
+        assert opts=="rgt"
+        head,tail="controlled_gate","controlled_tail"
     for g in graphs:
         mark=hashlib.sha256(json.dumps([v["name"] for v in g]).encode()).hexdigest()
         if signature is None: signature=mark

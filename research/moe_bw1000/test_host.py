@@ -761,6 +761,35 @@ class AuditTest(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 validate(rec,dict(p_top8=old,p_issue=bad))
 
+    def test_one_graph_pairs_keep_order_and_the_prompt_unit(self):
+        import crossover_review as cross
+        def row(i,z,profile=False):
+            return dict(prompt=i,policy=z,graph=dict(slot=1,mode="rgt",proof="selection"),replays=127,
+                        prefill_s=2,decode_s=1.0-.01*(z%2),wall_s=3.1-.01*(z%2),
+                        file=f"ffn-choice-{z}-dev{i}.trace.json" if profile else None,
+                        counts=[0,0] if z<2 else [6096,0] if z==2 else [0,6096])
+        data=dict(diagnostic=True,verified=True,graph_id="selection",matched=74,mode=["10/64","13/164"],
+                  rows=[row(i,z) for i in range(16) for z in cross.order(i)],
+                  traces=[row(i,z,True) for i in range(3) for z in (i%2,1-i%2)],
+                  stamps=[row(i,z) for i,z in ((0,2),(0,3),(15,3),(15,2))])
+        proof=cross.summarize(data,True,80)
+        self.assertEqual((proof["n"],proof["timed"]),(16,64))
+        self.assertAlmostEqual(proof["stats"]["decode_s"]["saved_ms"],10)
+        for change in [dict(counts=[1,0]),dict(replays=126),dict(graph={}),dict(file="extra"),dict(policy=1)]:
+            with self.assertRaises(AssertionError):
+                cross.summarize(dict(data,rows=[dict(data["rows"][0],**change)]+data["rows"][1:]),True,80)
+        data["arms"]=list(cross.ARMS)
+        data["matched"]=72
+        data["gates"]=[dict(sha256=k) for k in ("lhs","rhs")]
+        data["untimed"]=[row(0,i) for i in range(2)]
+        for a in data["rows"]+data["traces"]+data["untimed"]:
+            a.update(calls=192,gate=data["gates"][a["policy"]]["sha256"])
+            if a["file"]: a["file"]=a["file"].replace("choice","issue")
+        self.assertEqual(cross.summarize(data,False,80)["kind"],"issue")
+        data["rows"][0]["gate"]="rhs"
+        with self.assertRaises(AssertionError):
+            cross.summarize(data,False,80)
+
     def test_choice_scope(self):
         import launch,contextlib,io
         cmd=("--gpu card --ref-src ref --root checked --out run --cases dev --arms s296 p_top8+cross "
