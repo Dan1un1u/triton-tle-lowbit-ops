@@ -1993,6 +1993,18 @@ class SegmentLayout(unittest.TestCase):
                        dict(allowed_capture_pairs=2),dict(require_s296_output_match=False)):
             with self.assertRaises(AssertionError): proto.control_launch(plan,dict(reg,**change))
 
+    def test_wave_ownership_and_footprint(self):
+        import ffn_self_read_check as g
+        for height in (128,64,32):
+            for own,passed in g.CASES.values():
+                rec=g.validate(height,own,passed)
+                self.assertEqual(rec["reads_B"],height*256+32768-(8192*passed if height==128 else 0))
+                self.assertEqual(rec["writes_B"],(height+256)*64)
+                self.assertEqual(rec["output_B"],height*256)
+        with self.assertRaises(AssertionError):g.validate(128,1,2)
+        with self.assertRaises(AssertionError):g.validate(96,3,3)
+        with self.assertRaises(AssertionError):g.emitted("")
+
     def test_machine_instructions(self):
         import projection_isa as pi
         q=pi.instructions("v_pk_fma_f32 v[2:3],v[4:5],v[6:7] // 43\n"
