@@ -158,6 +158,22 @@ class AuditTest(unittest.TestCase):
         seq[18],seq[61]=seq[61],seq[18]
         with self.assertRaises(AssertionError): gate_routes(seq)
 
+    def test_source_operand_permutations(self):
+        from ffn_hcu_number import CASES,READ,permutation,change
+        for part,groups in READ.items():
+            for k in ("idle4","slots4up","phase0","phase1","phase2","phase3"):
+                lut=permutation(part,k)
+                undo={b:a for a,b in lut.items()}
+                self.assertEqual(len(lut),len(undo))
+                for g in groups:
+                    s=f"ds_read2st64_b64 v[{g}:{g+3}], v71 offset1:16"
+                    self.assertEqual(change(change(s,lut),undo),s)
+                if k.startswith("phase"):
+                    self.assertEqual([lut[groups[j]] for j in (1,2,5,6)],
+                                     list(range(groups[-1]-12+CASES[k],groups[-1]+4+CASES[k],4)))
+        with self.assertRaises(AssertionError):
+            change("ds_read_b128 v[13:16], v4",{15:20})
+
     def test_stripe_addresses(self):
         import operator
         from ffn_hcu_stripes import convert,certify,coord
