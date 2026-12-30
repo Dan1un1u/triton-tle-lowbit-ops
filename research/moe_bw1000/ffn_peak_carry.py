@@ -215,6 +215,9 @@ def exchange(a,packet,choice,handles=None,poison=False):
         if handles is not None: handles[kind]=rec["gate"]
         c,s=ops.encode(h,handles)
         return c,s,None,None,h
+    if kind in ("all128","one","local","joint"):
+        from ffn_fold_gate import packed
+        return packed(a,packet,kind,handles,poison)
     oracle=kind in KNOWN
     c=torch.empty_like(a["mid"])
     s=a["scale"] if oracle else torch.empty_like(a["scale"])
@@ -248,9 +251,12 @@ def audit(data,packet,ref,choice,out,poison=False):
     kind,channel,width=choice
     c,s,peak,mark,h=out
     assert torch.equal(c,data["mid"]) and torch.equal(s.view(torch.int32),data["scale"].view(torch.int32))
-    if kind in ("base","issue"):
+    if kind in ("base","issue","all128","one"):
         assert torch.equal(h.view(torch.int16),ref.view(torch.int16))
         return 0
+    if kind in ("local","joint"):
+        assert h is None and peak is None and mark is None
+        return 65536*6
     if channel:
         if channel==3:
             assert torch.equal(peak.view(torch.float32),ref.abs().amax(dim=1).float())
@@ -281,9 +287,13 @@ def study(paths,report,args,load,oracle,check):
     from ffn_issue_live import TWO_SLOT,CONTROL
     assert args.burst==3
     active=args.peak_carry=="real"
+    owner=args.peak_carry=="owner"
     spec=ACTIVE if active else DIRECT
+    if owner:
+        from ffn_fold_gate import OWNER
+        spec=OWNER
     if active: assert not any(c[0] in KNOWN for c in spec.values())
-    report.update(diagnostic=True,stage="M218" if active else "M217",spec=spec,
+    report.update(diagnostic=True,stage="M221" if owner else "M218" if active else "M217",spec=spec,
                   oracle_only=[n for n,v in spec.items() if v[0] in KNOWN],
                   possible_panel_rows=65536*6,paired_windows=["gate_encode","from_topk"])
     for path in paths:
@@ -298,13 +308,14 @@ def study(paths,report,args,load,oracle,check):
         ptr={}
         for key,cfg in spec.items():
             vals=[]
-            for _ in range(7 if active and cfg[1] else 1):
+            repeat=(active and cfg[1]) or (owner and key not in ("base","issue"))
+            for _ in range(7 if repeat else 1):
                 out=exchange(a,packet,cfg,ptr,True)
                 vals.append(audit(d,packet,product,cfg,out,True))
                 row["memory_bytes"][key]=sum(v.element_size()*v.numel() for v in out if v is not None)
                 c,s=out[:2]
                 del out
-            if active and cfg[1]:
+            if repeat:
                 graph=torch.cuda.CUDAGraph()
                 torch.cuda.synchronize()
                 with torch.cuda.graph(graph):

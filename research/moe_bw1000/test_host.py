@@ -158,6 +158,19 @@ class AuditTest(unittest.TestCase):
         seq[18],seq[61]=seq[61],seq[18]
         with self.assertRaises(AssertionError): gate_routes(seq)
 
+    def test_bf16_row_pairing(self):
+        # Every 16-bit pattern transports exactly. Signed zeros differ.
+        src=list(range(65536))
+        raw=[(x&0xffff)|((65535-x)<<16) for x in src]
+        self.assertEqual([x&65535 for x in raw],src)
+        self.assertEqual([x>>16 for x in raw],src[::-1])
+        # For finite BF16 values, unsigned magnitude compares as bits.
+        import struct
+        val=lambda x:struct.unpack("<f",struct.pack("<I",x<<16))[0]
+        self.assertTrue(all(val(x)<val(x+1) for x in range(0x7f7f)))
+        cols=[j*128+t+64*h for j in range(6) for t in range(64) for h in range(2)]
+        self.assertEqual(sorted(cols),list(range(768)))
+
     def test_source_operand_permutations(self):
         from ffn_hcu_number import CASES,READ,permutation,change
         for part,groups in READ.items():
