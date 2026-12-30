@@ -1,8 +1,19 @@
 # BW1000 MoE 开发入口
 
-[M140 的成绩与限制](RESULTS.md) · [张量和代码位置](DATAFLOW.md) · [主要瓶颈](PROFILE.md)
+[M183 的成绩与限制](M183_RESULTS.md) · [M140 历史对照](RESULTS.md) · [张量和代码位置](DATAFLOW.md) · [主要瓶颈](PROFILE.md)
 
 使用单卡、TP=1、并发 1、32K 输入、8K 分块、128 输出、禁前缀复用和 FULL_DECODE_ONLY。每请求有 4×48 个 Prefill 层块和 127 步 Decode 重放。本文是研究复跑说明，正式交接仍用 [S296](../bw1000_pv/S296_HANDOFF.md)。
+
+## 本机先核对已保存的证据
+
+在包含研究记录的分支根目录，用 Python 3.10 及以上版本执行。无需模型或加速卡。
+
+~~~bash
+python3 -B research/moe_bw1000/research_check.py --through primary
+python3 -B research/moe_bw1000/test_research_check.py
+~~~
+
+工具按 M183 的注册记录核对实测代码、单算子和模型派发、逐层取值、题组和统计口径。从旧检出的裸推理源码启动会缺少正式评测后才生成的证据。检查器会拒绝缺失证据和不同批次的混用。脱敏汇总只能验证各记录之间的一致性。要重算逐题分数、逐位差异和时延，仍需在设备端执行下面的流程。
 
 ## 两个源码目录
 

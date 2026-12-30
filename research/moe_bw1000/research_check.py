@@ -1,0 +1,186 @@
+"""Reconcile the public M183 MoE evidence on a CPU with Python 3.10+.
+
+These checks tie records to one execution identity. They cannot replace a
+replay of the private data. No report is produced from partial evidence
+unless an explicit --through stage is requested.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from statistics import fmean
+
+from evidence_review import bind, near
+from milestone import combine, timings, vendor
+from study_protocol import stamp
+
+STAGES = ("fixed", "primary", "independent", "rebuild")
+ARM = "p_top8+cross"
+RECIPE = ARM.split("+")[0]
+
+
+def audit_operator(lock, fixed, op, dec, co, elf):
+    identity = lock["identity"]
+    assert identity["candidate"] == ARM and identity["decode_pair"] == "rgt"
+    assert identity["packing"] == [16, 64] and identity["packed_decode"] == 164
+    assert lock["allowed_capture_pairs"] == 1
+    assert fixed["source"] == lock["precheck"]["fixed"]
+    assert fixed["proof"] == identity["op"]
+    assert fixed["commit"] == identity["source"] == elf["source"]
+    assert elf["record"] == identity["shared"] and elf["verified"]
+    assert fixed["bus"] == lock["precheck"]["bus"] == elf["bus"]
+    merged = {}
+    for tag, report in (("op", op), ("decode", dec), ("shared", co)):
+        assert report["sha256"] == identity[tag]
+        assert report["study"] == fixed["commit"] and report["bus"] == fixed["bus"]
+        assert report["fixture"] == op["fixture"]
+        for k, v in report["libraries"].items():
+            assert merged.setdefault(k, v) == v
+    assert merged == identity["hip"]
+    assert dec["checks"]["rgt"] == [0] * 12 and co["checks"]["forward_p"] == [0] * 8
+    b = op["binaries"]
+    assert stamp({"s296": b["s296"], ARM: b[RECIPE]}) == identity["code"]
+    assert b[RECIPE] == b["p_u1"] and op["reference"] == b["s296"]
+    audit = fixed["projection_audit"]
+    assert audit["arm"] == ARM and audit["binaries"] == b[RECIPE]
+    assert audit["pitch"] == {"calls": 192, "stride": 2112}
+    assert audit["down_panel"] == {"calls": 192, "mode": 60}
+    assert audit["selection"] == dict(variant=8, calls=192, checked=192, sha256=merged["ffn_top8"])
+    seen = audit["verified"]
+    assert audit["calls"] == seen["launches"] == 192 and seen["untimed"]
+    assert seen["route_elements"] == 192 * 65536
+    assert seen["gate_elements"] == seen["route_elements"] * 768
+    assert seen["down_elements"] == seen["route_elements"] * 2048
+    assert seen["bit_differences"] == 0
+    assert all(v == b["s296"][k] for k, v in seen["reference"].items())
+    capture = fixed["decode_capture"]
+    assert capture["shared_dw"] == identity["shared"]
+    assert capture["decode_validation"] == identity["decode"]
+    assert capture["packing"]["panel"] == identity["packing"]
+    overrides = capture["overrides"]
+    assert stamp(overrides) == identity["overrides"]
+    assert overrides["gate"]["layout"] == 87 and overrides["gate"]["kernel_mode"] == 13
+    assert overrides["tail"]["mode"] == 164
+    for key, lib in (("gate", "ffn_product"), ("tail", "ffn_tail")):
+        assert overrides[key]["library"] == merged[lib] == elf["binary"][lib]["library"]
+    checks = op["site_checks"]
+    assert set(checks) == {"0", "60", "120", "191"}
+    assert all(d["checks"][RECIPE]["exact"] and d["timed_output_exact"] for d in checks.values())
+    peak = max(d["checks"][RECIPE]["output_l2"] for d in checks.values())
+    assert 0 <= peak < .01 and vendor(op, RECIPE)
+    return peak
+
+
+def audit_observer(lock, dev, witness):
+    assert witness["verified"] and witness["timing_ineligible"] and witness["development_only"]
+    assert dev["source"] == witness["timed_receipt"] == lock["precheck"]["development"]
+    assert witness["observer_commit"] == witness["timed_commit"] == lock["identity"]["source"]
+    assert witness["identical_projection_binaries"] and witness["identical_overrides"]
+    assert not witness["changed_overlay"]
+    assert witness["prompts"] == dev["arms"][ARM]["same_as_s296"] == 16
+    assert witness["replays"] == dev["replays"] == 127 and witness["layers"] == 48
+    assert witness["comparisons"] == 16 * 48 * 127
+    assert set(witness["unequal_words"]) == set(witness["matched_fields"])
+    assert len(witness["matched_fields"]) == 10 and not any(witness["unequal_words"].values())
+
+
+def audit_panel(lock, agg, blocks, panel):
+    arm = bind(lock, agg, blocks, panel)
+    assert arm == ARM and agg["bus"] == lock["precheck"]["bus"]
+    stats = agg["summary"]
+    assert stats["same_sequences"] == 384 and agg["sequence_test"]
+    native = stats["pairs"][arm + "_vs_native"]["tasks"]["all"]
+    versus = stats["pairs"][arm + "_vs_s296"]
+    assert versus["identical_128"] == 384
+    assert stats["arms"][arm]["tasks"] == stats["arms"]["s296"]["tasks"]
+    assert len(stats["shards_ms"]) == 6
+    saved = versus["speed"]["wall_s"]
+    near(fmean(stats["shards_ms"]), saved["saved_ms"])
+    speed = stats["pairs"][arm + "_vs_bf16"]["speed"]["wall_s"]
+    block = blocks["controls"]["bf16"]["seconds"]["wall_s"]
+    return dict(ratio=speed["ratio"], paired_ci95=speed["ratio_ci95"],
+                block_ci95=block["ratio_block_ci95"], saved_ms=saved["saved_ms"],
+                positive_by_shard=min(stats["shards_ms"]) > 0,
+                positive_ci=saved["saved_ci95_ms"][0] > 0,
+                point_meets_target=speed["ratio"] >= lock["target"],
+                both_lower_bounds_meet_target=min(speed["ratio_ci95"][0],
+                   block["ratio_block_ci95"][0]) >= lock["target"],
+                native_delta_pp=100 * native["delta"],
+                native_lower95_pp=100 * native["ci95"][0], same_outputs=384)
+
+
+def registration_sha(lock):
+    # tally.save writes one JSON line in insertion order. The formal protocol
+    # uses a different canonical digest for content comparisons.
+    raw = json.dumps(lock, allow_nan=False) + "\n"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def audit_replica(lock, op, primary, clean, solo):
+    identity = lock["identity"]
+    assert clean["verified"] and clean["identical_archives"]
+    assert clean["recipe"] == RECIPE and clean["mode"] == "164"
+    assert clean["tensors"]["archives"] == 6 and clean["tensors"]["different"] == 0
+    assert clean["identity"]["ref"]["source"] == identity["s296"]
+    assert clean["identity"]["study"]["source"] == identity["source"] == solo["source"]
+    assert clean["identity"]["study"]["tree"] == identity["checkout_tree"]
+    assert clean["identity"]["study"]["raw_sha256"] == identity["raw_sha256"]
+    assert clean["first"] == clean["second"] and clean["first"]["decode_sites"] == 508
+    assert clean["libraries"] == identity["hip"] and clean["binaries"] == op["binaries"][RECIPE]
+    for key, k in (("op", "op"), ("dec", "decode"), ("co", "shared")):
+        first, second = clean["records"][key]
+        assert first == identity[k] and second != first
+    assert solo["name"] == ARM and solo["graph_replays"] == 127
+    assert solo["proof"] == identity["op"]
+    assert solo["binding"] == dict(registration=registration_sha(lock), primary=solo["paired_sha256"],
+                                    identity=stamp(identity), count=384)
+    assert solo["packing"]["per_layer"] and solo["packing"]["extra_allocated"] == 0
+    assert solo["single_copy"]["copies"] == 1
+    assert not solo["single_copy"]["allow_recover_in_timing"]
+    compared = solo["checked"]
+    for arm in ("paired", "standalone"):
+        r = compared[arm]
+        assert r["n"] == r["identical_to_s296"] == 384 and r["bus"] == primary["bus"]
+        for task, hits in r["correct"].items():
+            assert hits == primary["summary"]["arms"][ARM]["tasks"][task]["hits"]
+    for name, value in compared["paired"]["mean_ms"].items():
+        near(value, primary["summary"]["arms"][ARM]["times"][name]["mean"] * 1000)
+    return compared["standalone"]["mean_ms"]
+
+
+def check(directory, through="rebuild"):
+    if not __debug__:
+        raise RuntimeError("run without -O")
+    def read(tag):
+        return json.loads((directory / (tag + ".json")).read_bytes())
+    def get(tail):
+        return read("m183r" + tail)
+    lock, fixed, op, trace = map(get, ("selection", "ab", "op-op", "ab-timing"))
+    peak = audit_operator(lock, fixed, op, get("dec-op"), get("co-op"), get("co-elf"))
+    audit_observer(lock, get("dev"), read("m191-witness"))
+    t = timings(fixed, trace)
+    out = dict(through=through, source=t["study"], candidate=ARM, peak_l2=peak,
+               fixed_saved_ms=t["saved_ms"]["fixed_mean_ms"],
+               prefill_layer_chunks=192, observed_decode_layer_steps=16 * 48 * 127)
+    if through == "fixed":
+        return out
+    p = get("d-aggregate")
+    out["primary"] = audit_panel(lock, p, get("drobust"), "primary")
+    if through == "primary":
+        return out
+    out["independent"] = audit_panel(lock, get("x-aggregate"), get("xrobust"), "independent")
+    if through == "independent":
+        return out
+    assert through == "rebuild"
+    result = combine(fixed, trace, op, get("-pmc"), get("-dpmc"))
+    assert result == get("-accounting")
+    out["clean_single_ms"] = audit_replica(lock, op, p, get("rebuild"), get("deploy"))
+    return out
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evidence", type=Path, default=Path(__file__).with_name("evidence"))
+    parser.add_argument("--through", choices=STAGES, default="rebuild")
+    args = parser.parse_args()
+    print(json.dumps(check(args.evidence, args.through), indent=2, allow_nan=False))
