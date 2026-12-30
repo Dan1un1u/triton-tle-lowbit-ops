@@ -295,6 +295,8 @@ def main():
     parser.add_argument("--known-scale",action="store_true",help="Ineligible projection with a recorded future row scale")
     parser.add_argument("--consumer-quant",action="store_true",help="M205. Separate a Down-side quantizer from free-scale bounds")
     parser.add_argument("--distributed-encode",action="store_true",help="M210. Delayed whole-row consumers with bounded drain")
+    parser.add_argument("--peak-carry",choices=("oracle","real"),
+                        help="M217/218. Producer-scale diagnostic or bounded previous-panel encoding")
     parser.add_argument("--self-read",action="store_true",help="M212. Reuse local matrix fragments after publication")
     parser.add_argument("--lane-store",action="store_true",help="M213. Separate memory and LDS order for self reads")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
@@ -518,6 +520,12 @@ def main():
         return
     if args.gate_layout or args.alignment:
         from ffn_gate_layout import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.peak_carry:
+        assert not (args.decode or args.pmc or args.distributed_encode or args.compiler_pair
+                    or args.known_scale or args.consumer_quant or args.self_read or args.lane_store)
+        from ffn_peak_carry import study
         study(paths,report,args,load,oracle,check)
         return
     if args.self_read or args.lane_store:
