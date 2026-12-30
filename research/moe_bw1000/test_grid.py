@@ -98,4 +98,22 @@ class TestGrid(unittest.TestCase):
             with self.assertRaises(AssertionError): review.validate(p,"id",broken)
 
 
+class Libraries(unittest.TestCase):
+    def test_decode_join(self):
+        a=dict(libraries=dict(ffn_route="1",ffn_top8="2"),bus=7,index="input")
+        d=dict(libraries=dict(ffn_rank="3",ffn_tail="4"),bus=7,index="input",
+               compact=dict(gate=13,mode=164,library="5"))
+        plan=dict(decode_checked=d,proof=dict(libraries={**a["libraries"],**d["libraries"],"ffn_product":"5"}))
+        self.assertEqual(review.libraries(plan,a),plan["proof"]["libraries"])
+        for key in [*plan["proof"]["libraries"],"unknown"]:
+            altered=deepcopy(plan)
+            altered["proof"]["libraries"][key]="bad"
+            with self.assertRaises(AssertionError):review.libraries(altered,a)
+        for key in ("gate","mode","library"):
+            altered=deepcopy(plan)
+            altered["decode_checked"]["compact"][key]=0
+            with self.assertRaises(AssertionError):review.libraries(altered,a)
+        with self.assertRaises(AssertionError):review.libraries(plan,dict(a,index="mixed"))
+
+
 if __name__=="__main__": unittest.main()

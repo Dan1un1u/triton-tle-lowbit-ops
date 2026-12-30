@@ -12,6 +12,20 @@ from ffn_duet_live import IMAGE as DOWN
 from ffn_compiler_ab import code_hash
 
 
+def libraries(plan,lab):
+    # The integrated launcher adds the two Decode libraries from the chain
+    # proof and the third one from the compact 13/164 proof.
+    d=plan["decode_checked"]
+    assert all(d[k]==lab[k] for k in ("bus","index"))
+    assert set(lab["libraries"])=={"ffn_route","ffn_top8"}
+    assert set(d["libraries"])=={"ffn_rank","ffn_tail"}
+    hand=d["compact"]
+    assert hand["gate"]==13 and hand["mode"]==164
+    merged={**lab["libraries"],**d["libraries"],"ffn_product":hand["library"]}
+    assert merged==plan["proof"]["libraries"]
+    return merged
+
+
 def proof(job,first,second):
     p=read(job/"ffn-plan.json")
     q=read(job/"requests.json")
@@ -25,7 +39,7 @@ def proof(job,first,second):
     a,b=[read(d/"ffn-lab.json") for d in (first,second)]
     assert c==control(a,b,records[2]["evidence"])
     assert a["contracts"]==p["overlay"]
-    assert p["proof"]["libraries"]==a["libraries"]
+    libraries(p,a)
     for name,value in p["proof"]["binaries"].items():
         assert value==a["binaries"][name.removesuffix("+cross")]
     assert all(digest(job/k)==h for k,h in p["overlay"].items())
