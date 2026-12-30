@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False):
+def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -83,7 +83,11 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
     assert sum((lead,stretch,issue,bank))<=1
-    if depth:
+    if slice_ir:
+        from ffn_hcu_banks import SLICE,edit as schedule
+        assert bank and not (publish or carry or depth)
+        keys=tuple(SLICE)
+    elif depth:
         from ffn_hcu_banks import DEPTH,edit as schedule
         assert bank and not (publish or carry)
         keys=tuple(DEPTH)
@@ -160,13 +164,16 @@ def generate(tmp,lead=False,stretch=False,issue=False,bank=False,publish=False,c
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False):
+def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=False,carry=False,depth=False,slice_ir=False):
     from moe_next import binary_id
     from ffn_hcu_lead import LEADS
     from ffn_hcu_stretch import MODE
     from ffn_hcu_issue import ISSUE
     from ffn_hcu_banks import BANKS,PUBLISH,SINGLE
     assert not publish or bank
+    if slice_ir:
+        assert bank and not (publish or carry or depth)
+        from ffn_hcu_banks import SLICE as BANKS
     if depth:
         assert bank and not (publish or carry)
         from ffn_hcu_banks import DEPTH as BANKS,unroll
@@ -190,6 +197,7 @@ def reproduce(jit,cert,lead=False,stretch=False,issue=False,bank=False,publish=F
         if publish: flag=["publish"]
         if carry: flag=["carry"]
         if depth: flag=["depth"]
+        if slice_ir: flag=["slice"]
         subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+flag,check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
@@ -247,6 +255,7 @@ def controls(record,d,report):
 
 if __name__=="__main__":
     args=sys.argv[2:]
-    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"])
+    assert args in ([],["lead"],["stretch"],["issue"],["bank"],["publish"],["carry"],["depth"],["slice"])
     generate(Path(sys.argv[1]),args==["lead"],args==["stretch"],args==["issue"],
-             args in (["bank"],["publish"],["carry"],["depth"]),args==["publish"],args==["carry"],args==["depth"])
+             args in (["bank"],["publish"],["carry"],["depth"],["slice"]),args==["publish"],args==["carry"],
+             args==["depth"],args==["slice"])

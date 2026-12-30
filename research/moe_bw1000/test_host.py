@@ -134,9 +134,9 @@ class AuditTest(unittest.TestCase):
                     self.assertGreaterEqual(f(peak)/step,102.)
 
     def test_panel_prefetch(self):
-        from ffn_hcu_banks import BANKS,PUBLISH,DEPTH,schedule,move
+        from ffn_hcu_banks import BANKS,PUBLISH,DEPTH,SLICE,schedule,move
         for size in (12,32):
-            for key,(slots,distance,_,_) in (BANKS|PUBLISH|DEPTH).items():
+            for key,(slots,distance,_,_) in (BANKS|PUBLISH|DEPTH|SLICE).items():
                 rows=schedule(size,key)
                 self.assertEqual([v[2] for v in rows],[i%slots for i in range(size-1)])
                 self.assertEqual([v[1][0] for v in rows if v[1]],list(range(distance,size)))
@@ -145,6 +145,39 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(sum(v[1] is not None for v in rows)+distance-1,size-1)
         self.assertEqual(move("v[75:78], v75, s[4:7]",75,123),"v[123:126], v123, s[4:7]")
         self.assertEqual(move("v75, v[94:95]",90,137),"v75, v[141:142]")
+
+    def test_activation_lds_staging(self):
+        from ffn_hcu_slice import KEYS,DOT,page,shifted
+        from ffn_hcu_banks import publish
+        wait="s_waitcnt lgkmcnt(0)"
+        gate="s_barrier"
+        reads=["ds_read2st64_b64 v[103:106], v85 offset0:%d offset1:%d"%(i,i+4)
+               for i in (32,0,16,40,32,0,16,40)]
+        x=["ds_write_b64 v72, v[90:91] offset:16384","ds_write_b64 v75, v[92:93] offset:16384"]
+        w=["ds_write2st64_b64 v72, v[94:95], v[98:99] offset1:16",
+           "ds_write2st64_b64 v75, v[96:97], v[100:101] offset1:16"]
+        dots=[DOT+"v%d"%i for i in range(8)]
+        for n in (12,32):
+            self.assertEqual((page(0,n),page(n-1,n)),(0,0))
+            for key in KEYS:
+                bank=0
+                for i in range(n-1):
+                    d=3 if i<n-2 else 0
+                    base=[wait,gate,*reads,wait,wait,gate]
+                    stores=[f"s_waitcnt vmcnt({d})",*w,*x] if n==12 else [
+                        f"s_waitcnt vmcnt({d+2})",*x,f"s_waitcnt vmcnt({d})",*w]
+                    publish(base,stores,dots,True)
+                    ops=shifted(base,key,i,n,d)
+                    self.assertEqual(sum("offset0:48 " in s or "offset0:56 " in s for s in ops),4*bank)
+                    fence=ops.index(gate,2)
+                    self.assertGreater(ops.index(w[0]),fence)
+                    update=next(j for j,s in enumerate(ops) if s.startswith("ds_write_b64"))
+                    early=key not in ("xorder","xping") and i<n-2
+                    self.assertEqual(update<fence,early)
+                    other=int("offset:24576" in ops[update])
+                    if early: self.assertNotEqual(other,bank)
+                    bank=other
+                self.assertEqual(bank,0)
 
     def test_distributed_issue_keeps_matrix_order_and_waits(self):
         from ffn_hcu_banks import publish, DOT

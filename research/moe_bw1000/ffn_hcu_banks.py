@@ -8,6 +8,7 @@ import hashlib
 import re
 
 from ffn_hcu_issue import BRANCH, DOT, registers, verify
+from ffn_hcu_slice import KEYS as SLICE_KEYS, shifted
 
 SIGNATURE={
     "gate":("159dc7f0f4ef052d384ad4f43c48410b230e52edde3d8c66dae9d4dd396c15b6",90,137,32),
@@ -27,6 +28,8 @@ PUBLISH={"original":BANKS["original"],"local":(1,1,10,False),
          "after_read":BANKS["after_read"],"publish8":(2,2,10,"stream8"),
          "publish16":(2,2,10,"stream16")}
 SINGLE={"local","local_stream"}
+SLICE={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
+       **dict.fromkeys(SLICE_KEYS,PUBLISH["publish8"])}
 DEPTH={"original":BANKS["original"],"publish8":PUBLISH["publish8"],
        "unroll4":PUBLISH["publish8"],"slots4":(4,2,10,"stream8"),
        "delay3":(4,3,10,"stream8"),"delay4":(4,4,10,"stream8"),
@@ -38,6 +41,7 @@ def unroll(key):
 
 
 def recipe(key):
+    if key in SLICE_KEYS: return SLICE[key]
     if key in DEPTH: return DEPTH[key]
     return PUBLISH[key] if key in PUBLISH else BANKS[key]
 
@@ -168,6 +172,8 @@ def edit(text,name,key):
                  barrier_pairs=n-1,main_mmac=32*(n-1),extra_registers=(banks-1)*12,
                  prefetch_after=place,overlap=overlap)
     if key=="original": return text,details
+    if key in SLICE_KEYS:
+        details.update(x_schedule=key,x_pages=1 if key=="xorder" else 2)
     if key in SINGLE:
         body=single_order(ops,overlap)
         lines[i+1:end+1]=["\t"+x+"\n" for x in body]
@@ -207,6 +213,8 @@ def edit(text,name,key):
                 x="s_waitcnt vmcnt("+str(prior+depth)+")"
             stores.append(x)
         publish(body,stores,[ops[j] for j in delayed],isinstance(overlap,str))
+        if key in SLICE_KEYS:
+            body=shifted(body,key,index,n,depth)
         assert [x for x in body if x.startswith(DOT)]==[x for x in ops if x.startswith(DOT)]
         assert sum(x.startswith(DOT) for x in body)==32
         assert body.count("s_barrier")==2

@@ -228,6 +228,7 @@ def main():
     parser.add_argument("--publish-ir",action="store_true",help="M189. Separate DS read order from K64 lookahead and end-of-loop issue")
     parser.add_argument("--carry-ir",action="store_true",help="M193. Rotate register-only dots into next LDS read group")
     parser.add_argument("--depth-ir",action="store_true",help="M198. Separate issue distance from live registers and loop size")
+    parser.add_argument("--slice-ir",action="store_true",help="M199. Alternate two X panels within unchanged 32 KiB LDS")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -354,6 +355,7 @@ def main():
     if args.publish_ir: assert args.bank_ir
     if args.carry_ir: assert args.bank_ir and not args.publish_ir
     if args.depth_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir)
+    if args.slice_ir: assert args.bank_ir and not (args.publish_ir or args.carry_ir or args.depth_ir)
     if args.device_choice: assert args.forward_product and not args.schedule_tail
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode
