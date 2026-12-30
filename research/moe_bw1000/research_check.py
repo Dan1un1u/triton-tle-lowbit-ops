@@ -308,6 +308,8 @@ def check(directory, through="rebuild", prefix="m183r"):
     if through == "independent":
         return out
     assert through == "rebuild"
+    from flow import bind_hip
+    bind_hip(get("-dpmc")["projection"],get("co-elf"))
     result = combine(fixed, trace, op, get("-pmc"), get("-dpmc"))
     assert result == get("-accounting")
     rebuilt = {key: get("c" + key + "-op") for key in ("op", "dec", "co")}

@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
+from ffn_elf_capacity import unpack
 import tempfile
 
 
@@ -20,29 +20,6 @@ def digest(raw):
 
 def read(path):
     return json.loads(path.read_bytes())
-
-
-def unpack(lib,folder):
-    def run(*cmd):
-        return subprocess.check_output(cmd,cwd=folder,text=True)
-    run("llvm-objcopy","--dump-section=.hip_fatbin=bundle",str(lib.resolve()),"copy")
-    names=run("clang-offload-bundler","--type=o","--list","--input=bundle").splitlines()
-    arch,=[s for s in names if s.startswith("hip") and "--gfx936" in s]
-    run("clang-offload-bundler","--type=o","--unbundle","--input=bundle",
-        "--targets="+arch,"--output=image")
-    image=(folder/"image").read_bytes()
-    assert image[:4]==b"\x7fELF"
-    sections=run("llvm-readelf","-SW","image")
-    m=re.search(r"\]\s+\.text\s+PROGBITS\s+(\w+)\s+(\w+)",sections)
-    delta=int(m[2],16)-int(m[1],16)
-    entries={}
-    for line in run("llvm-readelf","-sW","image").splitlines():
-        words=line.split()
-        if len(words)==8 and words[3]=="FUNC" and words[6]!="UND":
-            addr,n=int(words[1],16),int(words[2])
-            if n:entries[words[-1]]=(addr,n)
-    return dict(target=arch,image=image,offset=delta,symbols=entries,
-                meta=run("llvm-readelf","--notes","image"),dis=run("llvm-objdump","-d","image"))
 
 
 def analyze(blob,part):

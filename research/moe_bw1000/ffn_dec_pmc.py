@@ -210,6 +210,9 @@ def study(cases,paths,plan,r,args):
     if packed: result.update(packed_mode=extra,layout=layout)
     if extra==164:
         result.update(packed_mode=64,product_mode=164,product_gate=13,poison_checks=12)
+        from ffn_elf_capacity import linked
+        torch.cuda.synchronize()
+        result["ceilings"]=linked(libs)
     def save(): Path("ffn-dec-pmc.json").write_text(json.dumps(result,allow_nan=False)+"\n")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
         folder=Path(tmp)

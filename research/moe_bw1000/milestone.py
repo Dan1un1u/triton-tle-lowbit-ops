@@ -114,6 +114,10 @@ def replay(op,pmc,arm):
                 read_MiB=node["read_MiB"],write_MiB=node["write_MiB"],device_GBs=node["GBs"],
                 logical_GBs=(rd+wr)/node["us"]/1000,resources=res,
                 waves=node["waves"],cache_hit_fraction=node.get("tcc_hit_fraction"))
+            if "ceiling" in node:
+                cap=node["ceiling"]
+                assert cap["program"]==node["sha256"] and cap["grid_waves"]==val["waves"]
+                val["ceiling"]=cap
             if name in ("gate","down"):
                 useful=(4 if name=="gate" else 2)*R*D*H
                 val["useful_TOPs"]=useful/node["us"]/1e6

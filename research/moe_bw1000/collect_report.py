@@ -64,6 +64,7 @@ def records(root,prefix,through):
     profile=tally.read(job("pmc")/"ffn-pmc.json")
     out["-pmc"]=flow.candidates(tally.read(job("op")/files["op"]),profile)
     out["-dpmc"]=flow.decode_metrics(tally.read(job("dpmc")/"ffn-dec-pmc.json"),profile)
+    flow.bind_hip(out["-dpmc"]["projection"],out["co-elf"])
     out["-accounting"]=milestone.combine(fixed,trace,out["op-op"],out["-pmc"],out["-dpmc"])
     loads=["op","ab","nat","witness","one","onenat"]
     if through!="fixed":

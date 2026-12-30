@@ -108,6 +108,34 @@ def facts(lab,profile=None,trace=None):
     return out
 
 
+def ceiling(info,row):
+    """Bound concurrent waves by the installed code and by this launch's size.
+
+    The driver limit is per CU. A partly filled grid gives a smaller device
+    average bound. Neither number is an achieved, time-weighted occupancy.
+    """
+    assert info["threads"]==row["threads"] and info["threads"]%64==0
+    assert info["groups"]==row["grid"] and info["groups"]>0
+    assert info["lds"]==row.get("lds",0)   # only dynamic bytes for occupancy
+    assert info["waves_per_cu"]==info["blocks_per_cu"]*(info["threads"]//64)>0
+    assert info["symbol"] and len(info["program"])==64
+    grid=info["groups"]*(info["threads"]//64)
+    return dict(info,grid_waves=grid)
+
+
+def bind_hip(projection,elf):
+    """Reconcile profiler shapes, dynamic LDS and the exact linked HIP images."""
+    if not any("ceiling" in x for x in projection.values()):return
+    for key,lib,num in (("productgate","ffn_product","13"),("producttail","ffn_tail","164")):
+        node=projection[key]
+        cap=node["ceiling"]
+        binary=elf["binary"][lib]
+        item=binary["entries"][num]
+        assert cap["program"]==binary["device_elf"] and cap["symbol"]==item["symbol"]
+        assert cap["lds"]==0 and node["waves"]==cap["grid_waves"]
+        assert node["reported"]["lds"]==item["resources"]["group_segment_fixed_size"]
+
+
 def candidates(lab,profile):
     """Counter replay for exact projection variants. Use separate uninstrumented times."""
     assert lab["verified"] and profile["complete"]
@@ -121,6 +149,11 @@ def candidates(lab,profile):
         op,_,arm=name.partition("_")
         assert lab["binaries"][arm or "s296"][op]==row["code"]
         j=obs["kernels"][name]
+        if name in profile.get("ceilings",{}):
+            cap=ceiling(profile["ceilings"][name],row)
+            assert cap["program"]==row["code"]["sha256"] and cap["symbol"]==row["symbol"]
+            assert cap["grid_waves"]==j["waves"]
+            j["ceiling"]=cap
         us=case["parts"]["median_us"]["gate_swiglu" if name=="gate" else name]
         j.update(us=us,GBs=(j["read_MiB"]+j["write_MiB"])*MIB/us/1000,
                  sha256=row["code"]["sha256"])
@@ -177,6 +210,11 @@ def decode_metrics(rows,cal):
             effective_GBs=(rd+wr)*MIB/t/1000,useful_TOPs=mat*2/t/1e6,
             waves=points[0]["waves"],
             per_wave={n:st.fmean(a["per_wave"][n] for a in points) for n in points[0]["per_wave"]})
+        if key in rows.get("ceilings",{}):
+            cap=ceiling(rows["ceilings"][key],body[0])
+            for row in body:
+                assert row["symbol"] in cap["symbol"] and cap==ceiling(rows["ceilings"][key],row)
+            report["projection"][key]["ceiling"]=cap
     return report
 
 

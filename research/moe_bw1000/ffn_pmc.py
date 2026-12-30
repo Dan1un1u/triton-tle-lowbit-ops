@@ -43,6 +43,11 @@ def prepare(root,d,report):
         if reserve is not None:
             assert allocation==32768 and reserve==36864 and key.endswith("_36k")
             allocation=reserve
+        if "p_duet" in report["arms"] and key in ("gate","encode","down","gate_p_duet","encode_p_duet","down_p_duet"):
+            from ffn_elf_capacity import bound
+            info=bound(k,n,allocation)
+            assert info["program"]==code["sha256"]
+            report.setdefault("ceilings",{})[key]=info
         assert put(k.asm["hsaco"])==code["sha256"]
         assert not getattr(k.metadata,"global_scratch_size",0)
         if key in report["reference"]:
@@ -99,6 +104,7 @@ def profile(d,report):
         if "edge_timing" in report: record["edge_timing"]=report["edge_timing"]
         if "transport_validation" in report:record["transport_validation"]=report["transport_validation"]
         record["kernels"]=[{k:v for k,v in item.items() if k not in ("inputs","result")} for item in kernels]
+        if report.get("ceilings"):record["ceilings"]=report["ceilings"]
         launch=[sys.executable,"-B",str(Path(pmc.__file__).resolve()),"--replay",name]
         subprocess.run(launch,check=True,timeout=90)
         for label,counters in pmc.METRICS.items():
