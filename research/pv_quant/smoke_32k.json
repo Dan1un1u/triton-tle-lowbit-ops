@@ -1,0 +1,327 @@
+[
+  {
+    "mode": "reproduce",
+    "head": "da50adf38cbc701859799d27fc7a9af860fdbe3e",
+    "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+    "devices": "0,1",
+    "shard": 2,
+    "order": [
+      "block",
+      "bf16",
+      "native"
+    ],
+    "samples": 3,
+    "summary": {
+      "block": {
+        "prefill_s": 3.7028607359776893,
+        "decode_s": 1.8484519347548485,
+        "wall_s": 5.560545956715941,
+        "tpot_ms": 14.554739643738964,
+        "correct": 2,
+        "reruns": 0
+      },
+      "bf16": {
+        "prefill_s": 5.877834203342597,
+        "decode_s": 2.884340552613139,
+        "wall_s": 8.772109710921844,
+        "tpot_ms": 22.711342933961728,
+        "correct": 2,
+        "reruns": 0
+      },
+      "native": {
+        "prefill_s": 5.260352745652199,
+        "decode_s": 2.63450145162642,
+        "wall_s": 7.90326173727711,
+        "tpot_ms": 20.74410591831827,
+        "correct": 2,
+        "reruns": 0
+      }
+    },
+    "checks": {
+      "block": [
+        {
+          "domain": "hotpot",
+          "correct": true,
+          "input_hash": "4d4b25efa80785fb7fcf77fe0d78d3b5d50c59d2e1d8f1827ea8496a841880f4",
+          "wall_s": 5.562969608232379,
+          "reruns": 0
+        },
+        {
+          "domain": "squad",
+          "correct": true,
+          "input_hash": "da27633dbfad794609c11eb5fb1ab3c195f2e96de7e2b64ae2ed82954093ce55",
+          "wall_s": 5.563757199794054,
+          "reruns": 0
+        },
+        {
+          "domain": "lookup",
+          "correct": false,
+          "fields": 0.75,
+          "input_hash": "9539ee64b88e965a86a1387726ce75b01a66f242646f0424b8afbfb419bee29b",
+          "wall_s": 5.554911062121391,
+          "reruns": 0
+        }
+      ],
+      "block_tail": [
+        {
+          "rank": 0,
+          "layer": 24,
+          "median_ms": 15.456750392913818,
+          "l2": 3.1715284421807155e-05
+        },
+        {
+          "rank": 1,
+          "layer": 47,
+          "median_ms": 16.366008758544922,
+          "l2": 2.9320292014745064e-05
+        },
+        {
+          "rank": 0,
+          "layer": 36,
+          "median_ms": 15.845849990844727,
+          "l2": 3.6008637835038826e-05
+        },
+        {
+          "rank": 1,
+          "layer": 16,
+          "median_ms": 15.457849979400635,
+          "l2": 4.1506249544909224e-05
+        }
+      ],
+      "block_worker_counts": [
+        [
+          0,
+          127,
+          47,
+          192,
+          0
+        ],
+        [
+          1,
+          127,
+          47,
+          192,
+          0
+        ]
+      ],
+      "bf16": [
+        {
+          "domain": "hotpot",
+          "correct": true,
+          "input_hash": "4d4b25efa80785fb7fcf77fe0d78d3b5d50c59d2e1d8f1827ea8496a841880f4",
+          "wall_s": 8.796378586441278,
+          "reruns": 0
+        },
+        {
+          "domain": "squad",
+          "correct": true,
+          "input_hash": "da27633dbfad794609c11eb5fb1ab3c195f2e96de7e2b64ae2ed82954093ce55",
+          "wall_s": 8.802522795274854,
+          "reruns": 0
+        },
+        {
+          "domain": "lookup",
+          "correct": false,
+          "fields": 0.875,
+          "input_hash": "9539ee64b88e965a86a1387726ce75b01a66f242646f0424b8afbfb419bee29b",
+          "wall_s": 8.7174277510494,
+          "reruns": 0
+        }
+      ],
+      "native": [
+        {
+          "domain": "hotpot",
+          "correct": true,
+          "input_hash": "4d4b25efa80785fb7fcf77fe0d78d3b5d50c59d2e1d8f1827ea8496a841880f4",
+          "wall_s": 7.9157682079821825,
+          "reruns": 0
+        },
+        {
+          "domain": "squad",
+          "correct": true,
+          "input_hash": "da27633dbfad794609c11eb5fb1ab3c195f2e96de7e2b64ae2ed82954093ce55",
+          "wall_s": 7.911332888528705,
+          "reruns": 0
+        },
+        {
+          "domain": "lookup",
+          "correct": false,
+          "fields": 0.625,
+          "input_hash": "9539ee64b88e965a86a1387726ce75b01a66f242646f0424b8afbfb419bee29b",
+          "wall_s": 7.882684115320444,
+          "reruns": 0
+        }
+      ]
+    }
+  },
+  {
+    "mode": "compare-r4",
+    "head": "7838b9bfe48507063b51fe64eb0799062e54276c",
+    "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+    "devices": "2,3",
+    "shard": 2,
+    "order": [
+      "candidate",
+      "block"
+    ],
+    "samples": 3,
+    "summary": {
+      "candidate": {
+        "prefill_s": 4.091792058820526,
+        "decode_s": 1.868040453021725,
+        "wall_s": 5.969176823894183,
+        "tpot_ms": 14.708979945052953,
+        "correct": 2,
+        "reruns": 0
+      },
+      "block": {
+        "prefill_s": 3.7010715721795955,
+        "decode_s": 1.8491604086011648,
+        "wall_s": 5.560237609470884,
+        "tpot_ms": 14.560318177961928,
+        "correct": 2,
+        "reruns": 0
+      }
+    },
+    "checks": {
+      "candidate": [
+        {
+          "domain": "hotpot",
+          "correct": true,
+          "input_hash": "4d4b25efa80785fb7fcf77fe0d78d3b5d50c59d2e1d8f1827ea8496a841880f4",
+          "wall_s": 5.976723380386829,
+          "reruns": 0
+        },
+        {
+          "domain": "squad",
+          "correct": true,
+          "input_hash": "da27633dbfad794609c11eb5fb1ab3c195f2e96de7e2b64ae2ed82954093ce55",
+          "wall_s": 5.973836747929454,
+          "reruns": 0
+        },
+        {
+          "domain": "lookup",
+          "correct": false,
+          "fields": 0.125,
+          "input_hash": "9539ee64b88e965a86a1387726ce75b01a66f242646f0424b8afbfb419bee29b",
+          "wall_s": 5.956970343366265,
+          "reruns": 0
+        }
+      ],
+      "candidate_tail": [
+        {
+          "rank": 0,
+          "layer": 24,
+          "median_ms": 15.4579496383667,
+          "l2": 3.1715284421807155e-05
+        },
+        {
+          "rank": 1,
+          "layer": 47,
+          "median_ms": 16.368873596191406,
+          "l2": 2.9320292014745064e-05
+        },
+        {
+          "rank": 0,
+          "layer": 36,
+          "median_ms": 15.846397876739502,
+          "l2": 3.6008637835038826e-05
+        },
+        {
+          "rank": 1,
+          "layer": 16,
+          "median_ms": 15.453457832336426,
+          "l2": 4.1506249544909224e-05
+        }
+      ],
+      "candidate_worker_counts": [
+        [
+          0,
+          127,
+          47,
+          192,
+          192
+        ],
+        [
+          1,
+          127,
+          47,
+          192,
+          192
+        ]
+      ],
+      "block": [
+        {
+          "domain": "hotpot",
+          "correct": true,
+          "input_hash": "4d4b25efa80785fb7fcf77fe0d78d3b5d50c59d2e1d8f1827ea8496a841880f4",
+          "wall_s": 5.572512988001108,
+          "reruns": 0
+        },
+        {
+          "domain": "squad",
+          "correct": true,
+          "input_hash": "da27633dbfad794609c11eb5fb1ab3c195f2e96de7e2b64ae2ed82954093ce55",
+          "wall_s": 5.5693068243563175,
+          "reruns": 0
+        },
+        {
+          "domain": "lookup",
+          "correct": false,
+          "fields": 0.75,
+          "input_hash": "9539ee64b88e965a86a1387726ce75b01a66f242646f0424b8afbfb419bee29b",
+          "wall_s": 5.538893016055226,
+          "reruns": 0
+        }
+      ],
+      "block_tail": [
+        {
+          "rank": 0,
+          "layer": 24,
+          "median_ms": 15.457976818084717,
+          "l2": 3.1715284421807155e-05
+        },
+        {
+          "rank": 1,
+          "layer": 47,
+          "median_ms": 16.367636680603027,
+          "l2": 2.9320292014745064e-05
+        },
+        {
+          "rank": 0,
+          "layer": 36,
+          "median_ms": 15.847168922424316,
+          "l2": 3.6008637835038826e-05
+        },
+        {
+          "rank": 1,
+          "layer": 16,
+          "median_ms": 15.458613872528076,
+          "l2": 4.1506249544909224e-05
+        }
+      ],
+      "block_worker_counts": [
+        [
+          0,
+          127,
+          47,
+          192,
+          0
+        ],
+        [
+          1,
+          127,
+          47,
+          192,
+          0
+        ]
+      ]
+    },
+    "comparison": {
+      "tail_changes": [],
+      "model_changes": [],
+      "rotation": "h64",
+      "down_calls_per_rank": 192
+    }
+  }
+]

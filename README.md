@@ -1,5 +1,7 @@
 # Triton-TLE 低比特算子
 
+**天数智芯 BI-V150**　[full_block127 与 R4 Down 联合验证](research/pv_quant/README.md) 提供 W8A8 复跑、Attention 候选开发和可选 W4A4 专家 Down 对照。
+
 **910C Prefill Attention 开发**　从 [Orbit 融合版交接手册](research/ascend_910c/c8_orbit/README.md) 开始。使用 reproduce 复现封存版本，使用 develop 对照自己的候选。下方生产 C8 复跑仍保留。
 
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
