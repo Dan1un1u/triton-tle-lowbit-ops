@@ -1,0 +1,147 @@
+{
+ "bound": {
+  "stage": "M255",
+  "basis": "integer evaluation of stored FP32 scales, no GPU timing",
+  "all_zero": true,
+  "global_exponent": [
+   -118,
+   127
+  ],
+  "clamp": 1023,
+  "half_corrections": [
+   145,
+   146,
+   147,
+   148,
+   149,
+   176,
+   177,
+   178,
+   179,
+   209
+  ],
+  "witnesses": {
+   "local_word_range": [
+    1152,
+    31615
+   ],
+   "selected": 30226,
+   "signatures": {
+    "2043": 20230,
+    "2045": 9996
+   },
+   "last_delta_counts": {
+    "809": 1,
+    "1022": 127
+   }
+  },
+  "widths": {
+   "1": {
+    "lower_bits": 16,
+    "achievable_bits": 16,
+    "distinct_lower_bound": "60452",
+    "bytes_per_aligned_message": {
+     "1": 2,
+     "4": 4,
+     "8": 8,
+     "16": 16
+    }
+   },
+   "2": {
+    "lower_bits": 28,
+    "achievable_bits": 28,
+    "distinct_lower_bound": "246965936",
+    "bytes_per_aligned_message": {
+     "1": 4,
+     "4": 4,
+     "8": 8,
+     "16": 16
+    }
+   },
+   "4": {
+    "lower_bits": 51,
+    "achievable_bits": 51,
+    "distinct_lower_bound": "2060915583175904",
+    "bytes_per_aligned_message": {
+     "1": 7,
+     "4": 8,
+     "8": 8,
+     "16": 16
+    }
+   },
+   "8": {
+    "lower_bits": 96,
+    "achievable_bits": 96,
+    "distinct_lower_bound": "71759272373081998055995066304",
+    "bytes_per_aligned_message": {
+     "1": 12,
+     "4": 12,
+     "8": 16,
+     "16": 16
+    }
+   },
+   "16": {
+    "lower_bits": 185,
+    "achievable_bits": 185,
+    "distinct_lower_bound": "43500052064377366826360016306942093207761981723663583104",
+    "bytes_per_aligned_message": {
+     "1": 24,
+     "4": 24,
+     "8": 24,
+     "16": 32
+    }
+   },
+   "32": {
+    "lower_bits": 362,
+    "achievable_bits": 362,
+    "distinct_lower_bound": "7992961724907006047543349246901580419188614632818411766069178866813676456751428386628200275762416309158440704",
+    "bytes_per_aligned_message": {
+     "1": 46,
+     "4": 48,
+     "8": 48,
+     "16": 48
+    }
+   },
+   "64": {
+    "lower_bits": 715,
+    "achievable_bits": 715,
+    "distinct_lower_bound": "134962116407755448587746696119758137043560084004889419361014060310733284889419588480804790414074654495332768212388250265994619659871702904242670825137050226339347060579995388354883129616587206860355201250323820731904",
+    "bytes_per_aligned_message": {
+     "1": 90,
+     "4": 92,
+     "8": 96,
+     "16": 96
+    }
+   },
+   "128": {
+    "lower_bits": 1420,
+    "achievable_bits": 1420,
+    "distinct_lower_bound": "19256899421488509240593954532813987027889543472277683962537577572541576136294873057035619476901096340952726881290274575025592001887416374122554580170131580730696363210457149199876279297483538096279995156615461635826041653924135903239980874724537029432930188123531147559068741022819106383892694522932196928855908301505152125206189857481589721831464425320904344336862802942647438601071604042662138403829959940899136280748645858304",
+    "bytes_per_aligned_message": {
+     "1": 178,
+     "4": 180,
+     "8": 184,
+     "16": 192
+    }
+   }
+  }
+ },
+ "oracle": {
+  "signed_pairs": 64550400,
+  "step": "FP32 peak times rounded FP32 reciprocal 127",
+  "operation": "CPU FP32 divide and nearest even",
+  "mismatches": 0
+ },
+ "fields": {
+  "pivot_distance_pairs": 114688,
+  "sign_patterns": 2048
+ },
+ "messages": {
+  "seed": 255,
+  "fragments": 16600,
+  "within_window": 33162,
+  "zero_tail": 16662,
+  "changed_bf16_words": 225589,
+  "code_mismatches": 0
+ }
+}
