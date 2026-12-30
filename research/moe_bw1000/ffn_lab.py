@@ -520,7 +520,7 @@ def main():
         import ffn_round
         inv_table=ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
         from ffn_issue_live import JOINT
-        if args.lds_study in ("signed","blend") or args.gate_schedule in JOINT:
+        if args.lds_study in ("signed","blend","hints") or args.gate_schedule in JOINT:
             from ffn_signed_grid import audit
             report["signed_inverse"]=audit(inv_table)
         del inv_table

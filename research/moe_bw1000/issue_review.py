@@ -26,7 +26,7 @@ def measured(trials, name, ref):
     if ref is not None:
         z["from_two_slot"]=paired(ref,name)
         assert ref.endswith("publish8")
-        for suffix in ("delay4","offset5","fold","vacant","mirror","twin","window2","emitter","both2"):
+        for suffix in ("delay4","offset5","fold","vacant","mirror","twin","window2","emitter","both2","both4"):
             other=ref.removesuffix("publish8")+suffix
             if other in runs[0]:
                 z["from_"+suffix]=paired(other,name)
@@ -88,6 +88,16 @@ def compare(timing, profile):
         if list(proof["bank_schedule"])==list(SINGLE):
             assert set(inverse)<=nodes["down"].keys()
             assert len({nodes["down"][k]["code"] for k in inverse if k!="original"})==1
+        elif "write_gs" in nodes["gate"]:
+            from ffn_hcu_hints import CASES,MODES
+            from ffn_issue_live import JOINT
+            from ffn_duet_live import OPTIONS_BY_KEY
+            assert tuple(proof["bank_schedule"])==CASES
+            for label,tab in nodes.items():
+                assert tab["both4"]["code"]==(JOINT["both4"] if label=="gate" else OPTIONS_BY_KEY["only64"])[0]
+                assert len({tab[k]["code"] for k in ("both4",*MODES)})==len(MODES)+1
+                for k in MODES:
+                    assert tab[k]["residency_limit"]==tab["both4"]["residency_limit"]
         else:
             from ffn_hcu_blend import CASES
             assert tuple(proof["bank_schedule"])==tuple(CASES)
