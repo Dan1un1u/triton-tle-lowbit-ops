@@ -82,6 +82,33 @@ def _public(Input,Y,R:tl.constexpr):
     tl.store(Y+pos+512,_fast(c,m,o).to(tl.float32)*step[:,None])
 
 
+@triton.jit
+def _pair(Input,Y,R:tl.constexpr,ALIGNED:tl.constexpr,SHARED:tl.constexpr):
+    # Direct half-width and quarter-width reads. A one-row wave needs
+    # 16 and 8 bytes per lane per input, instead of three separate spans.
+    r=tl.program_id(0)*R+tl.arange(0,R)
+    u=tl.arange(0,512)
+    v=tl.arange(0,256)
+    if not ALIGNED:
+        u=u+256
+    else:
+        v=v+512
+    a=_slice(Input,r,u)
+    b=_slice(Input,r,v)
+    peak=tl.maximum(tl.max(tl.abs(a),1),tl.max(tl.abs(b),1))
+    step=peak*(1./127.)
+    s=tl.where(step>0.,step,1.)
+    if SHARED:
+        mult,bias=_factor(peak,s)
+        qa=_fast(a,mult,bias)
+        qb=_fast(b,mult,bias)
+    else:
+        qa=_part(a,s,1./s)
+        qb=_part(b,s,1./s)
+    tl.store(Y+r[:,None]*768+u[None,:],qa.to(tl.float32)*step[:,None])
+    tl.store(Y+r[:,None]*768+v[None,:],qb.to(tl.float32)*step[:,None])
+
+
 def certify(device):
     n=31744
     word=torch.empty(n,device=device,dtype=torch.float32)
@@ -100,7 +127,7 @@ def certify(device):
                 code=[binary_id(o) for o in (check,full)])
 
 
-def diagnostic(d,inp,ref,fp16,n,burst):
+def diagnostic(d,inp,ref,fp16,n,burst,lanes=False):
     assert inp.dtype==torch.float16 and inp.is_contiguous() and inp.shape==(65536,1536)
     domain=certify(inp.device)
     gate,up=inp.float().chunk(2,dim=1)
@@ -112,10 +139,12 @@ def diagnostic(d,inp,ref,fp16,n,burst):
     del gate,up,prod,q
     target=ref()
     stamp={}
-    def run(key,b,w,fast):
+    def run(key,b,w,fast,aligned=None):
         y=torch.empty((65536,768),dtype=inp.dtype,device=inp.device)
         opts=dict(num_warps=w,num_stages=1,enable_fp_fusion=False)
-        if fast:
+        if aligned is not None:
+            fn=_pair[(65536//b,)](inp,y,b,aligned,fast,**opts)
+        elif fast:
             fn=_public[(65536//b,)](inp,y,b,**opts)
         else:
             fn=_triple[(65536//b,)](inp,d["order"],y,step,b,True,True,False,**opts)
@@ -126,6 +155,11 @@ def diagnostic(d,inp,ref,fp16,n,burst):
         for mode in ("old","shared"):
             key=f"{mode}_r{r}w{w}"
             tasks[key]=lambda k=key,b=r,t=w,s=mode=="shared":run(k,b,t,s)
+    if lanes:
+        for layout,r,w,align in (("wide",4,4,True),("shift",4,4,False),("wide",8,4,True)):
+            for mode in ("old","shared"):
+                key=f"{mode}_{layout}_r{r}w{w}"
+                tasks[key]=lambda k=key,b=r,t=w,s=mode=="shared",a=align:run(k,b,t,s,a)
     def check(k,y):
         assert y.shape==target.shape and y.dtype==target.dtype and torch.isfinite(y).all()
         if k=="vendor":
@@ -137,7 +171,8 @@ def diagnostic(d,inp,ref,fp16,n,burst):
     before={k:check(k,f())for k,f in tasks.items()}
     times,result=paired(tasks,rounds=n,burst=burst)
     assert {k:check(k,y) for k,y in result.items()}==before
-    print("M226",d["call"],times["median_us"],flush=True)
-    return dict(bytes=(inp.numel()+target.numel())*2,timing=times,
-                code={k:binary_id(v) for k,v in stamp.items()},l2=before,
+    print("M228" if lanes else "M226",d["call"],times["median_us"],flush=True)
+    from ffn_isa import inspect
+    return dict(lanes=lanes,bytes=(inp.numel()+target.numel())*2,timing=times,
+                code={k:inspect(v) for k,v in stamp.items()},l2=before,
                 bitwise=True,domain=domain)

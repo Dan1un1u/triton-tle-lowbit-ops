@@ -181,7 +181,7 @@ def one(d,report,args):
     if args.vendor or args.vendor_solution:
         from ffn_vendor import compare
         stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution,
-                                args.materialized,batches,args.activation_cost,args.public_step)
+                                args.materialized,batches,args.activation_cost,args.public_step,args.public_lanes)
     if args.boundary:
         from ffn_boundary import trial
         trial(d,report,stats,args)
@@ -324,6 +324,7 @@ def main():
     parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
     parser.add_argument("--activation-cost",action="store_true")
     parser.add_argument("--public-step",action="store_true")
+    parser.add_argument("--public-lanes",action="store_true",help="Compare two read widths per lane on the restored FP16 endpoint")
     parser.add_argument("--top-eight",action="store_true",help="M141 exact TopK and stable histograms")
     parser.add_argument("--grid-budget",action="store_true",help="M142 Decode norm grid dependency probe")
     parser.add_argument("--fanout-cost",action="store_true",help="M145 same issued work, equal-content expert panels")
@@ -402,6 +403,7 @@ def main():
         if args.compiler_pair: assert args.compiler_arm=="p_u1"
     if args.materialized: assert args.vendor_solution
     if args.activation_cost or args.public_step: assert args.materialized
+    if args.public_lanes: assert args.public_step
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
     plan=json.loads(Path("ffn-plan.json").read_bytes())
