@@ -1,0 +1,556 @@
+{
+  "primary": {
+    "F": {
+      "n": 252,
+      "em": 140,
+      "fields": 1750,
+      "retrieved_anywhere": 1758,
+      "emitted_eight": 228,
+      "zero_parsed": 15,
+      "all_found_nonexact": 1,
+      "by_correct_count": [
+        15,
+        0,
+        0,
+        0,
+        3,
+        5,
+        30,
+        59,
+        140
+      ],
+      "by_4k_input_window": [
+        219,
+        210,
+        225,
+        219,
+        217,
+        219,
+        215,
+        226
+      ],
+      "by_output_position": [
+        213,
+        218,
+        230,
+        226,
+        224,
+        219,
+        222,
+        198
+      ]
+    },
+    "E": {
+      "n": 252,
+      "em": 122,
+      "fields": 1705,
+      "retrieved_anywhere": 1715,
+      "emitted_eight": 223,
+      "zero_parsed": 16,
+      "all_found_nonexact": 1,
+      "by_correct_count": [
+        18,
+        0,
+        0,
+        0,
+        1,
+        9,
+        34,
+        68,
+        122
+      ],
+      "by_4k_input_window": [
+        209,
+        205,
+        221,
+        219,
+        203,
+        213,
+        208,
+        227
+      ],
+      "by_output_position": [
+        210,
+        211,
+        226,
+        226,
+        222,
+        209,
+        213,
+        188
+      ]
+    },
+    "B": {
+      "n": 252,
+      "em": 127,
+      "fields": 1720,
+      "retrieved_anywhere": 1732,
+      "emitted_eight": 220,
+      "zero_parsed": 15,
+      "all_found_nonexact": 1,
+      "by_correct_count": [
+        16,
+        0,
+        0,
+        0,
+        3,
+        6,
+        38,
+        62,
+        127
+      ],
+      "by_4k_input_window": [
+        213,
+        216,
+        220,
+        220,
+        211,
+        213,
+        203,
+        224
+      ],
+      "by_output_position": [
+        216,
+        214,
+        226,
+        228,
+        224,
+        213,
+        214,
+        185
+      ]
+    },
+    "A": {
+      "n": 252,
+      "em": 139,
+      "fields": 1744,
+      "retrieved_anywhere": 1753,
+      "emitted_eight": 220,
+      "zero_parsed": 14,
+      "all_found_nonexact": 1,
+      "by_correct_count": [
+        15,
+        0,
+        0,
+        0,
+        2,
+        9,
+        30,
+        57,
+        139
+      ],
+      "by_4k_input_window": [
+        219,
+        214,
+        224,
+        222,
+        214,
+        215,
+        208,
+        228
+      ],
+      "by_output_position": [
+        219,
+        216,
+        228,
+        228,
+        226,
+        215,
+        217,
+        195
+      ]
+    }
+  },
+  "steps": {
+    "AB": {
+      "n": 252,
+      "lost": {
+        "n": 19,
+        "count_eight": 15,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          13,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "gained": {
+        "n": 7,
+        "count_eight": 5,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          5,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "stable_em_net_fields": -2,
+      "flip_em_net_fields": -22,
+      "input_window_net": [
+        -6,
+        2,
+        -4,
+        -2,
+        -3,
+        -2,
+        -5,
+        -4
+      ],
+      "output_position_net": [
+        -3,
+        -2,
+        -2,
+        0,
+        -2,
+        -2,
+        -3,
+        -10
+      ],
+      "delta_em": {
+        "change": -0.047619047619047616,
+        "ci": [
+          -0.0873015873015873,
+          -0.007936507936507936
+        ]
+      },
+      "delta_fields": {
+        "change": -0.011904761904761904,
+        "ci": [
+          -0.027281746031746032,
+          0.001984126984126984
+        ]
+      },
+      "delta_found": {
+        "change": -0.010416666666666666,
+        "ci": [
+          -0.025297619047619048,
+          0.003472222222222222
+        ]
+      }
+    },
+    "BE": {
+      "n": 252,
+      "lost": {
+        "n": 23,
+        "count_eight": 19,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          19,
+          2,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "gained": {
+        "n": 18,
+        "count_eight": 10,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          10,
+          6,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "stable_em_net_fields": -14,
+      "flip_em_net_fields": -1,
+      "input_window_net": [
+        -4,
+        -11,
+        1,
+        -1,
+        -8,
+        0,
+        5,
+        3
+      ],
+      "output_position_net": [
+        -6,
+        -3,
+        0,
+        -2,
+        -2,
+        -4,
+        -1,
+        3
+      ],
+      "delta_em": {
+        "change": -0.01984126984126984,
+        "ci": [
+          -0.07142857142857142,
+          0.027777777777777776
+        ]
+      },
+      "delta_fields": {
+        "change": -0.00744047619047619,
+        "ci": [
+          -0.025297619047619048,
+          0.00992063492063492
+        ]
+      },
+      "delta_found": {
+        "change": -0.008432539682539682,
+        "ci": [
+          -0.02628968253968254,
+          0.008928571428571428
+        ]
+      }
+    },
+    "BF": {
+      "n": 252,
+      "lost": {
+        "n": 13,
+        "count_eight": 12,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          12,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "gained": {
+        "n": 26,
+        "count_eight": 18,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          16,
+          9,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "stable_em_net_fields": 2,
+      "flip_em_net_fields": 28,
+      "input_window_net": [
+        6,
+        -6,
+        5,
+        -1,
+        6,
+        6,
+        12,
+        2
+      ],
+      "output_position_net": [
+        -3,
+        4,
+        4,
+        -2,
+        0,
+        6,
+        8,
+        13
+      ],
+      "delta_em": {
+        "change": 0.051587301587301584,
+        "ci": [
+          0.003968253968253968,
+          0.0992063492063492
+        ]
+      },
+      "delta_fields": {
+        "change": 0.01488095238095238,
+        "ci": [
+          -0.000496031746031746,
+          0.031746031746031744
+        ]
+      },
+      "delta_found": {
+        "change": 0.012896825396825396,
+        "ci": [
+          -0.001984126984126984,
+          0.028273809523809524
+        ]
+      }
+    },
+    "AF": {
+      "n": 252,
+      "lost": {
+        "n": 21,
+        "count_eight": 19,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          15,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "gained": {
+        "n": 22,
+        "count_eight": 16,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          15,
+          5,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "stable_em_net_fields": 3,
+      "flip_em_net_fields": 3,
+      "input_window_net": [
+        0,
+        -4,
+        1,
+        -3,
+        3,
+        4,
+        7,
+        -2
+      ],
+      "output_position_net": [
+        -6,
+        2,
+        2,
+        -2,
+        -2,
+        4,
+        5,
+        3
+      ],
+      "delta_em": {
+        "change": 0.003968253968253968,
+        "ci": [
+          -0.047619047619047616,
+          0.05555555555555555
+        ]
+      },
+      "delta_fields": {
+        "change": 0.002976190476190476,
+        "ci": [
+          -0.015376984126984126,
+          0.022321428571428572
+        ]
+      },
+      "delta_found": {
+        "change": 0.00248015873015873,
+        "ci": [
+          -0.015376984126984126,
+          0.020337301587301588
+        ]
+      }
+    },
+    "EF": {
+      "n": 252,
+      "lost": {
+        "n": 9,
+        "count_eight": 7,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          7,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "gained": {
+        "n": 27,
+        "count_eight": 22,
+        "still_found_all": 0,
+        "wrong_fields": [
+          0,
+          21,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          2
+        ]
+      },
+      "stable_em_net_fields": 16,
+      "flip_em_net_fields": 29,
+      "input_window_net": [
+        10,
+        5,
+        4,
+        0,
+        14,
+        6,
+        7,
+        -1
+      ],
+      "output_position_net": [
+        3,
+        7,
+        4,
+        0,
+        2,
+        10,
+        9,
+        10
+      ],
+      "delta_em": {
+        "change": 0.07142857142857142,
+        "ci": [
+          0.023809523809523808,
+          0.11904761904761904
+        ]
+      },
+      "delta_fields": {
+        "change": 0.022321428571428572,
+        "ci": [
+          0.001984126984126984,
+          0.0441468253968254
+        ]
+      },
+      "delta_found": {
+        "change": 0.02132936507936508,
+        "ci": [
+          0.001984126984126984,
+          0.042162698412698416
+        ]
+      }
+    }
+  }
+}
