@@ -1,0 +1,2695 @@
+{
+  "ABF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 342,
+      "lost": {
+        "n": 20,
+        "sole": {
+          "BF": 12,
+          "AB": 8
+        },
+        "last": {
+          "BF": 12,
+          "AB": 8
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 13,
+        "sole": {
+          "BF": 7,
+          "AB": 6
+        },
+        "last": {
+          "BF": 7,
+          "AB": 6
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 9,
+        "sole": {},
+        "last": {
+          "BF": 9
+        },
+        "multiple": 9
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 176,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "BF": 6,
+          "AB": 1
+        },
+        "last": {
+          "BF": 6,
+          "AB": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "AB": 5,
+          "BF": 2
+        },
+        "last": {
+          "AB": 5,
+          "BF": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "BF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 93,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "BF": 2
+        },
+        "last": {
+          "BF": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "BF": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 73,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "AB": 7,
+          "BF": 6
+        },
+        "last": {
+          "AB": 7,
+          "BF": 6
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 4,
+        "sole": {
+          "BF": 3,
+          "AB": 1
+        },
+        "last": {
+          "BF": 3,
+          "AB": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 6,
+        "sole": {},
+        "last": {
+          "BF": 6
+        },
+        "multiple": 6
+      }
+    }
+  },
+  "BEF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 349,
+      "lost": {
+        "n": 16,
+        "sole": {
+          "BE": 12,
+          "EF": 4
+        },
+        "last": {
+          "BE": 12,
+          "EF": 4
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 12,
+        "sole": {
+          "BE": 8,
+          "EF": 4
+        },
+        "last": {
+          "BE": 8,
+          "EF": 4
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 7,
+        "sole": {},
+        "last": {
+          "EF": 7
+        },
+        "multiple": 7
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 181,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "BE": 4,
+          "EF": 3
+        },
+        "last": {
+          "BE": 4,
+          "EF": 3
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "BE": 2,
+          "EF": 1
+        },
+        "last": {
+          "BE": 2,
+          "EF": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "EF": 1
+        },
+        "multiple": 1
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 91,
+      "lost": {
+        "n": 1,
+        "sole": {
+          "BE": 1
+        },
+        "last": {
+          "BE": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "BE": 1,
+          "EF": 1
+        },
+        "last": {
+          "BE": 1,
+          "EF": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "EF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 77,
+      "lost": {
+        "n": 8,
+        "sole": {
+          "BE": 7,
+          "EF": 1
+        },
+        "last": {
+          "BE": 7,
+          "EF": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "BE": 5,
+          "EF": 2
+        },
+        "last": {
+          "BE": 5,
+          "EF": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 4,
+        "sole": {},
+        "last": {
+          "EF": 4
+        },
+        "multiple": 4
+      }
+    }
+  },
+  "BCF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 350,
+      "lost": {
+        "n": 16,
+        "sole": {
+          "BC": 5,
+          "CF": 11
+        },
+        "last": {
+          "BC": 5,
+          "CF": 11
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 12,
+        "sole": {
+          "BC": 4,
+          "CF": 8
+        },
+        "last": {
+          "BC": 4,
+          "CF": 8
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 6,
+        "sole": {},
+        "last": {
+          "CF": 6
+        },
+        "multiple": 6
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 181,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "BC": 2,
+          "CF": 5
+        },
+        "last": {
+          "BC": 2,
+          "CF": 5
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "BC": 1,
+          "CF": 2
+        },
+        "last": {
+          "BC": 1,
+          "CF": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "CF": 1
+        },
+        "multiple": 1
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 91,
+      "lost": {
+        "n": 1,
+        "sole": {
+          "CF": 1
+        },
+        "last": {
+          "CF": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "CF": 2
+        },
+        "last": {
+          "CF": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "CF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 78,
+      "lost": {
+        "n": 8,
+        "sole": {
+          "CF": 5,
+          "BC": 3
+        },
+        "last": {
+          "CF": 5,
+          "BC": 3
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "BC": 3,
+          "CF": 4
+        },
+        "last": {
+          "BC": 3,
+          "CF": 4
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 3,
+        "sole": {},
+        "last": {
+          "CF": 3
+        },
+        "multiple": 3
+      }
+    }
+  },
+  "BCPEF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 344,
+      "lost": {
+        "n": 16,
+        "sole": {
+          "BC": 5,
+          "PE": 5,
+          "EF": 4,
+          "CP": 2
+        },
+        "last": {
+          "BC": 5,
+          "PE": 5,
+          "EF": 4,
+          "CP": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 12,
+        "sole": {
+          "BC": 2,
+          "CP": 2,
+          "EF": 3,
+          "PE": 3
+        },
+        "last": {
+          "BC": 2,
+          "CP": 2,
+          "EF": 4,
+          "PE": 4
+        },
+        "multiple": 2
+      },
+      "canceled": {
+        "n": 12,
+        "sole": {},
+        "last": {
+          "PE": 5,
+          "EF": 7
+        },
+        "multiple": 12
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 179,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "BC": 2,
+          "PE": 2,
+          "EF": 3
+        },
+        "last": {
+          "BC": 2,
+          "PE": 2,
+          "EF": 3
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "BC": 1,
+          "EF": 1,
+          "CP": 1
+        },
+        "last": {
+          "BC": 1,
+          "EF": 1,
+          "CP": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 3,
+        "sole": {},
+        "last": {
+          "PE": 2,
+          "EF": 1
+        },
+        "multiple": 3
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 91,
+      "lost": {
+        "n": 1,
+        "sole": {
+          "PE": 1
+        },
+        "last": {
+          "PE": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "PE": 1,
+          "EF": 1
+        },
+        "last": {
+          "PE": 1,
+          "EF": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "EF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 74,
+      "lost": {
+        "n": 8,
+        "sole": {
+          "PE": 2,
+          "BC": 3,
+          "EF": 1,
+          "CP": 2
+        },
+        "last": {
+          "PE": 2,
+          "BC": 3,
+          "EF": 1,
+          "CP": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "BC": 1,
+          "CP": 1,
+          "EF": 1,
+          "PE": 2
+        },
+        "last": {
+          "BC": 1,
+          "CP": 1,
+          "EF": 2,
+          "PE": 3
+        },
+        "multiple": 2
+      },
+      "canceled": {
+        "n": 7,
+        "sole": {},
+        "last": {
+          "PE": 3,
+          "EF": 4
+        },
+        "multiple": 7
+      }
+    }
+  },
+  "BCPVQEF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 333,
+      "lost": {
+        "n": 16,
+        "sole": {
+          "VQ": 2,
+          "QE": 3,
+          "BC": 3,
+          "EF": 1
+        },
+        "last": {
+          "QE": 6,
+          "VQ": 3,
+          "EF": 4,
+          "BC": 3
+        },
+        "multiple": 7
+      },
+      "gained": {
+        "n": 12,
+        "sole": {
+          "CP": 1,
+          "BC": 1,
+          "VQ": 3,
+          "EF": 2
+        },
+        "last": {
+          "QE": 2,
+          "CP": 1,
+          "BC": 1,
+          "EF": 4,
+          "PV": 1,
+          "VQ": 3
+        },
+        "multiple": 5
+      },
+      "canceled": {
+        "n": 23,
+        "sole": {},
+        "last": {
+          "PV": 3,
+          "EF": 7,
+          "VQ": 5,
+          "QE": 8
+        },
+        "multiple": 23
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 173,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "VQ": 1,
+          "QE": 1,
+          "BC": 1,
+          "EF": 1
+        },
+        "last": {
+          "QE": 2,
+          "VQ": 1,
+          "EF": 3,
+          "BC": 1
+        },
+        "multiple": 3
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "BC": 1,
+          "EF": 1
+        },
+        "last": {
+          "BC": 1,
+          "EF": 1,
+          "QE": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 9,
+        "sole": {},
+        "last": {
+          "VQ": 3,
+          "QE": 4,
+          "PV": 1,
+          "EF": 1
+        },
+        "multiple": 9
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 91,
+      "lost": {
+        "n": 1,
+        "sole": {
+          "VQ": 1
+        },
+        "last": {
+          "VQ": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "VQ": 1,
+          "EF": 1
+        },
+        "last": {
+          "VQ": 1,
+          "EF": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "EF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 69,
+      "lost": {
+        "n": 8,
+        "sole": {
+          "QE": 2,
+          "BC": 2
+        },
+        "last": {
+          "QE": 4,
+          "VQ": 1,
+          "EF": 1,
+          "BC": 2
+        },
+        "multiple": 4
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "CP": 1,
+          "VQ": 2
+        },
+        "last": {
+          "QE": 1,
+          "CP": 1,
+          "EF": 2,
+          "PV": 1,
+          "VQ": 2
+        },
+        "multiple": 4
+      },
+      "canceled": {
+        "n": 12,
+        "sole": {},
+        "last": {
+          "PV": 2,
+          "VQ": 2,
+          "QE": 4,
+          "EF": 4
+        },
+        "multiple": 12
+      }
+    }
+  },
+  "BCPVQDEF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 332,
+      "lost": {
+        "n": 16,
+        "sole": {
+          "VQ": 1,
+          "DE": 2,
+          "QD": 1,
+          "BC": 1,
+          "EF": 1
+        },
+        "last": {
+          "DE": 6,
+          "VQ": 2,
+          "EF": 4,
+          "QD": 3,
+          "BC": 1
+        },
+        "multiple": 10
+      },
+      "gained": {
+        "n": 12,
+        "sole": {
+          "CP": 1,
+          "VQ": 3,
+          "EF": 1
+        },
+        "last": {
+          "DE": 3,
+          "CP": 1,
+          "EF": 4,
+          "PV": 1,
+          "VQ": 3
+        },
+        "multiple": 7
+      },
+      "canceled": {
+        "n": 24,
+        "sole": {},
+        "last": {
+          "PV": 3,
+          "EF": 7,
+          "VQ": 4,
+          "DE": 3,
+          "QD": 7
+        },
+        "multiple": 24
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 173,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "VQ": 1,
+          "QD": 1,
+          "BC": 1,
+          "EF": 1
+        },
+        "last": {
+          "DE": 1,
+          "VQ": 1,
+          "EF": 3,
+          "QD": 1,
+          "BC": 1
+        },
+        "multiple": 3
+      },
+      "gained": {
+        "n": 3,
+        "sole": {},
+        "last": {
+          "DE": 2,
+          "EF": 1
+        },
+        "multiple": 3
+      },
+      "canceled": {
+        "n": 9,
+        "sole": {},
+        "last": {
+          "VQ": 2,
+          "DE": 1,
+          "QD": 4,
+          "PV": 1,
+          "EF": 1
+        },
+        "multiple": 9
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 91,
+      "lost": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "DE": 1
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "VQ": 1,
+          "EF": 1
+        },
+        "last": {
+          "VQ": 1,
+          "EF": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "EF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 68,
+      "lost": {
+        "n": 8,
+        "sole": {
+          "DE": 2
+        },
+        "last": {
+          "DE": 4,
+          "VQ": 1,
+          "EF": 1,
+          "QD": 2
+        },
+        "multiple": 6
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "CP": 1,
+          "VQ": 2
+        },
+        "last": {
+          "DE": 1,
+          "CP": 1,
+          "EF": 2,
+          "PV": 1,
+          "VQ": 2
+        },
+        "multiple": 4
+      },
+      "canceled": {
+        "n": 13,
+        "sole": {},
+        "last": {
+          "PV": 2,
+          "VQ": 2,
+          "DE": 2,
+          "QD": 3,
+          "EF": 4
+        },
+        "multiple": 13
+      }
+    }
+  },
+  "BNn": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 358,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "BN": 5,
+          "Nn": 2
+        },
+        "last": {
+          "BN": 5,
+          "Nn": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "Nn": 3,
+          "BN": 3
+        },
+        "last": {
+          "Nn": 3,
+          "BN": 3
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 13,
+        "sole": {},
+        "last": {
+          "Nn": 13
+        },
+        "multiple": 13
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 184,
+      "lost": {
+        "n": 3,
+        "sole": {
+          "BN": 2,
+          "Nn": 1
+        },
+        "last": {
+          "BN": 2,
+          "Nn": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 5,
+        "sole": {},
+        "last": {
+          "Nn": 5
+        },
+        "multiple": 5
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 94,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "Nn": 1
+        },
+        "last": {
+          "Nn": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "Nn": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 80,
+      "lost": {
+        "n": 4,
+        "sole": {
+          "BN": 3,
+          "Nn": 1
+        },
+        "last": {
+          "BN": 3,
+          "Nn": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 5,
+        "sole": {
+          "BN": 3,
+          "Nn": 2
+        },
+        "last": {
+          "BN": 3,
+          "Nn": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 7,
+        "sole": {},
+        "last": {
+          "Nn": 7
+        },
+        "multiple": 7
+      }
+    }
+  },
+  "BNmC": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 349,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "mC": 1,
+          "BN": 4
+        },
+        "last": {
+          "mC": 3,
+          "BN": 4
+        },
+        "multiple": 2
+      },
+      "gained": {
+        "n": 8,
+        "sole": {
+          "mC": 3,
+          "BN": 3,
+          "Nm": 1
+        },
+        "last": {
+          "mC": 4,
+          "BN": 3,
+          "Nm": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 20,
+        "sole": {},
+        "last": {
+          "mC": 10,
+          "Nm": 10
+        },
+        "multiple": 20
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 183,
+      "lost": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "mC": 2
+        },
+        "multiple": 2
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "BN": 1,
+          "Nm": 1
+        },
+        "last": {
+          "BN": 1,
+          "Nm": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 5,
+        "sole": {},
+        "last": {
+          "Nm": 4,
+          "mC": 1
+        },
+        "multiple": 5
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 93,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "mC": 2
+        },
+        "last": {
+          "mC": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "Nm": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 73,
+      "lost": {
+        "n": 5,
+        "sole": {
+          "mC": 1,
+          "BN": 4
+        },
+        "last": {
+          "mC": 1,
+          "BN": 4
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 4,
+        "sole": {
+          "mC": 1,
+          "BN": 2
+        },
+        "last": {
+          "mC": 2,
+          "BN": 2
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 14,
+        "sole": {},
+        "last": {
+          "mC": 9,
+          "Nm": 5
+        },
+        "multiple": 14
+      }
+    }
+  },
+  "BNMC": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 352,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "BN": 6,
+          "MC": 1
+        },
+        "last": {
+          "BN": 6,
+          "MC": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 8,
+        "sole": {
+          "MC": 4,
+          "BN": 3
+        },
+        "last": {
+          "MC": 5,
+          "BN": 3
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 17,
+        "sole": {},
+        "last": {
+          "MC": 9,
+          "NM": 8
+        },
+        "multiple": 17
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 182,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "BN": 2
+        },
+        "last": {
+          "BN": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "MC": 1
+        },
+        "last": {
+          "MC": 2
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 6,
+        "sole": {},
+        "last": {
+          "MC": 3,
+          "NM": 3
+        },
+        "multiple": 6
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 93,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "MC": 2
+        },
+        "last": {
+          "MC": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "NM": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 77,
+      "lost": {
+        "n": 5,
+        "sole": {
+          "MC": 1,
+          "BN": 4
+        },
+        "last": {
+          "MC": 1,
+          "BN": 4
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 4,
+        "sole": {
+          "BN": 3,
+          "MC": 1
+        },
+        "last": {
+          "BN": 3,
+          "MC": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 10,
+        "sole": {},
+        "last": {
+          "NM": 4,
+          "MC": 6
+        },
+        "multiple": 10
+      }
+    }
+  },
+  "BNMCPVQDEF": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 328,
+      "lost": {
+        "n": 16,
+        "sole": {
+          "VQ": 1,
+          "DE": 1,
+          "BN": 1,
+          "EF": 1
+        },
+        "last": {
+          "DE": 6,
+          "VQ": 2,
+          "EF": 4,
+          "QD": 3,
+          "BN": 1
+        },
+        "multiple": 12
+      },
+      "gained": {
+        "n": 12,
+        "sole": {
+          "CP": 1,
+          "EF": 1,
+          "VQ": 1
+        },
+        "last": {
+          "DE": 3,
+          "CP": 1,
+          "EF": 4,
+          "PV": 1,
+          "VQ": 3
+        },
+        "multiple": 9
+      },
+      "canceled": {
+        "n": 28,
+        "sole": {},
+        "last": {
+          "PV": 3,
+          "EF": 7,
+          "VQ": 4,
+          "NM": 3,
+          "DE": 3,
+          "QD": 7,
+          "MC": 1
+        },
+        "multiple": 28
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 172,
+      "lost": {
+        "n": 7,
+        "sole": {
+          "VQ": 1,
+          "BN": 1,
+          "EF": 1
+        },
+        "last": {
+          "DE": 1,
+          "VQ": 1,
+          "EF": 3,
+          "QD": 1,
+          "BN": 1
+        },
+        "multiple": 4
+      },
+      "gained": {
+        "n": 3,
+        "sole": {},
+        "last": {
+          "DE": 2,
+          "EF": 1
+        },
+        "multiple": 3
+      },
+      "canceled": {
+        "n": 10,
+        "sole": {},
+        "last": {
+          "VQ": 2,
+          "DE": 1,
+          "QD": 4,
+          "PV": 1,
+          "EF": 1,
+          "NM": 1
+        },
+        "multiple": 10
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 91,
+      "lost": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "DE": 1
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 2,
+        "sole": {
+          "EF": 1
+        },
+        "last": {
+          "VQ": 1,
+          "EF": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "EF": 2
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 65,
+      "lost": {
+        "n": 8,
+        "sole": {
+          "DE": 1
+        },
+        "last": {
+          "DE": 4,
+          "VQ": 1,
+          "EF": 1,
+          "QD": 2
+        },
+        "multiple": 7
+      },
+      "gained": {
+        "n": 7,
+        "sole": {
+          "CP": 1,
+          "VQ": 1
+        },
+        "last": {
+          "DE": 1,
+          "CP": 1,
+          "EF": 2,
+          "PV": 1,
+          "VQ": 2
+        },
+        "multiple": 5
+      },
+      "canceled": {
+        "n": 16,
+        "sole": {},
+        "last": {
+          "PV": 2,
+          "VQ": 2,
+          "NM": 2,
+          "DE": 2,
+          "QD": 3,
+          "EF": 4,
+          "MC": 1
+        },
+        "multiple": 16
+      }
+    }
+  },
+  "AHXB": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 346,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "HX": 2,
+          "XB": 4,
+          "AH": 6
+        },
+        "last": {
+          "HX": 2,
+          "XB": 5,
+          "AH": 6
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "AH": 5,
+          "XB": 3,
+          "HX": 1
+        },
+        "last": {
+          "AH": 5,
+          "XB": 4,
+          "HX": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 15,
+        "sole": {},
+        "last": {
+          "XB": 10,
+          "HX": 5
+        },
+        "multiple": 15
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 179,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "XB": 1,
+          "AH": 1
+        },
+        "last": {
+          "XB": 1,
+          "AH": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "XB": 1,
+          "AH": 4
+        },
+        "last": {
+          "XB": 2,
+          "AH": 4
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 5,
+        "sole": {},
+        "last": {
+          "HX": 2,
+          "XB": 3
+        },
+        "multiple": 5
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 93,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "AH": 1
+        },
+        "last": {
+          "AH": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "XB": 1,
+          "HX": 1
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 74,
+      "lost": {
+        "n": 11,
+        "sole": {
+          "HX": 2,
+          "XB": 3,
+          "AH": 5
+        },
+        "last": {
+          "HX": 2,
+          "XB": 4,
+          "AH": 5
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "XB": 2,
+          "HX": 1
+        },
+        "last": {
+          "XB": 2,
+          "HX": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 8,
+        "sole": {},
+        "last": {
+          "XB": 6,
+          "HX": 2
+        },
+        "multiple": 8
+      }
+    }
+  },
+  "AHJB": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 347,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "HJ": 4,
+          "JB": 2,
+          "AH": 7
+        },
+        "last": {
+          "HJ": 4,
+          "JB": 2,
+          "AH": 7
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "AH": 4,
+          "JB": 3,
+          "HJ": 1
+        },
+        "last": {
+          "AH": 4,
+          "JB": 5,
+          "HJ": 1
+        },
+        "multiple": 2
+      },
+      "canceled": {
+        "n": 14,
+        "sole": {},
+        "last": {
+          "JB": 11,
+          "HJ": 3
+        },
+        "multiple": 14
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 182,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "HJ": 1,
+          "AH": 1
+        },
+        "last": {
+          "HJ": 1,
+          "AH": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "JB": 1,
+          "AH": 3
+        },
+        "last": {
+          "JB": 3,
+          "AH": 3
+        },
+        "multiple": 2
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "JB": 1,
+          "HJ": 1
+        },
+        "multiple": 2
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 93,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "AH": 1
+        },
+        "last": {
+          "AH": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "JB": 1,
+          "HJ": 1
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 72,
+      "lost": {
+        "n": 11,
+        "sole": {
+          "HJ": 3,
+          "JB": 2,
+          "AH": 6
+        },
+        "last": {
+          "HJ": 3,
+          "JB": 2,
+          "AH": 6
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "HJ": 1,
+          "JB": 2
+        },
+        "last": {
+          "HJ": 1,
+          "JB": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 10,
+        "sole": {},
+        "last": {
+          "JB": 9,
+          "HJ": 1
+        },
+        "multiple": 10
+      }
+    }
+  },
+  "AOXB": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 349,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "OX": 4,
+          "XB": 3,
+          "AO": 4
+        },
+        "last": {
+          "OX": 4,
+          "XB": 5,
+          "AO": 4
+        },
+        "multiple": 2
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "OX": 4,
+          "XB": 4,
+          "AO": 2
+        },
+        "last": {
+          "OX": 4,
+          "XB": 4,
+          "AO": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 12,
+        "sole": {},
+        "last": {
+          "XB": 10,
+          "OX": 2
+        },
+        "multiple": 12
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 180,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "XB": 1,
+          "AO": 1
+        },
+        "last": {
+          "XB": 1,
+          "AO": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "XB": 2,
+          "AO": 2,
+          "OX": 2
+        },
+        "last": {
+          "XB": 2,
+          "AO": 2,
+          "OX": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 4,
+        "sole": {},
+        "last": {
+          "XB": 3,
+          "OX": 1
+        },
+        "multiple": 4
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 94,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "OX": 1
+        },
+        "last": {
+          "OX": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "XB": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 75,
+      "lost": {
+        "n": 11,
+        "sole": {
+          "OX": 4,
+          "XB": 2,
+          "AO": 3
+        },
+        "last": {
+          "OX": 4,
+          "XB": 4,
+          "AO": 3
+        },
+        "multiple": 2
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "XB": 2,
+          "OX": 1
+        },
+        "last": {
+          "XB": 2,
+          "OX": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 7,
+        "sole": {},
+        "last": {
+          "XB": 6,
+          "OX": 1
+        },
+        "multiple": 7
+      }
+    }
+  },
+  "AOKB": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 350,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "OK": 2,
+          "KB": 5,
+          "AO": 3
+        },
+        "last": {
+          "OK": 2,
+          "KB": 8,
+          "AO": 3
+        },
+        "multiple": 3
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "KB": 6,
+          "OK": 2,
+          "AO": 1
+        },
+        "last": {
+          "KB": 7,
+          "OK": 2,
+          "AO": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 11,
+        "sole": {},
+        "last": {
+          "KB": 7,
+          "OK": 4
+        },
+        "multiple": 11
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 180,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "KB": 1,
+          "AO": 1
+        },
+        "last": {
+          "KB": 1,
+          "AO": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "KB": 3,
+          "OK": 1,
+          "AO": 1
+        },
+        "last": {
+          "KB": 4,
+          "OK": 1,
+          "AO": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 4,
+        "sole": {},
+        "last": {
+          "KB": 4
+        },
+        "multiple": 4
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 94,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "KB": 1
+        },
+        "last": {
+          "KB": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "KB": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 76,
+      "lost": {
+        "n": 11,
+        "sole": {
+          "OK": 2,
+          "KB": 4,
+          "AO": 2
+        },
+        "last": {
+          "OK": 2,
+          "KB": 7,
+          "AO": 2
+        },
+        "multiple": 3
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "KB": 2,
+          "OK": 1
+        },
+        "last": {
+          "KB": 2,
+          "OK": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 6,
+        "sole": {},
+        "last": {
+          "KB": 2,
+          "OK": 4
+        },
+        "multiple": 6
+      }
+    }
+  },
+  "AYJB": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 344,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "AY": 6,
+          "JB": 2,
+          "YJ": 5
+        },
+        "last": {
+          "AY": 6,
+          "JB": 2,
+          "YJ": 5
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "YJ": 3,
+          "AY": 2,
+          "JB": 2
+        },
+        "last": {
+          "YJ": 3,
+          "JB": 5,
+          "AY": 2
+        },
+        "multiple": 3
+      },
+      "canceled": {
+        "n": 17,
+        "sole": {},
+        "last": {
+          "YJ": 6,
+          "JB": 11
+        },
+        "multiple": 17
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 181,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "AY": 2
+        },
+        "last": {
+          "AY": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "AY": 2,
+          "YJ": 1,
+          "JB": 1
+        },
+        "last": {
+          "JB": 3,
+          "AY": 2,
+          "YJ": 1
+        },
+        "multiple": 2
+      },
+      "canceled": {
+        "n": 3,
+        "sole": {},
+        "last": {
+          "JB": 1,
+          "YJ": 2
+        },
+        "multiple": 3
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 93,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "YJ": 1
+        },
+        "last": {
+          "YJ": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 2,
+        "sole": {},
+        "last": {
+          "YJ": 1,
+          "JB": 1
+        },
+        "multiple": 2
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 70,
+      "lost": {
+        "n": 11,
+        "sole": {
+          "AY": 4,
+          "JB": 2,
+          "YJ": 5
+        },
+        "last": {
+          "AY": 4,
+          "JB": 2,
+          "YJ": 5
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "YJ": 1,
+          "JB": 1
+        },
+        "last": {
+          "YJ": 1,
+          "JB": 2
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 12,
+        "sole": {},
+        "last": {
+          "YJ": 3,
+          "JB": 9
+        },
+        "multiple": 12
+      }
+    }
+  },
+  "AYKB": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 350,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "AY": 4,
+          "YK": 1,
+          "KB": 6
+        },
+        "last": {
+          "AY": 4,
+          "YK": 1,
+          "KB": 8
+        },
+        "multiple": 2
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "KB": 4,
+          "YK": 1,
+          "AY": 2
+        },
+        "last": {
+          "KB": 7,
+          "YK": 1,
+          "AY": 2
+        },
+        "multiple": 3
+      },
+      "canceled": {
+        "n": 11,
+        "sole": {},
+        "last": {
+          "KB": 7,
+          "YK": 4
+        },
+        "multiple": 11
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 180,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "AY": 1
+        },
+        "last": {
+          "KB": 1,
+          "AY": 1
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "KB": 2,
+          "AY": 2
+        },
+        "last": {
+          "KB": 4,
+          "AY": 2
+        },
+        "multiple": 2
+      },
+      "canceled": {
+        "n": 4,
+        "sole": {},
+        "last": {
+          "KB": 4
+        },
+        "multiple": 4
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 94,
+      "lost": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "KB": 1
+        },
+        "last": {
+          "KB": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 1,
+        "sole": {},
+        "last": {
+          "KB": 1
+        },
+        "multiple": 1
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 76,
+      "lost": {
+        "n": 11,
+        "sole": {
+          "AY": 3,
+          "YK": 1,
+          "KB": 6
+        },
+        "last": {
+          "AY": 3,
+          "YK": 1,
+          "KB": 7
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "KB": 1,
+          "YK": 1
+        },
+        "last": {
+          "KB": 2,
+          "YK": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 6,
+        "sole": {},
+        "last": {
+          "KB": 2,
+          "YK": 4
+        },
+        "multiple": 6
+      }
+    }
+  },
+  "PVQ": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 346,
+      "lost": {
+        "n": 13,
+        "sole": {
+          "VQ": 7,
+          "PV": 6
+        },
+        "last": {
+          "VQ": 7,
+          "PV": 6
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 15,
+        "sole": {
+          "VQ": 13,
+          "PV": 2
+        },
+        "last": {
+          "VQ": 13,
+          "PV": 2
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 10,
+        "sole": {},
+        "last": {
+          "VQ": 10
+        },
+        "multiple": 10
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 179,
+      "lost": {
+        "n": 5,
+        "sole": {
+          "VQ": 3,
+          "PV": 2
+        },
+        "last": {
+          "VQ": 3,
+          "PV": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "VQ": 3
+        },
+        "last": {
+          "VQ": 3
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 5,
+        "sole": {},
+        "last": {
+          "VQ": 5
+        },
+        "multiple": 5
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 92,
+      "lost": {
+        "n": 3,
+        "sole": {
+          "VQ": 1,
+          "PV": 2
+        },
+        "last": {
+          "VQ": 1,
+          "PV": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "VQ": 1
+        },
+        "last": {
+          "VQ": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 0,
+        "sole": {},
+        "last": {},
+        "multiple": 0
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 75,
+      "lost": {
+        "n": 5,
+        "sole": {
+          "VQ": 3,
+          "PV": 2
+        },
+        "last": {
+          "VQ": 3,
+          "PV": 2
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 11,
+        "sole": {
+          "PV": 2,
+          "VQ": 9
+        },
+        "last": {
+          "PV": 2,
+          "VQ": 9
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 5,
+        "sole": {},
+        "last": {
+          "VQ": 5
+        },
+        "multiple": 5
+      }
+    }
+  },
+  "EFUZ": {
+    "all_tasks": {
+      "n": 384,
+      "unchanged": 345,
+      "lost": {
+        "n": 12,
+        "sole": {
+          "FU": 3,
+          "UZ": 6,
+          "EF": 2
+        },
+        "last": {
+          "FU": 3,
+          "UZ": 7,
+          "EF": 2
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 10,
+        "sole": {
+          "FU": 5,
+          "UZ": 3,
+          "EF": 1
+        },
+        "last": {
+          "FU": 5,
+          "UZ": 4,
+          "EF": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 17,
+        "sole": {},
+        "last": {
+          "UZ": 9,
+          "FU": 8
+        },
+        "multiple": 17
+      }
+    },
+    "hotpot": {
+      "n": 192,
+      "unchanged": 179,
+      "lost": {
+        "n": 5,
+        "sole": {
+          "UZ": 1,
+          "FU": 2,
+          "EF": 1
+        },
+        "last": {
+          "UZ": 2,
+          "FU": 2,
+          "EF": 1
+        },
+        "multiple": 1
+      },
+      "gained": {
+        "n": 3,
+        "sole": {
+          "UZ": 3
+        },
+        "last": {
+          "UZ": 3
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 5,
+        "sole": {},
+        "last": {
+          "FU": 2,
+          "UZ": 3
+        },
+        "multiple": 5
+      }
+    },
+    "squad": {
+      "n": 96,
+      "unchanged": 90,
+      "lost": {
+        "n": 2,
+        "sole": {
+          "EF": 1,
+          "UZ": 1
+        },
+        "last": {
+          "EF": 1,
+          "UZ": 1
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 1,
+        "sole": {
+          "FU": 1
+        },
+        "last": {
+          "FU": 1
+        },
+        "multiple": 0
+      },
+      "canceled": {
+        "n": 3,
+        "sole": {},
+        "last": {
+          "UZ": 2,
+          "FU": 1
+        },
+        "multiple": 3
+      }
+    },
+    "lookup": {
+      "n": 96,
+      "unchanged": 76,
+      "lost": {
+        "n": 5,
+        "sole": {
+          "FU": 1,
+          "UZ": 4
+        },
+        "last": {
+          "FU": 1,
+          "UZ": 4
+        },
+        "multiple": 0
+      },
+      "gained": {
+        "n": 6,
+        "sole": {
+          "FU": 4,
+          "EF": 1
+        },
+        "last": {
+          "FU": 4,
+          "UZ": 1,
+          "EF": 1
+        },
+        "multiple": 1
+      },
+      "canceled": {
+        "n": 9,
+        "sole": {},
+        "last": {
+          "UZ": 4,
+          "FU": 5
+        },
+        "multiple": 9
+      }
+    }
+  }
+}

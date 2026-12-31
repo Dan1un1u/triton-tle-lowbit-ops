@@ -1,0 +1,606 @@
+{
+  "status": "selected_mechanism_cases_only",
+  "order": "BNMCEF",
+  "selected": 64,
+  "observations": [
+    {
+      "case": 1,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 4,
+      "task": "hotpot",
+      "pattern": "100000",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 18,
+      "task": "squad",
+      "pattern": "111100",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 19,
+      "task": "lookup",
+      "pattern": "111011",
+      "bc": true,
+      "bf": false,
+      "steps": [
+        "MC"
+      ]
+    },
+    {
+      "case": 25,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 31,
+      "task": "hotpot",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 32,
+      "task": "squad",
+      "pattern": "000110",
+      "bc": true,
+      "bf": false,
+      "steps": [
+        "MC"
+      ]
+    },
+    {
+      "case": 36,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 37,
+      "task": "lookup",
+      "pattern": "011111",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 41,
+      "task": "hotpot",
+      "pattern": "111100",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 43,
+      "task": "hotpot",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 50,
+      "task": "hotpot",
+      "pattern": "100110",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "BN",
+        "MC"
+      ]
+    },
+    {
+      "case": 54,
+      "task": "lookup",
+      "pattern": "100100",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "BN",
+        "MC"
+      ]
+    },
+    {
+      "case": 58,
+      "task": "lookup",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 68,
+      "task": "hotpot",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 71,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 73,
+      "task": "lookup",
+      "pattern": "100000",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 76,
+      "task": "lookup",
+      "pattern": "000011",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 80,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 87,
+      "task": "hotpot",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 89,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 92,
+      "task": "hotpot",
+      "pattern": "010111",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN",
+        "NM",
+        "MC"
+      ]
+    },
+    {
+      "case": 98,
+      "task": "lookup",
+      "pattern": "000101",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "MC"
+      ]
+    },
+    {
+      "case": 104,
+      "task": "lookup",
+      "pattern": "011111",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 119,
+      "task": "lookup",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 123,
+      "task": "lookup",
+      "pattern": "101110",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "BN",
+        "NM"
+      ]
+    },
+    {
+      "case": 127,
+      "task": "lookup",
+      "pattern": "100000",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 129,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 138,
+      "task": "hotpot",
+      "pattern": "110100",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "NM",
+        "MC"
+      ]
+    },
+    {
+      "case": 141,
+      "task": "lookup",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 162,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 171,
+      "task": "lookup",
+      "pattern": "111100",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 192,
+      "task": "hotpot",
+      "pattern": "100000",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 195,
+      "task": "lookup",
+      "pattern": "100100",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "BN",
+        "MC"
+      ]
+    },
+    {
+      "case": 199,
+      "task": "hotpot",
+      "pattern": "000100",
+      "bc": true,
+      "bf": false,
+      "steps": [
+        "MC"
+      ]
+    },
+    {
+      "case": 211,
+      "task": "lookup",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 216,
+      "task": "lookup",
+      "pattern": "110100",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "NM",
+        "MC"
+      ]
+    },
+    {
+      "case": 224,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 225,
+      "task": "squad",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 230,
+      "task": "lookup",
+      "pattern": "100001",
+      "bc": true,
+      "bf": false,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 234,
+      "task": "hotpot",
+      "pattern": "111110",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 246,
+      "task": "lookup",
+      "pattern": "100000",
+      "bc": true,
+      "bf": true,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 249,
+      "task": "squad",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 255,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 258,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 264,
+      "task": "lookup",
+      "pattern": "000001",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 273,
+      "task": "squad",
+      "pattern": "010011",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "BN",
+        "NM"
+      ]
+    },
+    {
+      "case": 283,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 285,
+      "task": "squad",
+      "pattern": "000110",
+      "bc": true,
+      "bf": false,
+      "steps": [
+        "MC"
+      ]
+    },
+    {
+      "case": 286,
+      "task": "hotpot",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 323,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 325,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 328,
+      "task": "lookup",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 329,
+      "task": "lookup",
+      "pattern": "011100",
+      "bc": true,
+      "bf": false,
+      "steps": [
+        "BN"
+      ]
+    },
+    {
+      "case": 331,
+      "task": "squad",
+      "pattern": "000001",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 345,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 350,
+      "task": "lookup",
+      "pattern": "001011",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "NM",
+        "MC"
+      ]
+    },
+    {
+      "case": 358,
+      "task": "hotpot",
+      "pattern": "000001",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 364,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 372,
+      "task": "squad",
+      "pattern": "111111",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 374,
+      "task": "hotpot",
+      "pattern": "000000",
+      "bc": false,
+      "bf": false,
+      "steps": []
+    },
+    {
+      "case": 377,
+      "task": "lookup",
+      "pattern": "000011",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 378,
+      "task": "hotpot",
+      "pattern": "111110",
+      "bc": false,
+      "bf": true,
+      "steps": []
+    },
+    {
+      "case": 380,
+      "task": "hotpot",
+      "pattern": "010011",
+      "bc": false,
+      "bf": true,
+      "steps": [
+        "BN",
+        "NM"
+      ]
+    }
+  ],
+  "all_BC_flips": {
+    "n": 15,
+    "single": {
+      "BN": 9,
+      "MC": 5
+    },
+    "multiple": 1
+  },
+  "persistent_losses": {
+    "n": 5,
+    "single": {
+      "BN": 5
+    },
+    "multiple": 0
+  },
+  "persistent_gains": {
+    "n": 4,
+    "single": {
+      "BN": 2,
+      "MC": 1
+    },
+    "multiple": 1
+  },
+  "other": {
+    "n": 49,
+    "single": {},
+    "multiple": 9
+  }
+}
