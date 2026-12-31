@@ -24,8 +24,11 @@ def substitute(text,old,new,n):
 
 
 def variant(path, text, kind):
-    assert kind in ("reverse","shift")
-    rev = kind == "reverse"
+    assert kind in ("reverse","reverse_guard","shift")
+    rev = kind != "shift"
+    # The reverse LUT is already zero in binary16 at -18.8125.
+    # Keep 64 unused slots above the hardware upper bound. No reference changes.
+    ceiling = "18.8125f" if kind=="reverse_guard" else "20.8125f"
     if path == LONG:
         # Reversing the matrix store scale translates x to -x for the LUT.
         # It does not change either integer operand or the INT32 accumulator.
@@ -34,7 +37,7 @@ def variant(path, text, kind):
                               "mm_cfg(0,(PV_TYPE==1 ? -1.f:1.f)/160000.f,0,1)",2)
         for anchor in ("anchor","tail_anchor"):
             lo = f"-11.15625f-{anchor}" if rev else f"-17.34375f+{anchor}"
-            hi = f"20.8125f-{anchor}" if rev else f"14.625f+{anchor}"
+            hi = f"{ceiling}-{anchor}" if rev else f"14.625f+{anchor}"
             text = substitute(text,f"(PV_TYPE==1 ? -20.8125f:-72.f)+{anchor}",
                               f"(PV_TYPE==1 ? {lo}:-72.f+{anchor})",2)
             text = substitute(text,f"(PV_TYPE==1 ? 11.15625f:55.875f)+{anchor}",
@@ -44,7 +47,7 @@ def variant(path, text, kind):
             text = substitute(text,"mm_cfg(0,1.f/160000.f,0,1)",
                               "mm_cfg(0,(PV_SHORT ? -1.f:1.f)/160000.f,0,1)",1)
         text = substitute(text,"range_bits(-20.8125f+bias),5,range_bits(11.15625f+bias)",
-                          "range_bits(-11.15625f-bias),5,range_bits(20.8125f-bias)" if rev else
+                          f"range_bits(-11.15625f-bias),5,range_bits({ceiling}-bias)" if rev else
                           "range_bits(-17.34375f+bias),5,range_bits(14.625f+bias)",1)
     elif path == CODES:
         text = substitute(text,"torch.arange(1024, dtype=torch.float64) / 32.0 - 20.8125",
@@ -86,6 +89,6 @@ def make(root,kind):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out",type=Path)
-    parser.add_argument("kind",choices=("reverse","shift"))
+    parser.add_argument("kind",choices=("reverse","reverse_guard","shift"))
     args = parser.parse_args()
     make(args.out.resolve(),args.kind)

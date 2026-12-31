@@ -19,7 +19,7 @@ class TestStudy(unittest.TestCase):
     def test_conditional_projections(self):
         from decompose import run
         from casebook import ALPHABET
-        self.assertEqual(set(ALPHABET),set("ABCDEFGHIJKLMNOPQRSTUVWXYZhkmn"))
+        self.assertEqual(set(ALPHABET),set("ABCDEFGHIJKLMNOPQRSTUVWXYZhkmnr"))
         self.assertEqual(len(set(ALPHABET)),len(ALPHABET))
         domains=["lookup","hotpot","squad","hotpot"]
         def uniform(y):
@@ -41,6 +41,17 @@ class TestStudy(unittest.TestCase):
         self.assertEqual(r["weights_gain_and_bf16_cast"]["change"],-.5)
         self.assertEqual(r["activation_and_int8_implementation"]["change"],-.5)
         self.assertEqual(r["combined"]["change"],-1.)
+
+    def test_change_zero_tail_only(self):
+        import variant
+        for name,expected in ((variant.LONG,4),(variant.SHORT,1),(variant.ORACLE,0),(variant.CODES,0)):
+            src=(ROOT/name).read_text(encoding="utf8")
+            rev=variant.variant(name,src,"reverse")
+            guarded=variant.variant(name,src,"reverse_guard")
+            self.assertEqual(guarded.count("18.8125f-"),expected)
+            self.assertEqual(guarded.replace("18.8125f-","20.8125f-"),rev)
+        import math
+        self.assertLess(math.exp(-18.8125),2**-25)
 
     def test_planning(self):
         from resolution import estimate, SIZES

@@ -67,7 +67,7 @@ def public(row, cfg, run, seq):
         if row["arm"] in ("U","Z","n"):
             assert m["norm_calls"]==380
         assert m["reads"] == 96
-        assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] in ("F", "R", "T", "U") else (24, [0,0]))
+        assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] in ("F", "r", "T", "U") else (24, [0,0]))
         if row["arm"] in ("C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
             v = row["shadow"]
             assert v["layers"] == {str(8192*j): 48 for j in range(1, 5)}
@@ -106,10 +106,10 @@ def export(out, paths, anchor, strict=True):
         if cfg["engine"] == "portable":
             expected = BINARIES
             assert cfg["arms"]!="R", "8K same-contract rejection"
-            if cfg["arms"]=="T":
+            if cfg["arms"] in ("T","r"):
                 trial = load(Path(__file__).parent/"evidence/interpolation_builds.json")[cfg["arms"]]
                 expected = trial["binaries"]
-                assert trial["name"] == {"R":"reverse","T":"shift"}[cfg["arms"]]
+                assert trial["name"] == {"r":"reverse_guard","T":"shift"}[cfg["arms"]]
                 assert expected["binary"] != LONG and expected["early"] != SHORT
                 assert expected["sampler"] == SAMPLE
             assert data["binaries"] == expected

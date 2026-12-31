@@ -69,7 +69,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
         for j, prompt in enumerate(json.loads(private.read_bytes())):
             arm = cfg["arms"][(j + j // 4) % len(cfg["arms"])]
             if portable:
-                key = 29 if arm in ("F", "R", "T", "U") else 24
+                key = 29 if arm in ("F", "r", "T", "U") else 24
                 pv.POLICY = key
                 assert rpc(engine, "switch_policy", key) == [sig[key]]
             overwrite = arm in ("C", "M", "N", "m", "n", "P", "V", "Q", "G", "I", "L", "S", "W", "D")
@@ -107,7 +107,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
             i = batch[j]
             item, request = entries[i]
             if portable:
-                key = 29 if arm in ("F", "R", "T", "U") else 24
+                key = 29 if arm in ("F", "r", "T", "U") else 24
                 pv.POLICY = key
                 assert rpc(engine, "switch_policy", key) == [sig[key]]
             if arm in ("C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
