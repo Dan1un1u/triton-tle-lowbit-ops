@@ -87,8 +87,10 @@ def commands(a):
     if a.stage=="capture":
         yield launch("capture","--trace-decode","--trace-post","capture")
     elif a.stage=="proof":
+        external=getattr(a,"external_restore",None)
+        endpoint=["--external-restore",external] if external else []
         yield lab("op",21,"--parts","--boundary","--burst",3,
-                  "--vendor-solution","13001+23001","--materialized",*schedule,arms=arms)
+                  "--vendor-solution","13001+23001","--materialized",*schedule,*endpoint,arms=arms)
         yield lab("dec",57,"--decode","--decode-chain","--burst",4)
         yield lab("co",55,"--decode","--shared-dw","--compact-tail","--burst",4,
                   *(["--forward-product"] if product else []))
@@ -164,6 +166,8 @@ def main():
     from ffn_duet_live import OPTIONS_BY_KEY as down_schedules
     p.add_argument("--gate-schedule",choices=tuple(gate_schedules))
     p.add_argument("--encode-schedule",choices=("guarded",))
+    p.add_argument("--external-restore",choices=("combined_four","direct_four","affine_mix_four","direct_mix_four"),
+                   help="Include the selected standalone SwiGLU in the operator proof only")
     from ffn_budget import POLICIES
     p.add_argument("--wave-budget",choices=POLICIES[1:])
     p.add_argument("--down-schedule",choices=tuple(down_schedules),

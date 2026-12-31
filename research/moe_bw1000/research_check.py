@@ -165,6 +165,8 @@ def audit_rebuild(lock, op, clean, rebuilt, arm=ARM):
     assert rebuilt["op"]["binaries"] == op["binaries"]
     if recipe=="p_duet":
         from ffn_budget import check_copy
+        from milestone import external_wave
+        assert external_wave(op)==external_wave(rebuilt["op"])
         check_copy(op,rebuilt["op"])
         assert clean.get("wave_budget")==op.get("wave_budget")
     assert rebuilt["dec"]["checks"]["rgt"] == [0] * 12

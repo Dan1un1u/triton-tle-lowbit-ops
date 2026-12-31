@@ -54,6 +54,30 @@ def timings(pair,trace):
     return dict(study=pair["commit"],bus=pair["bus"],arms=result,saved_ms=diff)
 
 
+def external_wave(op):
+    """Optional stand-alone FP16 -> codes and scale -> FP16 measurement."""
+    rows=op["site_checks"].values()
+    records=[r["vendor"].get("boundary_binaries",{}).get("wave_restore") for r in rows]
+    timed=op["timing"]["vendor/runs/swiglu"]["entries"]
+    if not any(records):
+        assert "wave_restore" not in timed
+        return None
+    first=records[0]
+    assert first and len(records)==4 and all(x==first for x in records)
+    assert first["bytes"]==288*1024**2 and first["blocks"]==4 and first["lds"]==16384
+    modes={"combined_four":17,"affine_mix_four":19,"direct_four":20,"direct_mix_four":21}
+    assert first["mode"]==modes[first["name"]]
+    for k in ("source","sha256","isa"):
+        assert len(first[k])==64 and all(c in "0123456789abcdef" for c in first[k])
+    finite=first["finite"]
+    assert finite["gates"]==63488 and finite["codes"]==31743*255+1
+    if first["mode"] in (19,21):assert finite["mix_errors"]==0
+    if first["mode"] in (20,21):assert finite["unsafe"]==0
+    assert all(r["vendor"]["l2"]["swiglu_wave_restore_l2_to_verified"]==0 for r in rows)
+    assert "wave_restore" in timed and "restore16" in timed
+    return first
+
+
 def vendor(op,arm,*,materialized=False):
     t=op["timing"]
     if "vendor/runs/gate" not in t: return {}
@@ -61,6 +85,8 @@ def vendor(op,arm,*,materialized=False):
     assert all(r["vendor"]["solution"]=="13001+23001" for r in rows)
     endpoints={"gate":"adaptive","swiglu":"restore16","down":"panel16",
                "moe":arm,"routed":arm}
+    if external_wave(op):
+        endpoints["swiglu"]="wave_restore"
     if materialized:
         endpoints.update(gate="wide_padded",down="panel16_group")
     if arm in SELECTION[1:]:

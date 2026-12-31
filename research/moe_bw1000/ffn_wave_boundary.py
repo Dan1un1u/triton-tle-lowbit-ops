@@ -32,6 +32,49 @@ LAUNCH["direct_four"]=(20,16384)
 LAUNCH["direct_mix_four"]=(21,16384)
 
 
+def finite_outlets(lib,device):
+    sweep=lib.ffn_public_affine
+    sweep.argtypes=[ct.c_void_p,ct.c_void_p]
+    sweep.restype=ct.c_int
+    result=torch.zeros(6,dtype=torch.int32,device=device)
+    status=sweep(torch.cuda.current_stream().cuda_stream,result.data_ptr())
+    assert status==0
+    mixed,ordinary,cases,unsafe,tiny,gates=result.tolist()
+    assert cases==31743*255+1 and gates==63488
+    return dict(plain_errors=ordinary,mix_errors=mixed,codes=cases,
+                unsafe=unsafe,tiny=tiny,gates=gates)
+
+
+def external(name,inp,verified):
+    """Full FP16 interface, including code recovery. Never used by the vLLM runner."""
+    assert inp.is_contiguous() and inp.shape==(65536,1536) and inp.dtype==torch.float16
+    assert name in ("combined_four","direct_four","affine_mix_four","direct_mix_four")
+    idx,size=LAUNCH[name]
+    lib,digest=library("ffn_public_wave")
+    code=json.loads(Path("ffn_public_wave-build.json").read_bytes())
+    assert digest==code["binary"]
+    fn=lib.ffn_public_wave
+    fn.argtypes=[ct.c_void_p]*3+[ct.c_int,ct.c_int]
+    fn.restype=ct.c_int
+    cap=lib.ffn_public_limit
+    cap.argtypes=[ct.c_int,ct.c_int]
+    cap.restype=ct.c_int
+    blocks=cap(idx,size)
+    assert blocks==4 and size==16384
+    sweep=finite_outlets(lib,inp.device)
+    if idx in (19,21):assert sweep["mix_errors"]==0
+    if idx in (20,21):assert sweep["unsafe"]==0
+    def run():
+        y=torch.empty_like(verified)
+        status=fn(torch.cuda.current_stream().cuda_stream,inp.data_ptr(),y.data_ptr(),idx,size)
+        assert status==0
+        return y
+    assert verified.is_contiguous() and verified.dtype==torch.float16 and verified.shape==(65536,768)
+    assert torch.equal(run().view(torch.int16),verified.view(torch.int16))
+    return run,dict(name=name,mode=idx,lds=size,blocks=blocks,bytes=288*1024**2,
+                    sha256=digest,source=code["source"],isa=code["isa"],finite=sweep)
+
+
 def diagnostic(d,inp,ref,fp16,n,burst):
     assert inp.dtype==torch.float16 and inp.is_contiguous() and inp.shape==(65536,1536)
     lib,sha=library("ffn_public_wave")
@@ -48,15 +91,8 @@ def diagnostic(d,inp,ref,fp16,n,burst):
         assert 0<blocks<=10 and blocks*size<=65536
         limits[key]=dict(mode=idx,dynamic=size,blocks=blocks,waves=blocks*4)
     domain=certify(inp.device)
-    sweep=lib.ffn_public_affine
-    sweep.argtypes=[ct.c_void_p,ct.c_void_p]
-    sweep.restype=ct.c_int
-    result=torch.zeros(6,dtype=torch.int32,device=inp.device)
-    assert sweep(torch.cuda.current_stream().cuda_stream,result.data_ptr())==0
-    mixed,ordinary,cases,unsafe,tiny,gates=result.tolist()
-    assert cases==31743*255+1 and gates==63488
-    affine=dict(plain_errors=ordinary,mix_errors=mixed,codes=cases,
-                unsafe=unsafe,tiny=tiny,gates=gates)
+    affine=finite_outlets(lib,inp.device)
+    ordinary,mixed,unsafe=(affine[k] for k in ("plain_errors","mix_errors","unsafe"))
     gate,up=inp.float().chunk(2,dim=1)
     sum16=(gate+up).half()
     prod=(torch.nn.functional.silu(gate)*up).half().float()

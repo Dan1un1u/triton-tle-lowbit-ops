@@ -184,7 +184,7 @@ def routed_reference(d,x,weight,ids):
     return ref[-1].half()
 
 
-def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,activation_cost=False,public_step=False,public_lanes=False,pin_product=False,public_wave=False):
+def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,activation_cost=False,public_step=False,public_lanes=False,pin_product=False,public_wave=False,external_restore=None):
     import aiter
     import aiter.fused_moe_asm_wna16 as asm
     x=d["gate_input"].half().contiguous()
@@ -338,6 +338,13 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,
         from ffn_boundary_ops import cases
         extra,report["boundary_binaries"]=cases(d,x,g,h,pkt[-1],packet_gate,packet_down,
             restored,val,batches,report.setdefault("materialized_narrowing",{}))
+    if external_restore:
+        from ffn_wave_boundary import external
+        target=restored()
+        wave,receipt=external(external_restore,g,target)
+        extra["swiglu"]["wave_restore"]=wave
+        report["boundary_binaries"]["wave_restore"]=receipt
+        val["swiglu_wave_restore_l2_to_verified"]=l2(wave(),target)
     for k,(f1,f2) in methods.items():
         fns={"fp16":f1,"custom":f2}
         if k=="gate": fns["packet"]=packet_gate
@@ -346,7 +353,10 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,
         if k in ("moe","routed","scores"):
             fns.update({v:lambda v=v,fn=f2:fn(v) for v in arms if v!="s296"})
         fns.update(extra.get(k,{}))
-        run,_=paired(fns,rounds=n,burst=burst)
+        run,observed=paired(fns,rounds=n,burst=burst)
+        if k=="swiglu" and external_restore:
+            assert torch.equal(observed["wave_restore"].view(torch.int16),target.view(torch.int16))
+        del observed
         report["runs"][k]=run
         print("vendor vs ours",k,run["median_us"],flush=True)
     if activation_cost:

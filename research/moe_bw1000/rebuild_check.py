@@ -123,6 +123,9 @@ def compare(original,copy,first,second,name="p_u1",mode="64"):
         if key=="op" and name=="p_duet":
             from ffn_budget import check_copy,lab_request
             check_copy(x,y)
+            def external(a):
+                return [site["vendor"]["boundary_binaries"].get("wave_restore") for site in a["tests"]]
+            assert external(x)==external(y)
             for observed in (x,y):
                 lab_request(observed)
             if "wave_budget" in x:
