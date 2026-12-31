@@ -1,0 +1,19 @@
+{
+  "family": "npu",
+  "tp": 1,
+  "layer_chunk": 8192,
+  "attention": {
+    "version": "P800-20261229",
+    "status": "main",
+    "commit": "78ed46393c373eb477aa4f70af01899f9005498c",
+    "ref": "tags/qwen3-30b-p800-handoff-20261229",
+    "guide": "docs/p800-owner-quickstart.md",
+    "launcher": "benchmarks/kunlun_p800/replay.sh",
+    "evidence": "baselines/kunlun_p800/qwen3-30b-20261229/README.md",
+    "edit": "src/lowbit_ops/backends/kunlun_p800/prefill/pv_features.py",
+    "note": "保留独立的 MoE 权重尺度。停用 20261211 的旧加载器，另验自然生成。"
+  },
+  "moe": {
+    "status": "in_progress"
+  }
+}

@@ -114,6 +114,10 @@ def main(argv=None):
     separator = args_list.index("--") if "--" in args_list else len(args_list)
     args = parser.parse_args(args_list[:separator])
     entry = index[args.chip]
+    if args.chip != "kunlun_p800":
+        print("Historical replay / 历史复跑入口。当前整模研究版本请查 "
+              f"python benchmarks/pipeline.py show {args.chip} attention "
+              "(MoE 使用 moe)。", file=sys.stderr)
     if not entry.get("handoff"):
         parser.error(f"{args.chip}: {entry['status']}")
     c8_candidate = args.candidate and args.chip == "ascend_910c"

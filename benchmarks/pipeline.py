@@ -1,0 +1,182 @@
+"""Select the verified W8A8 checkout for a pipeline. Never runs model code or fetches."""
+import argparse
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from lowbit_ops.pipelines import prefill_steps
+
+RECIPES = ROOT / "recipes/qwen3_30b_a3b"
+TRACKS = ("attention", "moe")
+PATHS = ("guide", "launcher", "edit", "evidence")
+PIN = re.compile("[0-9a-f]{40}")
+REF = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_./-]*")
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def valid_ref(value):
+    return (isinstance(value, str) and REF.fullmatch(value) and ".." not in value
+            and "//" not in value and not value.endswith("/"))
+
+
+def validate(profile):
+    if profile == {"status": "in_progress"}:
+        return
+    status = profile["status"]
+    require(status in {"main", "handoff", "research", "local"}, "unknown release status")
+    require(profile["version"] and profile["note"], "missing version or guidance")
+    if status != "local":
+        ref = profile["ref"]
+        require(valid_ref(ref) and ref.startswith(("heads/", "tags/")), "invalid upstream ref")
+    for item in [profile, *profile.get("dependencies", [])]:
+        require(PIN.fullmatch(item["commit"]), "need a full commit ID")
+        if "tag" in item:
+            require(valid_ref(item["tag"]), "invalid prerequisite tag")
+    for key in PATHS:
+        name = profile[key]
+        path = PurePosixPath(name)
+        require(not path.is_absolute() and path.parts and ".." not in path.parts
+                and ":" not in name and "\\" not in name and name == str(path), f"unsafe {key}")
+
+
+def profiles(config):
+    require(config["family"] in ("gpu", "npu") and config["tp"] in (1, 2), "invalid chip")
+    steps = prefill_steps(32768, config["layer_chunk"], 8192)
+    require([kv for x in steps for kv in x.attention_kv_lengths] == [8192, 16384, 24576, 32768],
+            "expected four 8K attention blocks")
+    for track in TRACKS:
+        entry = config[track]
+        if "use" in entry:
+            require(track == "moe" and entry["use"] == "attention" and set(entry) == {"use", "edit"},
+                    "only a joint release can reuse the attention checkout")
+            entry = dict(config["attention"], edit=entry["edit"])
+        validate(entry)
+        yield track, entry
+
+
+def catalog():
+    configs = {p.stem: read(p) for p in sorted((RECIPES / "pipelines").glob("*.json"))}
+    baseline = read(ROOT / "baselines/qwen3_30b_w8a8.json")
+    recipe = read(RECIPES / "w8a8.json")
+    require(recipe["model"] == baseline["model"] and recipe["precision"] == "W8A8", "wrong model")
+    require(configs.keys() == baseline["platforms"].keys(), "missing or unknown platform")
+    require(set(recipe["operators"]) == {"attention", "gemm", "softmax", "rmsnorm", "swiglu"},
+            "expected five operators")
+    for op in recipe["operators"]:
+        for family in ("gpu", "npu"):
+            target = ROOT / "src/lowbit_ops/ops" / op / (family + ".py")
+            require(target.is_file(), f"missing {op}/{family} entry")
+    for chip, c in configs.items():
+        list(profiles(c))
+        for folder in ("backends", "integrations/vllm"):
+            require((ROOT/"src/lowbit_ops"/folder/chip).is_dir(), f"missing {folder}/{chip}")
+    return configs
+
+
+def git(*args, cwd=ROOT):
+    return subprocess.check_output(["git", *map(str, args)], cwd=cwd, text=True,
+                                   encoding="utf8", stderr=subprocess.PIPE).strip()
+
+
+def verify(entry):
+    rev = entry["commit"]
+    # Only inspect Git objects. A fork's default remote need not be the upstream.
+    for item in [entry, *entry.get("dependencies", [])]:
+        obj = item["commit"]
+        tag = item.get("tag")
+        if item.get("ref", "").startswith("tags/"):
+            tag = item["ref"][5:]
+        try:
+            require(git("rev-parse", "--verify", obj+"^{commit}") == obj, "invalid commit")
+            if tag:
+                require(git("rev-parse", "--verify", "refs/tags/"+tag+"^{commit}") == obj,
+                        f"tag {tag} does not match {obj}")
+        except subprocess.CalledProcessError:
+            hint = ("import the leader's 240 bundle" if entry["status"] == "local"
+                    else "fetch full history of refs/"+entry["ref"]+" from upstream")
+            if tag:
+                hint = "fetch tag "+tag+" from upstream"
+            raise ValueError(f"missing {obj}, {hint}") from None
+    files = git("ls-tree", "-r", "--name-only", rev, "--", *(entry[k] for k in PATHS))
+    for key in PATHS:
+        require(entry[key] in files.splitlines(), f"{rev[:12]} missing {entry[key]}")
+
+
+def prepare(entry, dest, branch):
+    validate(entry)
+    require(entry["status"] != "in_progress", "MoE in progress, no promoted checkout")
+    dest = dest.absolute()
+    require(not dest.exists() and not dest.is_symlink(), "select a new directory")
+    require(not dest.resolve().is_relative_to(ROOT), "choose a sibling outside the project")
+    verify(entry)
+    flags = ["--detach"]
+    if branch is not None:
+        require(valid_ref(branch) and branch.startswith(("backend/", "research/", "op/", "runtime/")),
+                "choose a new personal branch under backend/, research/, op/ or runtime/")
+        flags = ["--no-track", "-b", branch]
+    git("-c", "core.autocrlf=false", "worktree", "add", *flags, dest, entry["commit"])
+    require(git("rev-parse", "HEAD", cwd=dest) == entry["commit"], "unexpected checkout")
+    print(f"worktree  {dest}")
+    print(f"guide     {dest / entry['guide']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("list")
+    check = sub.add_parser("check")
+    check.add_argument("--git", action="store_true", help="verify tracked releases in full history")
+    check.add_argument("--local", action="store_true", help="also verify leader-only experiments")
+    for action in ("show", "prepare"):
+        cmd = sub.add_parser(action)
+        cmd.add_argument("chip")
+        cmd.add_argument("track", choices=TRACKS)
+        if action == "prepare":
+            cmd.add_argument("dest", type=Path)
+            cmd.add_argument("--branch", help="new development branch, otherwise detached")
+    args = parser.parse_args()
+    configs = catalog()
+    if args.action in ("list", "check"):
+        for chip, config in configs.items():
+            for track, entry in profiles(config):
+                status = entry["status"]
+                line = f"{chip:16} {config['family']} {track:10} {status:12}"
+                print(line, entry.get("version", "-"), entry.get("commit", "")[:12])
+                if args.action == "check" and (args.git or args.local) and status != "in_progress":
+                    if status != "local" or args.local:
+                        verify(entry)
+        return
+    require(args.chip in configs, "unknown platform, see list")
+    config = configs[args.chip]
+    entry = dict(profiles(config))[args.track]
+    require(entry["status"] != "in_progress", "no promoted MoE yet, keep your current branch")
+    if args.action == "prepare":
+        prepare(entry, args.dest, args.branch)
+        return
+    steps = prefill_steps(32768, config["layer_chunk"], 8192)
+    print(json.dumps(dict(chip=args.chip, track=args.track, family=config["family"], tp=config["tp"],
+                          layer_tokens=[s.layer_tokens for s in steps],
+                          logical_routed_rows=[s.routed_rows(8) for s in steps],
+                          attention_kv=[s.attention_kv_lengths for s in steps],
+                          **entry), indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        sys.exit(exc.stderr.strip() or "git failed")
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        sys.exit(f"pipeline: {exc}")

@@ -1,0 +1,28 @@
+{
+  "family": "gpu",
+  "tp": 2,
+  "layer_chunk": 8192,
+  "attention": {
+    "version": "full_block127+cols3x4",
+    "status": "handoff",
+    "commit": "6599299fcdacbd896ddabbf7947c4d694e25f666",
+    "ref": "tags/t150-cols3x4-20261229",
+    "dependencies": [
+      {
+        "commit": "381ec02e6f2d1e38a84e2226ea104cb825a0e5fe"
+      },
+      {
+        "commit": "fbc1d30ace8943204136911c61b4405ea577ec8f"
+      }
+    ],
+    "guide": "docs/tiangai150-owner-quickstart.md",
+    "launcher": "research/mlp_t150/owner.sh",
+    "evidence": "research/mlp_t150/validation.json",
+    "edit": "research/pv_quant/pv_policy.py",
+    "note": "使用完整历史。只跑旧 stage_run.sh 会漏掉 cols3x4。"
+  },
+  "moe": {
+    "use": "attention",
+    "edit": "research/mlp_t150/mlp_kernels.py"
+  }
+}

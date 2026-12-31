@@ -1,0 +1,41 @@
+{
+  "family": "npu",
+  "tp": 2,
+  "layer_chunk": 32768,
+  "attention": {
+    "version": "Orbit-6592cdc84f13",
+    "status": "main",
+    "commit": "54aa487248797be5b281862ea83fb8459fafc0c9",
+    "ref": "heads/main",
+    "dependencies": [
+      {
+        "commit": "feb8d435b6767079cb2ae6577342a59add662054",
+        "tag": "archive/910c-orbit-feb8d43"
+      }
+    ],
+    "guide": "research/ascend_910c/c8_orbit/README.md",
+    "launcher": "research/ascend_910c/c8_orbit/bundle.py",
+    "evidence": "research/ascend_910c/c8_orbit/VALIDATION.md",
+    "edit": "research/ascend_910c/c8_orbit/candidate/c8_paged_int8_pv_vector.cce",
+    "note": "整层 32K，Attention 内部 8K。以 6592cdc84f13 为对照，develop 仅替换 Attention。"
+  },
+  "moe": {
+    "version": "MoE-240",
+    "status": "local",
+    "commit": "e84b068c2f011886e72fa27d1593ac1177474bce",
+    "dependencies": [
+      {
+        "commit": "feb8d435b6767079cb2ae6577342a59add662054",
+        "tag": "archive/910c-orbit-feb8d43"
+      },
+      {
+        "commit": "ca9fab86052d3678763b6afd7b043172be4883e9"
+      }
+    ],
+    "guide": "research/ascend_910c/moe/HANDOFF.md",
+    "launcher": "research/ascend_910c/moe/analysis/owner_kit.py",
+    "evidence": "research/ascend_910c/moe/RESULTS.md",
+    "edit": "research/ascend_910c/moe/nz_tiles.cce",
+    "note": "需要 Leader 提供 240 增量包及 Orbit 归档。经 owner.sh 核对两端 48 层，禁止拿 Orbit 的 develop 测 MoE。"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "family": "gpu",
+  "tp": 1,
+  "layer_chunk": 8192,
+  "attention": {
+    "version": "R44",
+    "status": "research",
+    "commit": "ed05bdd3b48c59645df1b6617b08fba667395278",
+    "ref": "heads/research/pv-quant-s5000",
+    "guide": "research/s5000_pv/HANDOFF_R44.md",
+    "launcher": "research/s5000_pv/replay44.sh",
+    "evidence": "research/s5000_pv/CLOSEOUT85.md",
+    "edit": "research/s5000_pv/generate.py",
+    "note": "FP8 历史段，FP16 尾段。厂商原生 W8A8 质量对照未完成。"
+  },
+  "moe": {
+    "status": "in_progress"
+  }
+}
