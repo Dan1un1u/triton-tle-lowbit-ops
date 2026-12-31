@@ -50,6 +50,21 @@ def equivalent(a,b):
         assert a==b,(a,b)
 
 
+def verify_initial_subset(src, diag):
+    """The earliest EF export is a view of the diagnosis, not another study."""
+    package_results.check_files(src)
+    first=load(src/"runs.json")
+    assert first["same_physical_device"] and set(first["runs"])=={"ef"}
+    assert first["runs"]["ef"]==load(diag/"runs.json")["runs"]["ef"]
+    requests=as_rows(src/"requests.csv")
+    assert len(requests)==896 and requests==[
+        r for r in as_rows(diag/"requests.csv") if r["run"]=="ef"]
+    forks=as_rows(src/"forks.csv")
+    assert len(forks)==640 and forks==[
+        row for row in as_rows(diag/"forks.csv") if
+        all(row[k].split(".")[0] in ("E","F") for k in ("left","right"))]
+
+
 def verify_release(folder):
     f,e=[load(folder/(name+".json")) for name in ("fixed","fp16pv")]
     assert f["same_card"] and e["same_card"]
@@ -261,6 +276,7 @@ if __name__=="__main__":
     if not args.release_only:
         diag,validation=BASE/"diagnosis",BASE/"confirmation"
         verify_panel(diag)
+        verify_initial_subset(BASE/"diagnostic",diag)
         assert not set("Rr")&set(decompose.load(diag))
         for code in ("T",):
             if code in decompose.load(diag):
