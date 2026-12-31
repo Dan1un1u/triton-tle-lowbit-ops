@@ -2,7 +2,7 @@
 
 [已完成自然生成验证的 M183](M183_RESULTS.md) · [S296 交接](../bw1000_pv/S296_HANDOFF.md) · [数据流](DATAFLOW.md) · [复跑准备](RUNBOOK.md) · [实验台账](EXPERIMENTS.md)
 
-**整模引用 M183。后续投影改动先看 M235 的同图开发对照，M243 的新数字只描述子图。** 以下只针对 Qwen3-30B-A3B-Instruct-2507、单张 BW1000、TP=1、并发 1、32,768 输入、128 输出、8,192 分块、禁前缀缓存、FULL_DECODE_ONLY。每题 127 次 Decode 图重放。S296 底座固定为 `bb1be271`，核对 `pack4_kn`、Gate 87、`flip8`、`dpp16`、`guard43` 和 hidden、router、tail。所有开发对照保留原 Attention。
+**M183 通过两组各 384 题的自然生成验证。M243 在 16 题开发对照中进一步加快 Prefill。** 以下只针对 Qwen3-30B-A3B-Instruct-2507、单张 BW1000、TP=1、并发 1、32,768 输入、128 输出、8,192 分块、禁前缀缓存、FULL_DECODE_ONLY。每题 127 次 Decode 图重放。S296 底座固定为 `bb1be271`，核对 `pack4_kn`、Gate 87、`flip8`、`dpp16`、`guard43` 和 hidden、router、tail。所有开发对照保留原 Attention。
 
 ## 实际能引用的数字
 
@@ -11,6 +11,7 @@
 |独立第 4 组 384 题，自然生成|官方 AITER BF16 6096.94 ms，S296 3008.80 ms|M183 2874.04 ms，2.1214×|相对 S296 省 134.76 ms，384 个序列相同。原生 W8A8 答对 195 题，S296 和 M183 各 198 题|
 |原 384 题，自然生成|官方 AITER BF16 6151.53 ms，S296 3044.72 ms|M183 2915.60 ms，2.1099×|两组的连续分块重采样区间下端均高于 2.10×。详见[正式评测](M183_RESULTS.md)|
 |16 轮固定轨迹|S296 2114.66 / 914.46 / 3032.91 ms|M235 1976.15 / 910.06 / 2890.02 ms|[按 Prefill、Decode、整请求列示](evidence/m235ab.json)。投影在计时外逐位核对 192 处。固定轨迹不用于判断任务得分|
+|16 题，每档两次自然生成，同一 Decode 图|M235 1980.08 / 905.89 / 2889.54 ms|M243 1974.68 / 905.87 / 2884.11 ms|[128 次请求时钟](evidence/m243-clocks.json)，另采 12 条时间线，完整输出匹配，详见[实验台账](EXPERIMENTS.md)|
 |四处真实路由，Router 投影至归并|厂商 FP16 4041.69 µs|M243 2315.92 µs，1.745×|[M243](evidence/m243op-op.json) 与同一套输入的 [M235](evidence/m243base-op.json) 分进程运行。跨进程差值 31.17 µs 不直接折算整模|
 |外部 FP16 的独立 SwiGLU|厂商 FP16 278.09 µs|M244 244.76 µs，1.136×|[单独实测](evidence/m244-op.json)。保持 288 MiB 接口，计入定标、INT8 舍入和恢复。距离 1.20× 还差 13.02 µs|
 
@@ -25,6 +26,7 @@ M243 在外部 FP16 路由至归并的最坏同合同相对 L2 为 0.00393%，�
 |M183 → [M197](evidence/m197.json)，Gate 双槽发布|6.74 [6.40, 7.12]|6.47|6.14 [4.58, 7.34]|
 |M197 → [M224](evidence/m224.json)，Down 五槽预取|3.22 [2.77, 3.76]|3.17|3.15 [1.47, 5.00]|
 |M224 → [M235](evidence/m235.json)，整行精确编码|2.06 [1.69, 2.45]|1.78|1.76 [0.42, 3.17]|
+|M235 → [M243](evidence/m243.json)，成对写回、倒数和短专家调度|5.40 [5.11, 5.72]|Gate 4.86，Down 0.77|5.43 [5.12, 5.77]|
 
 [M235 设备时间与字节模型](evidence/m235-budget.json)显示，含相邻归一化的 MoE 约占 Prefill 的 22.52%、Decode 的 27.31%、整请求的 24.00%。后两项没有把共享 hidden 处理全部记到 MoE。整模时钟、设备轨迹及计数器分开采集。
 
@@ -38,19 +40,20 @@ M243 在外部 FP16 路由至归并的最坏同合同相对 L2 为 0.00393%，�
 |八路归并与下一层归一化|65.03|188 次联合执行和四次末层归并，区分逆排列、读带宽及归约|
 |Decode 路由与归一化、Gate、Tail|30.05、138.76、79.70|每步每层 Gate 和 Down 依次需要 24、12 MiB 权重，不能把局部读取次数直接折算成 HBM 流量|
 
-## 两个待核验的问题
+## 已实测和待核对的增量
 
-1. **M243 的净收益由 Gate 还是 Down 提供。** Gate 改成 `both4`，Down 改成 `only64`。在已取回的独立采集中，Gate 1024.68 → 1001.49 µs，Down 601.07 → 598.44 µs。整模要测两者各自改变及同时改变的四个组合。交互项的符号与加速同向。若 Down 在新 Gate 上未带来稳定增量，应保留 `offset5`。
+1. **M243 的增量主要来自 Gate。** [同图四组干预](evidence/m243.json)中，Gate 单独省 4.68 ms，Down 单独省 0.71 ms，同时更改省 5.40 ms，交互项接近零。保留 `both4` 和 `only64`。同场的[初始双图对照](evidence/m243nat.json)用 M235，对应的整请求 2895.43 ms 仅适用于该对照。
 2. **减少并发能否降低访存竞争。** [M246](evidence/m246-op.json) 在同一机器码上只改变动态 LDS 请求量。联合归并从 341.51 降到 310.61 µs，编码从 127.24 降到 120.71 µs。Post RMSNorm 两种启动顺序的差值分别约 2.64 和 14.11 µs，先列为不确定。M251 必须用真实请求单独验证。驱动允许的驻留上限和时间加权的活跃 wave 数是两个指标。
 
 ## 无设备复核
 
-在包含本文的研究检出根目录，用 Python 3.10 或更高版本执行。第三条命令需要 ReportLab 和支持简体中文的两个 TrueType 字体文件，输出至本地工作区。
+在包含本文的研究检出根目录，用 Python 3.10 或更高版本执行。最后一条命令需要 ReportLab 和支持简体中文的两个 TrueType 字体文件，输出至本地工作区。
 
 ~~~bash
 m=research/moe_bw1000
 python3 -B "$m/research_check.py" --prefix m183r
 python3 -B "$m/development_limits.py"
+python3 -B "$m/grid_audit.py" verify m243
 python3 -B "$m/progress_figure.py" "$OUT/BW1000-MoE-evidence.pdf" --font "$FACE" --bold "$BOLD"
 ~~~
 
