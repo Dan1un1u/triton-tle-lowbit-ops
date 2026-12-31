@@ -20,5 +20,5 @@
 ## 合入前
 
 - [ ] 作者核对了最终 diff、提交、证据和复跑命令，无凭据、权重或私有数据。
-- [ ] 已同步相关主线变化，依赖已合入，所需检查通过。
+- [ ] 已同步相关主线变化，依赖已合入，附上 `python -B benchmarks/ci/check.py --base upstream/main` 或对应主线 SHA 的检查结果。
 - [ ] 评审人已按[项目协作手册](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/main/docs/project-workflow.md)复核；发布或切换默认实现已取得 Leader 确认。

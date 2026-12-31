@@ -68,7 +68,9 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 **进入主线与成为默认版本分开判断。** 可复验且关闭时不影响既有流程的工具、参考和候选可分别合入。默认晋级要由第二人在干净目录复跑，确认收益稳定、未破坏已有正确性和性能边界、可退回上一版本。明确的速度、质量或显存取舍先列两端代价、保留开关，由 Leader 记录决定。只有固定轨迹数据、实际命中不明或精度失败时，不能晋级。不能将候选耗时填作正式验收结果。
 
-[自动检查](../.github/workflows/pipeline-contracts.yml)核对目录、入口、提交和恢复行为，检查 PR 是否意外带入已登记的独立交接历史。设备和模型证据由评审人核对。[PR 模板](../.github/pull_request_template.md)随变更提交。遇到回归时先回到前一已验证版本，记录触发条件，另提修复或 revert PR，保留旧证据。
+提交候选后按[整合入口](integration-start.md)拉齐上游分支和标签，在干净检出的 PR 最新提交运行 `python -B benchmarks/ci/check.py --base upstream/main`。直接使用主仓库的成员将 `upstream/main` 换为 `origin/main`。检查覆盖目录、入口、提交、恢复行为和误带独立交接历史的风险。将命令、提交号和结果附到 PR。[GitHub Actions 模板](../benchmarks/ci/pipeline-contracts.yml)尚未启用，维护者可将其移至 `.github/workflows/` 后启用。
+
+设备和模型证据由评审人核对。[PR 模板](../.github/pull_request_template.md)随变更提交。遇到回归时先回到前一已验证版本，记录触发条件，另提修复或 revert PR，保留旧证据。
 
 ### 公共算子优化的五芯 A/B
 
