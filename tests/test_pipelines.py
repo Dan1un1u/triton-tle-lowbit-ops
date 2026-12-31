@@ -44,6 +44,21 @@ class PipelineTests(unittest.TestCase):
         a = dict(app.profiles(configs["ascend_910c"]))
         self.assertNotEqual(a["attention"]["launcher"], a["moe"]["launcher"])
 
+    def test_bw1000_moe_and_attention_are_independent(self):
+        chip = "hygon_bw1000"
+        config = app.catalog()[chip]
+        tracks = dict(app.profiles(config))
+        for track, version, status, runtime, edit in (
+            ("attention", "S296", "handoff", "bb1be271", "s296/pv_wave.hip"),
+            ("moe", "M260", "research", "857035f8", "m260/ffn_hcu_hints.py"),
+        ):
+            with self.subTest(track=track):
+                entry = tracks[track]
+                self.assertEqual((entry["version"], entry["status"]), (version, status))
+                self.assertEqual(app.workspace.layout(config, entry)["runtime"][:8], runtime)
+                path = app.workspace.editable(chip, config, entry)
+                self.assertEqual(str(path), f"src/lowbit_ops/backends/{chip}/{edit}")
+
     def test_no_implicit_fallback(self):
         with self.assertRaisesRegex(ValueError, "no promoted"):
             app.prepare({"status": "in_progress"}, Path("unused"), None)

@@ -19,7 +19,27 @@
     "note": "复跑时按手册取 bb1be271。开发时 src 指向个人检出。保留 flip8 与 Gate 87。"
   },
   "moe": {
-    "status": "in_progress"
+    "version": "M260",
+    "status": "research",
+    "commit": "9670927b451f8ddbe9d74ded9f5c395b8c1b5f7d",
+    "ref": "heads/research/moe-bw1000",
+    "dependencies": [
+      {"commit": "857035f842b27018fa41a98dc591e60a0f6a47df"},
+      {"commit": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d"},
+      {"commit": "a0d5d0cb1a448c46253ca521ba8e25a78374c2b8", "tag": "bw1000-s296-qualified-20261228"}
+    ],
+    "guide": "research/moe_bw1000/M260_STAGE.md",
+    "launcher": "research/moe_bw1000/moe_runs.py",
+    "evidence": "research/moe_bw1000/M260_RESULTS.md",
+    "edit": "research/moe_bw1000/ffn_hcu_hints.py",
+    "note": "整模对照为完整 S296。stage --baseline 恢复实测 M260。Gate/Down 均用 write_s，编码 guarded，驻留 norm4-code3，Decode 为 13/164。按 GUIDE.md 运行，先用 16 道开发题。",
+    "workspace": {
+      "runtime": "857035f842b27018fa41a98dc591e60a0f6a47df",
+      "directory": "m260",
+      "maps": {
+        "": "research/moe_bw1000"
+      }
+    }
   },
   "workspace": {
     "runtime": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",

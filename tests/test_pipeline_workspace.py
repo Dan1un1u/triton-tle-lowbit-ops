@@ -81,6 +81,47 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(record["mode"], "baseline")
         self.assertEqual((self.job / "src/old/op.py").read_bytes(), b"v = 1\n")
 
+    def test_track_runtime_overrides_the_shared_checkout_only_for_moe(self):
+        (self.repo / "moe").mkdir()
+        (self.repo / "moe/run.py").write_bytes(b"import tile\n")
+        (self.repo / "moe/tile.py").write_bytes(b"value = 1\n")
+        measured = self.commit("measured MoE implementation")
+        (self.repo / "guide").write_bytes(b"MoE guide\n")
+        snapshot = self.commit("report after measurement")
+        entry = dict(commit=snapshot, launcher="moe/run.py", edit="moe/tile.py", guide="guide",
+                     dependencies=[dict(commit=measured)],
+                     workspace=dict(runtime=measured, directory="v2", maps={"": "moe"}))
+        self.config["moe"] = entry
+        tile = self.op.parent.parent / "v2/tile.py"
+        tile.parent.mkdir()
+        tile.write_bytes(b"value = 2\n")
+        rev = self.commit("port change")
+        paths = ws.mapping("chip", self.config, entry)
+        rel = tile.relative_to(self.repo).as_posix()
+        self.assertEqual(ws.validate_pins(self.repo, self.config, paths, entry), [rel])
+        frozen = ws.export(self.repo, "chip", "moe", self.config, entry,
+                           self.base / "frozen", baseline=True)
+        self.assertEqual((frozen["runtime"], frozen["staged"], frozen["files"]),
+                         (measured, measured, {}))
+        self.assertEqual((self.base / "frozen/GUIDE.md").read_bytes(), b"MoE guide\n")
+        self.assertEqual((self.base / "frozen/src/moe/tile.py").read_bytes(), b"value = 1\n")
+        changed = ws.export(self.repo, "chip", "moe", self.config, entry, self.base / "next")
+        self.assertEqual((changed["source"], changed["snapshot"], changed["runtime"]),
+                         (rev, snapshot, measured))
+        self.assertEqual(set(changed["files"]), {"moe/tile.py"})
+        self.assertNotEqual(changed["staged"], measured)
+        self.assertEqual(ws.run(self.base / "next/src", "show", "HEAD:moe/tile.py"), "value = 2")
+        attention = self.deploy()
+        self.assertEqual((attention["runtime"], attention["staged"]), (self.pin, self.pin))
+        self.assertFalse((self.job / "src/moe").exists())
+        self.assertEqual(set(attention["files"]), {"old/op.py"})
+
+    def test_track_runtime_cannot_borrow_another_tracks_pin(self):
+        entry = dict(self.entry, commit=self.rev, workspace=self.config["workspace"])
+        for options in (self.config["workspace"], None, {}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                ws.mapping("chip", self.config, dict(entry, workspace=options))
+
     def test_unsafe_target_and_wrong_base_are_rejected(self):
         self.config["workspace"]["maps"][""] = "../shared"
         with self.assertRaises(ValueError):

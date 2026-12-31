@@ -59,8 +59,8 @@ class DeliveryTest(unittest.TestCase):
                 edit = pipeline.workspace.editable(chip, config, entry)
                 with self.subTest(chip=chip, track=track):
                     self.assertTrue((ROOT / edit).is_file())
-                    if "workspace" in config:
-                        paths = pipeline.workspace.mapping(chip, config)
+                    paths = pipeline.workspace.mapping(chip, config, entry)
+                    if paths:
                         selected = pipeline.workspace.sources(ROOT, "HEAD", paths)
                         self.assertEqual(selected[entry["edit"]][0], str(edit))
 

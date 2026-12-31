@@ -22,14 +22,25 @@ def parts(name):
     return PurePosixPath(name)
 
 
-def mapping(chip, config):
-    options = config.get("workspace")
-    if not options:
-        return {}
+def layout(config, entry=None):
+    """A track can pin its own runtime without replacing a chip's shared one."""
+    if entry is None:
+        entry = config["attention"]
+    options = entry.get("workspace", config.get("workspace"))
+    if options is None and "workspace" not in entry:
+        return None
+    if not isinstance(options, dict) or not options:
+        raise ValueError("expected a non-empty workspace")
     pin = options["runtime"]
-    entry = config["attention"]
     if pin not in [entry["commit"], *(item["commit"] for item in entry.get("dependencies", []))]:
-        raise ValueError("runtime must match the release or a declared prerequisite")
+        raise ValueError("runtime must match this track's release or a declared prerequisite")
+    return options
+
+
+def mapping(chip, config, entry=None):
+    options = layout(config, entry)
+    if options is None:
+        return {}
     base = PurePosixPath("src/lowbit_ops/backends") / parts(chip) / parts(options["directory"])
     result = {base / (parts(sub) if sub else ""): parts(path)
               for sub, path in options["maps"].items()}
@@ -40,7 +51,7 @@ def mapping(chip, config):
 
 def editable(chip, config, profile):
     file = PurePosixPath(profile["edit"])
-    paths = mapping(chip, config)
+    paths = mapping(chip, config, profile)
     if not paths:
         return file
     for src, dest in paths.items():
@@ -72,12 +83,12 @@ def sources(root, commit, paths):
     return files
 
 
-def validate_pins(root, config, paths):
+def validate_pins(root, config, paths, entry=None):
     """Return changes vs the measured source, allowing legitimate edits."""
     files = sources(root, "HEAD", paths)
     if not files:
         return []
-    rev = config["workspace"]["runtime"]
+    rev = layout(config, entry)["runtime"]
     tree = run(root, "ls-tree", "-r", rev, "--", *paths.values())
     original = {line.split("\t")[1]: line.split()[2] for line in tree.splitlines()}
     changed = []
@@ -119,9 +130,9 @@ def export(root, chip, track, config, entry, dest, *, baseline=False):
     if run(root, "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("commit your changes or stage from a clean worktree")
     rev = run(root, "rev-parse", "HEAD")
-    paths = mapping(chip, config)
+    paths = mapping(chip, config, entry)
     files = {} if baseline else sources(root, rev, paths)
-    start = config["workspace"]["runtime"] if paths else (entry["commit"] if baseline else rev)
+    start = layout(config, entry)["runtime"] if paths else (entry["commit"] if baseline else rev)
     edit = editable(chip, config, entry)
     if paths and not baseline and entry["edit"] not in files:
         raise ValueError(f"missing mapped entry {edit}")
