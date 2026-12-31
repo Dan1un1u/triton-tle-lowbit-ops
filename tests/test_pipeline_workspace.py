@@ -29,7 +29,7 @@ class StagingTest(unittest.TestCase):
         self.entry = dict(commit=self.pin, launcher="old/run.py", edit="old/op.py",
                           guide="guide")
         self.config = dict(attention=self.entry, workspace=dict(
-            directory="version", runtime=self.pin, maps={"": "old"}))
+            directory="version", runtime=self.pin, maps={"": "old"}, files={"": ["op.py"]}))
         self.op = self.repo / "src/lowbit_ops/backends/chip/version/op.py"
         self.op.parent.mkdir(parents=True)
         self.op.write_bytes(b"v = 1\n")
@@ -90,7 +90,7 @@ class StagingTest(unittest.TestCase):
         snapshot = self.commit("report after measurement")
         entry = dict(commit=snapshot, launcher="moe/run.py", edit="moe/tile.py", guide="guide",
                      dependencies=[dict(commit=measured)],
-                     workspace=dict(runtime=measured, directory="v2", maps={"": "moe"}))
+                     workspace=dict(runtime=measured, directory="v2", maps={"": "moe"}, files={"": ["tile.py"]}))
         self.config["moe"] = entry
         tile = self.op.parent.parent / "v2/tile.py"
         tile.parent.mkdir()
@@ -156,6 +156,41 @@ class StagingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing mapped entry"):
             self.deploy()
         self.assertFalse(self.job.exists())
+
+    def test_parent_relative_dest_and_symlink_leaf(self):
+        self.job = self.repo / ".." / "candidate"
+        self.assertEqual(self.deploy()["staged"], self.pin)
+        self.assertTrue((self.base / "candidate/src/old/op.py").is_file())
+        self.job = self.repo / ".." / "dev" / "nested"
+        with self.assertRaisesRegex(ValueError, "outside"):
+            self.deploy()
+        self.job = self.base / "dangling"
+        try:
+            self.job.symlink_to(self.base / "other", target_is_directory=True)
+        except OSError:  # Windows may require permission to create symlinks
+            return
+        with self.assertRaisesRegex(ValueError, "fresh"):
+            self.deploy()
+        self.assertFalse((self.base / "other").exists())
+
+    def test_secondary_source_cannot_disappear_or_change_name(self):
+        helper = self.op.parent / "helper.py"
+        helper.write_bytes(b"x = 1\n")
+        self.config["workspace"]["files"][""].append(helper.name)
+        paths = ws.mapping("chip", self.config)
+        self.commit("include helper")
+        ws.validate_pins(self.repo, self.config, paths)
+        renamed = helper.with_name("new.py")
+        helper.rename(renamed)
+        for change in ("rename", "delete"):
+            if change == "delete":
+                renamed.unlink()
+            self.commit(change)
+            with self.assertRaisesRegex(ValueError, "old/helper.py"):
+                ws.validate_pins(self.repo, self.config, paths)
+            with self.assertRaisesRegex(ValueError, "old/helper.py"):
+                self.deploy()
+            self.assertFalse(self.job.exists())
 
     def test_native_checkout_preserves_current_commit(self):
         self.config.pop("workspace")

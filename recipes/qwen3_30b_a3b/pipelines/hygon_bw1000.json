@@ -37,6 +37,11 @@
     "workspace": {
       "runtime": "857035f842b27018fa41a98dc591e60a0f6a47df",
       "directory": "m260",
+      "files": {
+        "": [
+          "ffn_hcu_hints.py", "ffn_top8.hip"
+        ]
+      },
       "maps": {
         "": "research/moe_bw1000"
       }
@@ -45,6 +50,16 @@
   "workspace": {
     "runtime": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
     "directory": "s296",
+    "files": {
+      "": [
+        "build.sh", "decode_bridge.py", "down_tail.hip", "hidden_live.py",
+        "mv_device.py", "next_run.py", "o_rows.py", "page_device.py",
+        "page_live.py", "page_merge.py", "page_pair.hip", "page_replay.py",
+        "pv_common.py", "pv_model.py", "pv_op.py", "pv_ref.py",
+        "pv_stage.py", "pv_wave.hip", "pv_worker.py", "qkv_live.py",
+        "rank_live.py", "tail_live.py", "tail_wave.py", "wave_mv.hip"
+      ]
+    },
     "maps": {
       "": "research/bw1000_pv"
     }

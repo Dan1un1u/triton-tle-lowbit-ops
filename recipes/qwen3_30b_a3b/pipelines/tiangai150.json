@@ -28,6 +28,28 @@
   "workspace": {
     "runtime": "6599299fcdacbd896ddabbf7947c4d694e25f666",
     "directory": "cols3x4",
+    "files": {
+      "moe": [
+        "candidate.py", "decode_kernels.py", "decode_packet.py", "decode_routing.py",
+        "down_store.py", "fanout.py", "mlp_kernels.py", "order.py",
+        "panel.py", "peer_combine.py", "rounding.py", "router_split.py",
+        "run.py", "seq_contiguous.py", "seq_down.py", "seq_interleave.py",
+        "seq_joint.py", "seq_push.py", "seq_shard.py", "sum_contract.py",
+        "top8.py", "tp_codec.py", "tp_concurrent.py", "tp_float.py",
+        "tp_modes.py", "tp_path.py", "tp_precision.py", "tp_reference.py",
+        "worker.py"
+      ],
+      "attention": [
+        "block_v.py", "head.py", "online.py", "pv_policy.py",
+        "pv_runtime.py", "schedule.py", "short.py"
+      ],
+      "qwen3_int8": [
+        "int8_gemm.py", "t150_moe.py", "vllm_t150_ixformer.py", "vllm_t150_portable.py"
+      ],
+      "portable": [
+        "swiglu.py"
+      ]
+    },
     "maps": {
       "moe": "research/mlp_t150",
       "attention": "research/pv_quant",

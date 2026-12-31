@@ -83,12 +83,33 @@ def sources(root, commit, paths):
     return files
 
 
+def registered_sources(root, paths, options):
+    """Require an explicit inventory so a renamed file cannot silently use the old blob."""
+    files = sources(root, "HEAD", paths)
+    groups = options.get("files")
+    if not isinstance(groups, dict) or set(groups) != set(options["maps"]):
+        raise ValueError("declare files for each mapped directory")
+    required = set()
+    for sub, names in groups.items():
+        if (not isinstance(names, list) or not names
+                or not all(isinstance(x, str) and re.fullmatch(r"[a-zA-Z0-9_-]+[.][a-z]+", x)
+                           for x in names) or len(set(names)) != len(names)):
+            raise ValueError(f"invalid source inventory for {sub!r}")
+        required.update(str(parts(options["maps"][sub]) / name) for name in names)
+    missing, extra = sorted(required - files.keys()), sorted(files.keys() - required)
+    if missing or extra:
+        raise ValueError(f"missing mapped entry: {missing}, unregistered files: {extra}. "
+                         "Update the inventory and runtime imports together.")
+    return files
+
+
 def validate_pins(root, config, paths, entry=None):
     """Return changes vs the measured source, allowing legitimate edits."""
-    files = sources(root, "HEAD", paths)
-    if not files:
+    if not paths:
         return []
-    rev = layout(config, entry)["runtime"]
+    options = layout(config, entry)
+    files = registered_sources(root, paths, options)
+    rev = options["runtime"]
     tree = run(root, "ls-tree", "-r", rev, "--", *paths.values())
     original = {line.split("\t")[1]: line.split()[2] for line in tree.splitlines()}
     changed = []
@@ -124,15 +145,18 @@ def protect_mixed_eols(tree):
 
 def export(root, chip, track, config, entry, dest, *, baseline=False):
     """Only committed code. Atomic publication, independent .git, no upstream ref updates."""
-    dest = dest.absolute()
-    if dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(root):
+    # absolute() preserves ".." on Python 3.10. Canonicalize the parent only:
+    # a dangling symlink at the leaf must still count as an occupied path.
+    dest = dest.parent.resolve() / dest.name
+    if dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(root.resolve()):
         raise ValueError("use a fresh directory outside the project")
     if run(root, "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("commit your changes or stage from a clean worktree")
     rev = run(root, "rev-parse", "HEAD")
     paths = mapping(chip, config, entry)
-    files = {} if baseline else sources(root, rev, paths)
-    start = layout(config, entry)["runtime"] if paths else (entry["commit"] if baseline else rev)
+    options = layout(config, entry)
+    files = registered_sources(root, paths, options) if paths and not baseline else {}
+    start = options["runtime"] if paths else (entry["commit"] if baseline else rev)
     edit = editable(chip, config, entry)
     if paths and not baseline and entry["edit"] not in files:
         raise ValueError(f"missing mapped entry {edit}")
