@@ -1,0 +1,112 @@
+# 在 BW1000 上复跑 M260 或开始下一个 MoE 实验
+
+[S296 正式底座](../bw1000_pv/S296_HANDOFF.md) · [选型与留出规则](M260_PROTOCOL.md) · [整层数据流](DATAFLOW.md) · [实验台账](EXPERIMENTS.md)
+
+**先选用途。** 验证开发环境走到单份部署预检即可。复现报告才需要两个 384 题组。新候选只能用开发输入筛选，不应沿用已经用过的第五组来声称首次留出。
+
+## 1　建立隔离的两份源码
+
+从完整仓库检出研究提交 `857035f842b27018fa41a98dc591e60a0f6a47df`，作为下方的 `study`。S296 推理源码取 `bb1be271`，与 S296 发布标签中的脚本相互区分。宿主机用项目已有的直连方式，凭据留在个人电脑。查看利用率、进程和空闲显存后选一张空闲卡，把同一组 A/B 固定在同一张物理卡上。无需指定固定卡号。原始请求、权重、编译缓存和完整日志不进 Git。
+
+先在 [RUNBOOK](RUNBOOK.md) 依次完成「选卡和运行目录」与「无修改的整模对照」，保留同一 Bash 会话。用原有镜像和模型。下面每次运行均要求新工作区。已经完成的结果不要覆盖。不要同时启动两个占卡过程。
+
+~~~bash
+test "$(git -C "$study" rev-parse HEAD)" = 857035f842b27018fa41a98dc591e60a0f6a47df
+test -z "$(git -C "$study" status --porcelain)"
+base=(--workspace "$root" --gpu "$gpu" --cases "$cases"
+      --ref-src "$src" --reference "$job"
+      --candidate p_duet --tail 164 --external-restore direct_four
+      --gate-schedule write_s --down-schedule write_s --encode-schedule guarded --wave-budget norm4-code3)
+capture_args=()
+moe() {
+    python3 -B "$study/$m/moe_runs.py" --prefix m260 "${base[@]}" "${capture_args[@]}" "$@"
+}
+collect() {
+    python3 -B "$study/$m/collect_report.py" "$root" m260 \
+        "$root/m260-results-$1" --through "$1"
+}
+moe --print-only fixed
+~~~
+
+检查输出。应有 `--issue-serving`、`--decode-pair rgt`、`--packed-decode 164`、`p_duet+cross`。生产路径不能带 `--schedule-control` 或其它用来分解作用的交叉测量标志。单次转换对齐时应核对输出目录里真正加载的产物，不能只看命令名字。
+
+## 2　只跑开发验证
+
+~~~bash
+moe capture
+moe proof
+moe counters
+moe fixed
+moe screen
+moe witness
+moe single
+~~~
+
+- `capture` 从 S296 重抓输入。Prefill 的四处真实路由位置为 0、60、120、191。已有同源的完整抓取时可以省略这一步，在第二步运行前设置 `capture_args=(--inputs "$CAPTURE/moe-input")`。保留来源证据。
+- `proof` 单测两次专家投影、激活编码、归并和跨算子区间。外部 FP16 SwiGLU 的 `direct_four` 只在独立测量出现。整模里 Gate/Up 直接产生 BF16 乘积，按整行定标传给 INT8 Down。两种结果不能混用。
+- `counters` 取第 191 处和 Decode 上的实机计数器。计数器重放会扰动时长，不能把带计数器的时间当作交付速度。
+- `fixed` 为 16 对交替请求。固定输入轨迹用于比较速度及检查中间值。独立的设备跟踪用于归因。`screen` 在原题前 16 条上做自然生成，另取三类请求各一条，在计时之外逐层复核。`witness` 额外记录观察用的 Decode 中间值，不能拿它的时延充当候选。
+- `single` 逐层打包 Down，不保留对照所需的另一份 9 GiB 行主序权重。它有自己的 12 轮固定轨迹和 16 题自然生成预检。
+
+对照组应保留 S296 的 `pack4_kn`、Gate 87、`flip8`、`dpp16`、`guard43`、hidden、router、tail。Attention 每请求四段各 48 层。Decode 127 次图重放。候选 Gate 13、Tail 164 各 6096 次。只看 S296 外层的 Gate 87 标签会漏掉真实覆盖情况。核对 `decode_capture.overrides` 和时间线。
+
+## 3　精确复现已锁定的评测
+
+以下使用私有目录的原题组和第五组 `PANEL5`。缺少后者时按 [RUNBOOK 的题包生成方法](RUNBOOK.md) 设置 `SOURCE`、`TOKENIZER`、`FIRST`、`PANEL`，在新的题包目录生成第三到第五组。已存在验封的第三、四组时只生成第五组。
+
+~~~bash
+# 只在从头重建三组时运行此段
+mkdir -m 700 "$root/panels"
+python3 -B "$study/$m/panels.py" --source "$SOURCE" --cases "$cases" \
+    --tokenizer "$TOKENIZER" --old1 "$FIRST" --old2 "$PANEL" \
+    --out "$root/panels" --series 3 4 5
+PANEL5="$root/panels/panel5"
+~~~
+
+~~~bash
+moe lock
+collect fixed
+moe primary
+collect primary
+moe independent --panel "$PANEL5"
+collect independent
+~~~
+
+`lock` 每次研究只写一次。不要在结果出来后重新选型、改题或改注册文件。收集器只接受新的输出目录。原题顺序为 AITER BF16、成对 S296 和候选、原生 W8A8。第五组顺序相反。两组各 192 条 HotpotQA、96 条 SQuAD、96 条长文检索。题目独立但 SQuAD 有文章复用。开发阶段的 16 道原题已经包含在原题 384 条中。
+
+## 4　另做干净检出与单份部署
+
+单份部署不新开另一个 S296 模型。保留第三步的主测，重新检出同一提交、抓取输入和编译，确认两份候选同源后只跑原题组。部署过程的时间和显存另报。
+
+~~~bash
+clean="$root/src/clean260"
+git -C "$study" worktree add --detach "$clean" 857035f842b27018fa41a98dc591e60a0f6a47df
+moec() {
+    python3 -B "$clean/$m/moe_runs.py" --prefix m260c "${base[@]}" "$@"
+}
+moec capture
+moec proof
+python3 -B "$clean/$m/rebuild_check.py" "$root/jobs/m260" "$root/jobs/m260c" \
+    "$root/jobs/m260capture/moe-input" "$root/jobs/m260ccapture/moe-input" \
+    "$root/m260rebuild.json" --name p_duet --mode 164
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["verified"]' "$root/m260rebuild.json"
+test -z "$(git -C "$clean" status --porcelain)"
+python3 -B "$clean/$m/launch.py" --ref-src "$src" --root "$job" \
+    --gpu "$gpu" --cases "$cases" --out "$root/jobs/m260deploy" \
+    --telemetry --issue-serving --arms p_duet+cross --solo-decode rgt \
+    --pack-per-layer --release-row-control --packed-decode 164 --audit-dev \
+    --op-proof "$root/jobs/m260cop" --decode-proof "$root/jobs/m260cdec" \
+    --compact-proof "$root/jobs/m260cco" --primary-replica "$root/jobs/m260dpair" \
+    "$root/m260selection.json" "$clean" natural
+python3 -B "$clean/$m/devpanel.py" "$root/jobs/m260dpair" "$root/m260deploy.json" \
+    --single-copy "$root/jobs/m260deploy" --registration "$root/m260selection.json"
+collect rebuild
+~~~
+
+若第二步复用了旧输入，把第一处 `m260capture/moe-input` 换成当时实际使用的目录。脚本会检查抓取来源、数值与二进制身份。干净检出按 Git 工作树隔离，仍复用原官方镜像、驱动和检查点。
+
+## 5　继续开发
+
+从上述研究提交另建个人分支，先只改变一个参数或实现，使用新的私有工作目录和新的运行前缀。改动放在 `ffn_*` 研究文件，通过 `launch.py` 装载。先用 `proof` 在同一组实机路由上验值，随后用 `fixed` 查看派发和完整子图。开发命令可用 `--print-only` 检查。若要切换 `--wave-budget`，即使二进制完全相同也要检查实际动态 LDS 和调用次数。改变调度、布局或整行量化规则都应先建立新的预期身份和独立数值参考，不能取消原有断言。
+
+正式验收前需要另选未参与调参的题目并预先登记。复跑本报告的原题和第五组适合回归检查。两份旧题均不能再给后续新方法充当全新的留出集。
