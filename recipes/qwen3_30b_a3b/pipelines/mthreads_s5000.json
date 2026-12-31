@@ -1,4 +1,5 @@
 {
+  "member_guide": "docs/workspaces/mthreads_s5000.md",
   "family": "gpu",
   "tp": 1,
   "layer_chunk": 8192,

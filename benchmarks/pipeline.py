@@ -203,7 +203,8 @@ def main():
         if action == "stage":
             group = cmd.add_mutually_exclusive_group()
             group.add_argument("--baseline", action="store_true", help="restore measured code without edits")
-            group.add_argument("--develop", action="store_true", help="include registered development adapters")
+            group.add_argument("--develop", action="store_true", help="stage the current development entry")
+            cmd.add_argument("--variant", help="S5000 --develop only: full FP8 history variant")
         if action == "prepare":
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()
@@ -235,10 +236,14 @@ def main():
     if args.action == "stage":
         verify(entry)
         proof = workspace.export(ROOT, args.chip, args.track, config, entry, args.dest,
-                                 baseline=args.baseline, develop=args.develop)
+                                 baseline=args.baseline, develop=args.develop, variant=args.variant)
         print(proof["mode"], "source", proof["source"], "staged", proof["staged"])
         print(args.dest.resolve() / "receipt.json")
-        print(args.dest.resolve() / "src" / proof["launcher"])
+        if "runner" in proof:
+            print(args.dest.resolve() / "GUIDE.md")
+            print("python3 -B", args.dest.resolve() / proof["runner"], "--check")
+        else:
+            print(args.dest.resolve() / "src" / proof["launcher"])
         return
     if args.action == "prepare":
         prepare(entry, args.dest, args.branch)

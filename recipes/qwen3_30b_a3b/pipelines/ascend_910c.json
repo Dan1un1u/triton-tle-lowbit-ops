@@ -1,4 +1,5 @@
 {
+  "member_guide": "docs/workspaces/ascend_910c.md",
   "family": "npu",
   "tp": 2,
   "layer_chunk": 32768,

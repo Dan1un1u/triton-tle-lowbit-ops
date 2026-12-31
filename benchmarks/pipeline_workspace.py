@@ -149,7 +149,39 @@ def protect_mixed_eols(tree):
     return len(rules)
 
 
-def export(root, chip, track, config, entry, dest, *, baseline=False, develop=False):
+def install_target(tree, name, data):
+    # Some owners discover new helper modules in a subdirectory absent at the
+    # pin. Only create directories from the validated inventory, never follow
+    # a link (including an in-tree one) or overwrite a directory.
+    parent = tree
+    for part in PurePosixPath(name).parent.parts:
+        parts(part)
+        parent = parent / part
+        if parent.is_symlink():
+            raise ValueError(f"unexpected target {parent}")
+        parent.mkdir(exist_ok=True)
+    target = tree / name
+    if target.is_symlink() or target.resolve() != target:
+        raise ValueError(f"unexpected target {target}")
+    target.write_bytes(data)
+
+
+def history_variant(data, variant):
+    """Override R44's measured history arm only. Keep the double/FP16 controls fixed."""
+    if not re.fullmatch(r"e4(?:-[a-z0-9]+)+", variant) or len(variant) > 180:
+        raise ValueError("expected one complete R44 e4 history name")
+    text = data.decode("utf8")
+    anchor = "double=${h/-k3-v3-/-}"
+    match = re.search(r"^h=(e4-[a-z0-9-]+)$", text, re.M)
+    if (not match or text.count(anchor) != 1 or variant.split("-").count("vendor") != 1
+            or not variant.endswith("-epi-g1x0") or variant == match[1].replace("-k3-v3-", "-")
+            or f"old={variant}\n" in text):
+        raise ValueError("incompatible R44 history name, control collision or launcher drift")
+    return text.replace(anchor, anchor + "\nh=" + variant).encode("utf8")
+
+
+def export(root, chip, track, config, entry, dest, *, baseline=False, develop=False,
+           variant=None):
     """Only committed code. Atomic publication, independent .git, no upstream ref updates."""
     # absolute() preserves ".." on Python 3.10. Canonicalize the parent only:
     # a dangling symlink at the leaf must still count as an occupied path.
@@ -163,7 +195,10 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
     options = layout(config, entry)
     files = registered_sources(root, paths, options) if paths and not baseline else {}
     dev_files = (options or {}).get("develop_only", [])
-    if develop and (baseline or not dev_files):
+    member = config.get("member_guide")
+    if variant is not None and not (develop and member and chip == "mthreads_s5000"):
+        raise ValueError("--variant requires mthreads_s5000 attention --develop")
+    if develop and (baseline or not (dev_files or member)):
         raise ValueError("select a supported development workspace without --baseline")
     if not baseline and not develop:
         for name in dev_files:
@@ -191,11 +226,12 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
         run(tree, "checkout", "--detach", "-q", start)
         eols = protect_mixed_eols(tree)
         records = {}
+        if variant is not None:
+            script = entry["launcher"]
+            original = run(tree, "show", "HEAD:" + script, binary=True)
+            files[script] = (f"{start}:{script} + --variant", history_variant(original, variant))
         for name, (source, data) in files.items():
-            target = tree / name
-            if target.is_symlink() or target.resolve() != target or not target.parent.is_dir():
-                raise ValueError(f"unexpected target {target}")
-            target.write_bytes(data)
+            install_target(tree, name, data)
             records[name] = {"source": source, "sha256": hashlib.sha256(data).hexdigest()}
         if files:
             run(tree, "add", "-f", "--", *files)
@@ -224,7 +260,11 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
             if run(tree, "rev-parse", "HEAD") != staged or run(tree, "status", "--porcelain"):
                 raise ValueError("separating Git metadata changed the staged checkout")
         guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
-        if develop:
+        if member:
+            (out / "ARCHIVE.md").write_bytes(guide)
+            guide = run(root, "show", rev + ":" + member, binary=True)
+            (out / "run.py").write_bytes(run(root, "show", rev + ":benchmarks/member_run.py", binary=True))
+        elif develop:
             dev_guide = run(root, "show", rev + ":" + options["develop_guide"], binary=True)
             guide = dev_guide + b"\n---\n\n" + guide
         (out / "GUIDE.md").write_bytes(guide)
@@ -235,6 +275,17 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
                        edit=str(edit), preserved_mixed_eols=eols, files=records)
         if develop:
             receipt["development"] = True
+        if member:
+            receipt["runner"] = "run.py"
+            if variant is not None:
+                receipt["variant"] = variant
+            if chip == "mthreads_s5000":
+                # A MUSA host may only receive a source archive without Git.
+                # Bind every exported file, including frozen helper scripts.
+                receipt["archive"] = {
+                    p: hashlib.sha256((tree / p).read_bytes()).hexdigest()
+                    for p in run(tree, "ls-files", "-z").split("\0") if p
+                }
         (out / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n",
                                          encoding="utf8")
         out.rename(dest)

@@ -113,13 +113,37 @@ FILES = (
 )
 
 
+def candidate_files(folder):
+    """Use the same list during local packaging and device-side overlay."""
+    import re
+
+    names = []
+    for file in sorted(folder.iterdir()):
+        if file.name == "__pycache__" and file.is_dir() and not file.is_symlink():
+            continue
+        if file.is_symlink() or not file.is_file() or (
+            file.name not in FILES and not re.fullmatch(r"[a-zA-Z0-9_-]+\.(?:h|hpp|cce)", file.name)
+        ):
+            raise ValueError(f"unsupported Orbit candidate file: {file.name}")
+        names.append(file.name)
+    missing = set(FILES) - set(names)
+    if missing:
+        raise FileNotFoundError(", ".join(sorted(missing)))
+    return names
+
+
 def copy_candidate(dst):
     import shutil
 
     folder = Path(__file__).parent / "candidate"
-    for name in FILES:
-        if not (dst / name).is_file():
+    names = candidate_files(folder)
+    for name in names:
+        target = dst / name
+        if target.is_symlink() or (name not in FILES and target.exists()):
+            raise FileExistsError(name)
+        if name in FILES and not target.is_file():
             raise FileNotFoundError(name)
+    for name in names:
         shutil.copyfile(folder / name, dst / name)
 
 

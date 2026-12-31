@@ -1,4 +1,5 @@
 {
+  "member_guide": "docs/workspaces/tiangai150.md",
   "family": "gpu",
   "tp": 2,
   "layer_chunk": 8192,
