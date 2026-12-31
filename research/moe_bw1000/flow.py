@@ -162,6 +162,41 @@ def candidates(lab,profile):
     return obs
 
 
+def projection_launches(op,profile):
+    """Match the actual payload and allocation, not just the compiled bytes.
+
+    A HIP function can be submitted with several dynamic LDS limits. The
+    ELF digest, symbol, and even unmodified grid are insufficient to tell
+    them apart. This audit binds the raw PMC replay to the uninstrumented
+    operator proof without using the instrumented duration as a speed.
+    """
+    from ffn_budget import expected
+    assert profile["study"]==op["study"] and profile["index"]==op["fixture"]
+    assert str(profile["case"]) in op["site_checks"]
+    policy=op.get("wave_budget",expected("stock"))
+    assert policy==expected(policy["policy"])
+    req=policy["roles"]["encode"]
+    assert req["program"]==op["binaries"]["p_duet"]["encode"]
+    sizes={"gate":(639*12,256,16384),"encode":(4096,256,64),"down":(639*16,512,32768),
+           "gate_p_duet":(639*6,512,op["gate_issue"]["lds"]),
+           "encode_p_duet":(4096,256,req["dynamic_lds"]),
+           "down_p_duet":(639*8,512,op["down_issue"]["lds"])}
+    result={}
+    for name,(grid,threads,shared) in sizes.items():
+        stage,_,suffix=name.partition("_")
+        image=op["binaries"][suffix or "s296"][stage]
+        k=profile["kernels"][name]
+        cap=k["ceiling"]
+        assert k["sha256"]==cap["program"]==image["sha256"]
+        assert (cap["groups"],cap["threads"],cap["lds"])==(grid,threads,shared)
+        assert k["waves"]==cap["grid_waves"]==grid*(threads//64)
+        assert cap["waves_per_cu"]==cap["blocks_per_cu"]*(threads//64)>0
+        if name=="encode_p_duet":
+            assert all(cap[t]==req[t] for t in ("blocks_per_cu","waves_per_cu"))
+        result[name]=(shared,cap["waves_per_cu"])
+    return result
+
+
 def decode_shapes(rows):
     """Each timed arm must match the actual payload replayed through DTK."""
     packed=rows.get("packed_mode")

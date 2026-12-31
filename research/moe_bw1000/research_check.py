@@ -308,6 +308,9 @@ def check(directory, through="rebuild", prefix="m183r"):
                prefill_layer_chunks=192, observed_decode_layer_steps=16 * 48 * 127)
     if arm != ARM:
         out["loaded_jobs"] = audit_loads(lock,op,witness,get("-loads"),prefix,through)
+    if arm=="p_duet+cross" and op.get("encoding"):
+        from flow import projection_launches
+        out["counter_lds_and_wave_limits"]=projection_launches(op,get("-pmc"))
     if through == "fixed":
         return out
     p = get("d-aggregate")
