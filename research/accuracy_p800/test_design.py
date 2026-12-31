@@ -16,6 +16,21 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_diagnostic_paths_can_coexist_on_windows(self):
+        from casebook import case_filename
+        import csv
+        folder=HERE/"evidence/diagnosis/cases"
+        paths=json.loads((folder/"transitions.json").read_bytes())
+        self.assertEqual(len({case_filename(path).casefold() for path in paths}),len(paths))
+        with (folder/"by_case.csv").open(encoding="utf8") as f:
+            table={row["case"]:row for row in csv.DictReader(f)}
+        for path in ("BNMC","BNmC"):
+            with (folder/case_filename(path)).open(encoding="utf8") as f:
+                rows=list(csv.DictReader(f))
+            self.assertEqual(len(rows),len(table))
+            for row in rows:
+                self.assertEqual(row["pattern"],"".join(table[row["case"]][a] for a in path))
+
     def test_default_selection_cannot_consume_validation(self):
         import stage,dev_panel
         self.assertEqual(stage.select_indices(None,"diagnostic"),dev_panel.ids())

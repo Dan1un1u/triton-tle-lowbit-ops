@@ -14,6 +14,8 @@
 git diff --exit-code qwen3-30b-p800-handoff-20261229 54aa487248797be5b281862ea83fb8459fafc0c9 -- src benchmarks/kunlun_p800 baselines/kunlun_p800
 ~~~
 
+两条专家与投影的切换顺序分别保存在 [BNMC 先换投影](evidence/diagnosis/cases/BNMC-projection-first.csv)和 [BNmC 先换专家](evidence/diagnosis/cases/BNmC-experts-first.csv)。早期导出在 Windows 上曾因文件名只差大小写而只保留前者的内容。这两张明细已从同一批 384 题的逐次记录重新生成。原始记录、分组统计和独立验证均未改变。
+
 ## 先用 48 题看趋势
 
 开发时默认抽取旧诊断集里的 48 题。HotpotQA、SQuAD、检索各 16 题，每个任务在四种物理页位置上各放 4 题。选题算法只看题号、任务、既有分片和页位置。[开发名单](dev48.json)和[复核脚本](dev_panel.py)固定在本目录内。每改变一道题，等权平均就变化 2.08 个百分点。这里只适合发现明显退化、确认实现接入以及选择有必要深入验证的候选。

@@ -35,6 +35,12 @@ def aggregate(rows):
     return done
 
 
+def case_filename(sequence):
+    # M and m are distinct interventions even on case-insensitive filesystems.
+    suffix={"BNMC":"-projection-first","BNmC":"-experts-first"}
+    return sequence+suffix.get(sequence,"")+".csv"
+
+
 def csvfile(p,rows):
     with p.open("w",encoding="utf-8",newline="") as f:
         w=csv.DictWriter(f,fieldnames=list(rows[0].keys()),lineterminator="\n")
@@ -56,6 +62,7 @@ def generate(folder,path):
                           **{a:data[a].get(i,{}).get("correct","") for a in all_arms}))
     csvfile(path/"by_case.csv",table)
     doc={}
+    used={"by_case.csv"}
     for sequence in ("ABF","BEF","BCF","BCPEF","BCPVQEF","BCPVQDEF","BNn","BNmC","BNMC","BNMCPVQDEF","EFr",
                      "AhH","KkB","EFT","AHXB","AHJB","AOXB","AOKB","AYJB","AYKB","PGQ","PVQ",
                      "PIGQ","PISQ","PLGQ","PLWQ","PVSQ","PVWQ","EFUZ"):
@@ -65,7 +72,11 @@ def generate(folder,path):
         rows=[per_case(data,div,i,sequence) for i in ids]
         for r in rows:
             assert r["flips"]%2==abs(r["win"])
-        csvfile(path/(sequence+".csv"),rows)
+        file=case_filename(sequence)
+        if file.casefold() in used:
+            raise ValueError("case-insensitive output name collision: "+file)
+        used.add(file.casefold())
+        csvfile(path/file,rows)
         doc[sequence]=dict(all_tasks=aggregate(rows),**{
             name:aggregate([r for r in rows if r["task"]==name]) for name in DOMAINS})
     (path/"transitions.json").write_bytes((json.dumps(doc,indent=2)+"\n").encode())
