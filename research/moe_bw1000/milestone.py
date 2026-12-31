@@ -15,15 +15,15 @@ from flow import R,D,H,MIB,tensor
 
 SELECTION=("p_u1","p_top8","p_issue","p_duet")
 
-# These four archived ledgers were reduced on the analysis host with
-# compensated summation. New ledgers are reduced on the worker. Distinguish
-# the aggregation provenance using its pinned revision, never a comparison
-# against the value to be verified.
+# Use compensated summation for the archived local ledgers, including the
+# M235 traffic budget. The M260 worker and new runs use left-to-right sums.
+# Select by the pinned revision, never by inspecting the expected result.
 COMPENSATED_STUDIES = frozenset({
     "117faadb6333591aef5cc00f4707bd315e92bd8e",  # M118
     "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",  # M140
     "ea4b216dd7e26e90bc12cfb0018094a854e74032",  # M183
     "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",  # M183r
+    "4c0f8063560c0a83c4ea761481018ffe1e82eaf2",  # M235
 })
 
 
