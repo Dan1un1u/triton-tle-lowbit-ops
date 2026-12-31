@@ -38,7 +38,11 @@ def main(job,baseline):
     if "limits" in result["public_wave"][0]:
         first=result["public_wave"][0]["limits"]
         assert all(v["limits"]==first for v in result["public_wave"])
-        assert set(first)<=blocks[0].keys() and len(first)==16
+        assert len(first) in (16,25)
+        assert {k for k,v in first.items() if v["mode"]<=12}<=blocks[0].keys()
+        if len(first)==25:
+            assert {v["mode"] for v in first.values()}=={4,10,11,12,13,14,15,16,17}
+            assert all(a["dynamic"]==16384 for k,a in first.items() if k.endswith("_four"))
         for k,a in first.items():
             assert a["waves"]==4*a["blocks"] and 0<a["waves"]<=40
             assert a["blocks"]*a["dynamic"]<=65536

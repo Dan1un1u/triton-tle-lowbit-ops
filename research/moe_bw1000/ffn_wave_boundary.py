@@ -19,6 +19,15 @@ for i in (4,10,11,12):
         LAUNCH[MODES[i]+"_"+key]=(i,lds)
 
 
+# M257. Hold occupancy, external layout, arithmetic contract and cache
+# hints constant. Change only the code restoration or activation epilogue.
+for i,mode in enumerate(("unbias","negative","unbias_negative","upper","combined"),13):
+    LAUNCH[mode+"_four"]=(i,16384)
+for i,mode in ((11,"io_stream"),(12,"add_io"),(17,"combined")):
+    LAUNCH[mode+"_five"]=(i,12800)
+LAUNCH["combined_three"]=(17,20480)
+
+
 def diagnostic(d,inp,ref,fp16,n,burst):
     assert inp.dtype==torch.float16 and inp.is_contiguous() and inp.shape==(65536,1536)
     lib,sha=library("ffn_public_wave")
@@ -30,7 +39,7 @@ def diagnostic(d,inp,ref,fp16,n,burst):
     cap.restype=ct.c_int
     limits={}
     for key,(idx,size) in LAUNCH.items():
-        if idx not in (4,10,11,12):continue
+        if idx not in (4,10,11,12,13,14,15,16,17):continue
         blocks=cap(idx,size)
         assert 0<blocks<=10 and blocks*size<=65536
         limits[key]=dict(mode=idx,dynamic=size,blocks=blocks,waves=blocks*4)

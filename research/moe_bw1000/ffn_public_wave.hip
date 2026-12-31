@@ -8,14 +8,20 @@ using H=_Float16;
 using U2=unsigned __attribute__((ext_vector_type(2)));
 using U4=unsigned __attribute__((ext_vector_type(4)));
 
+template<bool Negative=false,bool High=false>
 __device__ __forceinline__ float multiply(float g,unsigned up) {
     float d=1.f+__builtin_amdgcn_exp2f(-g*1.4426950408889634f);
-    float a=__builtin_amdgcn_rcpf(d*0x1p-64f)*0x1p-64f;
-    float inv=a==0.f ? 0.f:__builtin_fmaf(__builtin_fmaf(-a,d,1.f),a,a);
+    float a=__builtin_amdgcn_rcpf(d*0x1p-64f)*(Negative?-0x1p-64f:0x1p-64f);
+    float inv;
+    if constexpr(Negative)inv=__builtin_fmaxf(-__builtin_fmaf(__builtin_fmaf(a,d,1.f),a,a),0.f);
+    else inv=a==0.f ? 0.f:__builtin_fmaf(__builtin_fmaf(-a,d,1.f),a,a);
     unsigned out;
     float val=inv*g;
     // The public FP16 product rounds directly from the mixed multiply.
-    asm("v_fma_mixlo_f16 %0, %1, %2, 0 op_sel_hi:[0,1,0]" : "=v"(out) : "v"(val),"v"(up));
+    if constexpr(High)
+        asm("v_fma_mixlo_f16 %0, %1, %2, 0 op_sel:[0,1,0] op_sel_hi:[0,1,0]" : "=v"(out) : "v"(val),"v"(up));
+    else
+        asm("v_fma_mixlo_f16 %0, %1, %2, 0 op_sel_hi:[0,1,0]" : "=v"(out) : "v"(val),"v"(up));
     return float(__builtin_bit_cast(H,(uint16_t)out));
 }
 
@@ -82,7 +88,7 @@ void put(unsigned* p,const unsigned* r,int lane){
     }
 }
 
-template<int Pattern,bool DPP,bool Stream,bool Add,int Group,bool Bypass=false>
+template<int Pattern,bool DPP,bool Stream,bool Add,int Group,bool Bypass=false,int Mode=0>
 __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restrict__ x,
                                                        unsigned* __restrict__ y){
     const int lane=threadIdx.x%64, row=blockIdx.x*Group+(threadIdx.x/64);
@@ -97,7 +103,10 @@ __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restri
         float g=float(__builtin_bit_cast(H,(uint16_t)(a[j/2]>>shift)));
         unsigned u=b[j/2]>>shift;
         if constexpr(Add)v[j]=g+float(__builtin_bit_cast(H,(uint16_t)u));
-        else v[j]=multiply(g,u);
+        else if constexpr(Mode&4) {
+            if(j&1)v[j]=multiply<(Mode&2)!=0,true>(g,b[j/2]);
+            else v[j]=multiply<(Mode&2)!=0>(g,u);
+        } else v[j]=multiply<(Mode&2)!=0>(g,u);
         t=__builtin_fmaxf(t,__builtin_fabsf(v[j]));
     }
     float peak=rowmax<DPP>(t);
@@ -110,8 +119,11 @@ __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restri
     #pragma unroll
     for(int j=0;j<12;++j){
         float z=__builtin_fmaf(v[j],inv,origin)+(12582912.f-origin);
-        int8_t code=(int8_t)__float_as_uint(z);
-        H out=H(Add?v[j]:float(code)*s);
+        // z has low byte equal to the signed code, and equals 2^23*1.5
+        // plus the same integer. Subtraction is exact. Only use this
+        // alternate reconstruction in the external FP16 test.
+        float code=(Mode&1)?(z-12582912.f):float((int8_t)__float_as_uint(z));
+        H out=H(Add?v[j]:code*s);
         r[j/2]|=(unsigned)__builtin_bit_cast(uint16_t,out)<<((j%2)*16);
     }
     put<Pattern,Stream>(y+row*384,r,lane);
@@ -127,6 +139,14 @@ extern "C" int ffn_public_limit(int mode,int bytes){
     L(10,true,false);
     L(11,false,true);
     L(12,true,true);
+#define TRY_LIMIT(I,M) case I: if(hipOccupancyMaxActiveBlocksPerMultiprocessor( \
+        &count,public_wave<0,true,true,false,4,true,M>,256,bytes)!=hipSuccess)return -2; break
+    TRY_LIMIT(13,1);
+    TRY_LIMIT(14,2);
+    TRY_LIMIT(15,3);
+    TRY_LIMIT(16,4);
+    TRY_LIMIT(17,7);
+#undef TRY_LIMIT
     default: return -1;
 #undef L
     }
@@ -148,6 +168,13 @@ extern "C" int ffn_public_wave(hipStream_t s,const unsigned* x,unsigned* y,int m
     K(10,0,true,true,true,4);
     case 11:public_wave<0,true,true,false,4,true><<<16384,256,bytes,s>>>(x,y);break;
     case 12:public_wave<0,true,true,true,4,true><<<16384,256,bytes,s>>>(x,y);break;
+#define TRY_CASE(I,M) case I: public_wave<0,true,true,false,4,true,M><<<16384,256,bytes,s>>>(x,y);break
+    TRY_CASE(13,1);
+    TRY_CASE(14,2);
+    TRY_CASE(15,3);
+    TRY_CASE(16,4);
+    TRY_CASE(17,7);
+#undef TRY_CASE
     default:return -1;
     }
 #undef K
