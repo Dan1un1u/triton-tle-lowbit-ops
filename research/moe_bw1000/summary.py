@@ -57,6 +57,12 @@ def extract(f):
               "accepted","inverse","rounding","compiler","target","knobs","col_gate","col_down",
               "selection_edge","gate_issue","down_issue","encoding","signed_inverse","wave_budget","wave_budget_calls","producer_modes","comparison"):
         if k in raw: compact[k]=raw[k]
+    if "wave_budget" in raw:
+        # The joint exit is bound outside binaries[p_duet]. Keep its
+        # observed image, never synthesize a digest from the expected one.
+        from ffn_budget import lab_request
+        compact["norm"]=raw["norm"]
+        lab_request(compact)
     by=defaultdict(list)
     if isinstance(raw.get("tests"),list) and raw["tests"]:
         checks={}

@@ -59,8 +59,8 @@ def audit_operator(lock, fixed, op, dec, co, elf, arm=ARM):
     audit = fixed["projection_audit"]
     assert audit["arm"] == arm and audit["binaries"] == b[recipe]
     if "wave_budget" in op:
-        from ffn_budget import require,program
-        require(dict(wave_budget=op["wave_budget"],norm={"rowparity":program("joint")}),audit)
+        from ffn_budget import require,lab_request
+        require(dict(wave_budget=lab_request(op),norm=op["norm"]),audit)
     else:
         assert "wave_budget" not in audit
     assert audit["pitch"] == {"calls": 192, "stride": 2112}

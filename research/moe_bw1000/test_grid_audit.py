@@ -9,6 +9,22 @@ def inputs():
 
 
 class Audit(unittest.TestCase):
+    def test_dynamic_limits_and_joint_image(self):
+        args=[read(HERE/("m251"+s+".json")) for s in ("","-clocks","nat","op-op")]+[None]
+        proof=validate_grid(*args)
+        self.assertEqual(proof["direct_budget"],"norm4-code3")
+        self.assertEqual(proof["crossover"]["wall_s"]["effects"]["total"]["wins"],16)
+        for part in ("norm","wave_budget","wave_budget_calls"):
+            row=deepcopy(args)
+            if part=="norm":
+                row[3][part]["rowparity"]["sha256"]="0"*64
+            elif part=="wave_budget":
+                row[3][part]["roles"]["encode"]["dynamic_lds"]=64
+            else:
+                row[3][part]["post"]=0
+            with self.assertRaises(AssertionError):
+                validate_grid(*row)
+
     def test_m243(self):
         r=validate_grid(*inputs())
         self.assertEqual((r["direct_gate"],r["direct_down"]),("publish8","offset5"))
