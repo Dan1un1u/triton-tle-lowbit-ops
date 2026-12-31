@@ -195,6 +195,27 @@ if __name__=="__main__":
     p.add_argument("--release-only",action="store_true")
     args=p.parse_args()
     verify_release(BASE)
+    stable=load(BASE/"stable_full.json")
+    import hashlib
+    kernel=BASE.parents[2]/"src/lowbit_ops/backends/kunlun_p800/prefill/compact_sparse_repair.py"
+    source=kernel.read_text(encoding="utf8").replace("p.to(tl.bfloat16)","p.to(tl.float16)")
+    assert stable["kernel"]==hashlib.sha256(source.encode()).hexdigest()
+    assert {(v["ctx"],v["layer"]) for v in stable["checks"]}=={(8192,0),(16384,0),(24576,0),(32768,0),(32768,47)}
+    assert all(x["elements"]==33554432 and x["finite"] and
+               0<=x["implementation_D"]<=x["head_max"]<.01 for x in stable["checks"])
+    edge=load(BASE/"endpoint.json")
+    variants=load(BASE/"interpolation_builds.json")
+    for name in ("R","r"):
+        assert edge["oracle"]==variants[name]["files"]["benchmarks/kunlun_p800/harness/pv_rounding.py"]
+    for ctx,n in (("8192",115),("16384",0)):
+        t=edge["contexts"][ctx]
+        c=t["counts"]
+        assert t["rows"]==262144 and t["identical_input"] and t["no_repairs"]
+        assert c["predicted"]==c["measured"]==c["old_bad_output"]==c["changed_outputs"]==n
+        assert not any(c[k] for k in ("false_positive","false_negative","prediction_wrong_output",
+                                       "changed_outside_flag","guard_predicted","guard_measured","new_bad_output"))
+        assert t["l2_after"]<.01 and t["l2_before_vs_wrap_hypothesis"]<.01
+        assert (t["l2_before"]>.01)==(ctx=="8192")
     if not args.release_only:
         diag,validation=BASE/"diagnosis",BASE/"confirmation"
         verify_panel(diag)

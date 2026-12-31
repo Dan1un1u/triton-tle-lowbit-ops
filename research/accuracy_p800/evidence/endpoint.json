@@ -1,0 +1,98 @@
+{
+  "oracle": "04549e28df6474e4b9c524d67c2ccc379ec4183ccdbefd571ce2c18f0de760d1",
+  "contexts": {
+    "8192": {
+      "rows": 262144,
+      "identical_input": true,
+      "no_repairs": true,
+      "counts": {
+        "halfcell": 15792,
+        "predicted": 115,
+        "measured": 115,
+        "false_positive": 0,
+        "false_negative": 0,
+        "old_bad_output": 115,
+        "new_bad_output": 0,
+        "prediction_wrong_output": 0,
+        "guard_predicted": 0,
+        "guard_measured": 0,
+        "changed_outputs": 115,
+        "changed_outside_flag": 0
+      },
+      "max_mass_relative_error_if_wrapped": 2.866418071789667e-06,
+      "max_guarded_mass_relative_error": 2.866418071789667e-06,
+      "l2_before": 0.03554770175535121,
+      "l2_after": 2.40529938077144e-05,
+      "l2_before_vs_wrap_hypothesis": 2.4550143608777858e-05,
+      "affected": {
+        "24": {
+          "halfcell": 4605,
+          "predicted": 110,
+          "measured": 110,
+          "false_positive": 0,
+          "false_negative": 0,
+          "old_bad_output": 110,
+          "new_bad_output": 0,
+          "prediction_wrong_output": 0,
+          "guard_predicted": 0,
+          "guard_measured": 0,
+          "changed_outputs": 110,
+          "changed_outside_flag": 0
+        },
+        "27": {
+          "halfcell": 2,
+          "predicted": 2,
+          "measured": 2,
+          "false_positive": 0,
+          "false_negative": 0,
+          "old_bad_output": 2,
+          "new_bad_output": 0,
+          "prediction_wrong_output": 0,
+          "guard_predicted": 0,
+          "guard_measured": 0,
+          "changed_outputs": 2,
+          "changed_outside_flag": 0
+        },
+        "30": {
+          "halfcell": 68,
+          "predicted": 3,
+          "measured": 3,
+          "false_positive": 0,
+          "false_negative": 0,
+          "old_bad_output": 3,
+          "new_bad_output": 0,
+          "prediction_wrong_output": 0,
+          "guard_predicted": 0,
+          "guard_measured": 0,
+          "changed_outputs": 3,
+          "changed_outside_flag": 0
+        }
+      }
+    },
+    "16384": {
+      "rows": 262144,
+      "identical_input": true,
+      "no_repairs": true,
+      "counts": {
+        "halfcell": 9622,
+        "predicted": 0,
+        "measured": 0,
+        "false_positive": 0,
+        "false_negative": 0,
+        "old_bad_output": 0,
+        "new_bad_output": 0,
+        "prediction_wrong_output": 0,
+        "guard_predicted": 0,
+        "guard_measured": 0,
+        "changed_outputs": 0,
+        "changed_outside_flag": 0
+      },
+      "max_mass_relative_error_if_wrapped": 5.415086889115628e-06,
+      "max_guarded_mass_relative_error": 5.415086889115628e-06,
+      "l2_before": 3.749181642300233e-05,
+      "l2_after": 3.749181642300233e-05,
+      "l2_before_vs_wrap_hypothesis": 3.749181642300233e-05,
+      "affected": {}
+    }
+  }
+}

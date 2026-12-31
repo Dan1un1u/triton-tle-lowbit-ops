@@ -1,0 +1,60 @@
+{
+  "kernel": "b53cfe838baa5ba7b332a1edf28e4f5a9a4f9b3a5f9e3be561c81dc08fe639c2",
+  "checks": [
+    {
+      "ctx": 8192,
+      "layer": 0,
+      "elements": 33554432,
+      "finite": true,
+      "repaired_E": 0,
+      "implementation_D": 0.0010267107228514386,
+      "head_max": 0.0016129565421880976,
+      "E_vs_oracle_D": 0.003228148489216256,
+      "E_vs_device_D": 0.00325839967634093
+    },
+    {
+      "ctx": 16384,
+      "layer": 0,
+      "elements": 33554432,
+      "finite": true,
+      "repaired_E": 0,
+      "implementation_D": 0.0010045611046398627,
+      "head_max": 0.001602266800440138,
+      "E_vs_oracle_D": 0.0027987357535961357,
+      "E_vs_device_D": 0.002823735423594379
+    },
+    {
+      "ctx": 24576,
+      "layer": 0,
+      "elements": 33554432,
+      "finite": true,
+      "repaired_E": 0,
+      "implementation_D": 0.0009943830291692024,
+      "head_max": 0.0015946529294387781,
+      "E_vs_oracle_D": 0.0027307787530137543,
+      "E_vs_device_D": 0.002750512198408598
+    },
+    {
+      "ctx": 32768,
+      "layer": 0,
+      "elements": 33554432,
+      "finite": true,
+      "repaired_E": 0,
+      "implementation_D": 0.0009978905744546457,
+      "head_max": 0.0016019197741146372,
+      "E_vs_oracle_D": 0.0027461074540611487,
+      "E_vs_device_D": 0.0027705048959121466
+    },
+    {
+      "ctx": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "finite": true,
+      "repaired_E": 0,
+      "implementation_D": 0.0006186045180806379,
+      "head_max": 0.0018558807946131997,
+      "E_vs_oracle_D": 0.0034161275226221657,
+      "E_vs_device_D": 0.0034700617397312333
+    }
+  ]
+}
