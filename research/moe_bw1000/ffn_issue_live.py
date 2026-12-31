@@ -28,7 +28,9 @@ OPTIONS=dict(num_warps=8,num_stages=2,num_ctas=1,kpack=1,sched_latency="none",en
 # The selected combination has two identities. The .text digest binds
 # its instructions. The schedule digest binds the complete transformation
 # record including all short-path and stripe coverage proofs.
-JOINT={"both4":("69f4034ce2d4f0908993662191613bcbbd51448d1d5e89570abb65d689824351",
+JOINT={"write_s":("64e55f2414a595798671966a526b644ecd16001b58bd651486616b1c1a3b913e",
+                  "0d553e003bd197c029253ebf6268afd2a9c88f792f62ef11c2bd2331e6b049df"),
+       "both4":("69f4034ce2d4f0908993662191613bcbbd51448d1d5e89570abb65d689824351",
         "6ba6475439c7e7f355424f33bad43f9e1a5a84ca28f4c639bc004cae7bb71e54")}
 
 
@@ -36,7 +38,7 @@ def validate_rounding(r):
     key=identity(r["gate_issue"])
     if key not in JOINT:return
     from ffn_hcu_blend import BLENDS
-    kind=BLENDS[key][2]
+    kind=BLENDS["both4" if key=="write_s" else key][2]
     q=r["signed_inverse"][kind]
     assert q==dict(tested=65280,first=[],mismatch=0,guard=True,signed=True,pair=kind=="both")
 
@@ -69,7 +71,10 @@ def gate_asm(text,name,key):
     assert name=="gate" and key in OPTIONS_BY_KEY
     if key=="publish8":
         return edit(text,name,key)
-    if key in JOINT:
+    if key=="write_s":
+        from ffn_hcu_hints import edit as hint
+        asm,receipt=hint(text,name,key)
+    elif key in JOINT:
         from ffn_hcu_blend import edit as blend
         asm,receipt=blend(text,name,key)
     else:
@@ -101,8 +106,11 @@ def validate(proof,binaries):
     s=proof["schedule"]
     if key in JOINT:
         from ffn_hcu_blend import BLENDS
-        assert s["joint_schedule"]==key and s["arithmetic"]==BLENDS[key][2]
-        assert s.get("short_variant")==BLENDS[key][3]
+        parent="both4" if key=="write_s" else key
+        assert s["joint_schedule"]==parent and s["arithmetic"]==BLENDS[parent][2]
+        assert s.get("short_variant")==BLENDS[parent][3]
+        if key=="write_s":
+            assert (s["cache_policy"],s["modifies"],s["sites"])==("slc","store",5)
         assert digest(json.dumps(s,sort_keys=True,separators=(",",":"),allow_nan=False).encode())==JOINT[key][1]
     if key=="twin" or key in JOINT:
         from ffn_hcu_stripes import certify

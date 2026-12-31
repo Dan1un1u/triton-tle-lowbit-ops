@@ -59,6 +59,21 @@ class Crossover(unittest.TestCase):
             self.assertTrue(t.budget_grid and t.audit_dev and t.telemetry)
             self.assertIsNone(t.schedule_control)
 
+    def test_writes_keep_budget(self):
+        for extras in ((),("--fixed-budget","joint4"),("--fixed-budget","norm4-code3")):
+            first,second,dec,co=self.launches("stores","proof",*extras)
+            self.assertIn("both4",first.extra)
+            self.assertIn("only64",first.extra)
+            self.assertEqual(second.extra.count("write_s"),2)
+            for v in (first,second):
+                self.assertEqual("--wave-budget" in v.extra,bool(extras))
+                if extras:self.assertIn(extras[-1],v.extra)
+            a,=self.launches("stores","measure",*extras)
+            self.assertEqual((a.op_proof,a.schedule_control),(first.out,second.out))
+            self.assertFalse(a.budget_grid)
+        with redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
+            args("capacity","proof","--fixed-budget","joint4")
+
     def test_collect_has_no_model_process(self):
         for name,count in (("projection",7),("capacity",6)):
             a,b=d.plan(args(name,"collect"))

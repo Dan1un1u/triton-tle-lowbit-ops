@@ -31,7 +31,13 @@ def control(a,b,digest):
     for field in ("ref","study","contracts","bus","device","index","arms","reference",
                   "libraries","norm","selection_edge","inverse","rounding"):
         assert a[field]==b[field],field
+    assert a.get("wave_budget")==b.get("wave_budget")
     for lab in (a,b):
+        if "wave_budget" in lab:
+            from ffn_budget import prove
+            prove(lab["wave_budget"],lab["binaries"]["p_duet"],lab["norm"])
+            assert set(lab["wave_budget_calls"])=={"post","joint","encode"}
+            assert all(x>0 for x in lab["wave_budget_calls"].values())
         assert lab["verified"] and lab["arms"][-1]=="p_duet"
         assert [t["site"] for t in lab["tests"]]==[0,60,120,191]
         bins=lab["binaries"]

@@ -396,7 +396,7 @@ class Study:
                 assert all(x["norm_boundary"]["exact"] for x in r["tests"] if x["site"]!=191)
                 self.plan["proof"]["norm"]=r["norm"]
             if "wave_budget" in r:
-                assert "p_duet+cross" in base and not a.schedule_control and "encoding" in r
+                assert "p_duet+cross" in base and "encoding" in r
                 self.plan["proof"]["wave_budget"]=r["wave_budget"]
             if a.budget_grid:
                 from ffn_budget import allowed as check_budget

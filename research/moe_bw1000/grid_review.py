@@ -48,6 +48,7 @@ def proof(job,first,second):
         assert not (job/"comparison").exists()
     else:
         c=p["comparison"]
+        assert p["proof"].get("wave_budget")==a.get("wave_budget")
         assert c==control(a,read(second/"ffn-lab.json"),records[2]["evidence"])
     assert a["contracts"]==p["overlay"]
     libraries(p,a)
@@ -87,6 +88,11 @@ def validate(p,graph,data):
     resource=bool(p.get("budget_grid"))
     if resource:
         from ffn_budget import allowed as budget_allowed,active,VISITS
+    fixed="wave_budget" in p["proof"] and not resource
+    if fixed:
+        from ffn_budget import VISITS,expected
+        spec=p["proof"]["wave_budget"]
+        assert spec==expected(spec["policy"])
     masks=budget_allowed(p) if resource else allowed(p)
     assert data["verified"] and data["diagnostic"] and data["policies"]==list(masks)
     assert data["first"]==p["proof"]["sha256"]
@@ -101,6 +107,9 @@ def validate(p,graph,data):
         for r,(i,z) in zip(data[section],calls,strict=True):
             if resource:
                 assert r["resource"]==dict(**active(p,z)["proof"]["wave_budget"],calls=VISITS)
+            elif fixed:
+                assert r["resource"]==dict(**spec,calls=VISITS)
+            else:assert "resource" not in r
             assert r["prompt"]==i and r["policy"]==z
             assert r["file"]==(f"ffn-grid-{z}-dev{i}.trace.json" if section=="traces" else None)
             assert r["graph"]==dict(slot=1,mode="rgt",proof=graph) and r["replays"]==127
@@ -157,6 +166,8 @@ def report(job,first,second):
         ret["images"]=p["proof"]["binaries"][ARM]
         ret["budgets"]={z:expected(POLICIES[z]) for z in rows}
     else:
+        if "wave_budget" in p["proof"]:
+            ret["fixed_budget"]=p["proof"]["wave_budget"]
         ret["images"]={z:{k:recipe(p,z)["proof"]["binaries"][ARM][k] for k in ("gate","down","encode")} for z in rows}
     traces=trace(job,data,False,records_only=True)
     table={(r["prompt"],r["policy"]):r for r in traces}

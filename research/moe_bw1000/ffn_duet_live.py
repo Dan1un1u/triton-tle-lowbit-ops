@@ -21,6 +21,7 @@ TARGET="3fd649d43e0068d727e866d4136f0a446d72fa277df9770abf55153c3907912d"
 
 OPTIONS_BY_KEY={
     "delay4":(TARGET,159,4),
+    "write_s":("0f8ce28a3de42bad9be49ae13a64868acb8d5a6bf9cf1fac29c8a759bcf711f7",171,5),
     "only64":("c699c31dd2093a496b8749ed0f8b93c6c755403b4fbb7116dded02f512918e65",171,5),
     "offset5":("74cfa79a42c5a16a72f393fcbb8ab3a740e485ee375dd64e93c2a452fcb11d46",171,5),
 }
@@ -66,7 +67,13 @@ def validate(v,binaries):
     s=v["schedule"]
     assert (s["banks"],s["distance"],s["panels"],s["loads"],s["overlap"])==(depth,depth,12,33,"stream8")
     assert s["barrier_pairs"]==11 and s["extra_registers"]==12*(depth-1)
-    if v["key"]=="only64":
+    if v["key"]=="write_s":
+        from ffn_issue_live import digest
+        assert (s["cache_policy"],s["modifies"],s["sites"])==("slc","store",16)
+        assert s["joint_schedule"]=="both4" and s["short_variant"]=="only64"
+        sig=digest(json.dumps(s,sort_keys=True,separators=(",",":"),allow_nan=False).encode())
+        assert sig=="cd69b4e56abc7e60e5a61eb151cf56611956c7c21705e8c50e3d7422aa45a981"
+    elif v["key"]=="only64":
         assert s["tail"]=="only64" and s["tail_depth"]==[0,4] and s["tail_dots"]==0
         assert s["full"]=="offset5"
     else:
@@ -80,6 +87,10 @@ def validate(v,binaries):
 
 def project_asm(text,name,key):
     assert name=="down" and key in OPTIONS_BY_KEY
+    if key=="write_s":
+        from ffn_hcu_hints import edit as hint
+        asm,receipt=hint(text,name,key)
+        return asm,json.loads(json.dumps(receipt,allow_nan=False))
     if key=="only64":
         from ffn_hcu_short import edit as tail
         return tail(text,name,key)

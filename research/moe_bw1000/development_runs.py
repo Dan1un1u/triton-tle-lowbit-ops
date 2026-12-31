@@ -1,4 +1,4 @@
-"""Recreate the M243 and M251 development contrasts without accessing a holdout.
+"""Recreate the M243, M251 and M258 development contrasts without accessing a holdout.
 
 Each invocation runs just one named stage. No worker, device or output directory
 is selected implicitly. Use --print-only to inspect the launch plan on a CPU.
@@ -12,7 +12,7 @@ import sys
 
 from moe_runs import LAB, artifact, commands
 
-TRIALS=("projection","capacity")
+TRIALS=("projection","capacity","stores")
 
 
 def parse(argv=None):
@@ -24,6 +24,8 @@ def parse(argv=None):
     p.add_argument("--prefix",required=True)
     p.add_argument("--gpu",required=True)
     p.add_argument("--inputs",type=Path,help="Prior checked S296 capture, on this GPU only")
+    p.add_argument("--fixed-budget",choices=("joint4","norm4","norm4-code3"),
+                   help="Use the same residency limit at both endpoints of the store crossover")
     p.add_argument("--capacity-control",choices=("M235","gate","down","M243"),
                    help="Which of the four projection arms to keep during the capacity study")
     p.add_argument("--print-only",action="store_true")
@@ -32,8 +34,10 @@ def parse(argv=None):
         p.error("use a private, non-reference run prefix of 1 to 40 characters")
     if a.action=="capture" and a.inputs is not None:
         p.error("omit --inputs when creating a new capture")
-    if a.trial=="projection" and a.capacity_control:
-        p.error("the projection grid has four predetermined arms")
+    if a.trial!="capacity" and a.capacity_control:
+        p.error("only the capacity grid accepts a projection control")
+    if a.trial!="stores" and a.fixed_budget:
+        p.error("only the store grid accepts a fixed resource constraint")
     return a
 
 
@@ -50,7 +54,10 @@ def plan(a):
     source=a.capacity_control or "M243"
     gate="both4" if source in ("M243","gate") else "publish8"
     down="only64" if source in ("M243","down") else "offset5"
-    budget="norm4-code3" if capacity else None
+    stores=a.trial=="stores"
+    if stores:gate=down="write_s"
+    gate0,down0=("both4","only64") if stores else ("publish8","offset5")
+    budget="norm4-code3" if capacity else a.fixed_budget
     base={**vars(a),"candidate":"p_duet","tail":164,"panel":None,
           "encode_schedule":"guarded","gate_schedule":gate,"down_schedule":down,
           "wave_budget":budget}
@@ -62,7 +69,7 @@ def plan(a):
             command[command.index("--rounds")+1]=str(count)
             return command
         if not capacity:
-            control=dict(base,gate_schedule=None,down_schedule="offset5")
+            control=dict(base,gate_schedule=gate0 if stores else None,down_schedule=down0)
             first=next(commands(argparse.Namespace(**control,stage="proof")))
             first[first.index("--out")+1]=str(job("base"))
             yield rounds(first,23)
@@ -76,7 +83,7 @@ def plan(a):
             from ffn_budget import lab_request
             from ffn_encoder_live import validate
             for key,g,d,w in ([("op",gate,down,budget)]+([] if capacity else
-                              [("base","publish8","offset5",None)])):
+                              [("base",gate0,down0,budget)])):
                 x=json.loads((job(key)/"ffn-lab.json").read_bytes())
                 assert x["verified"] and x["down_issue"]["key"]==d and identity(x["gate_issue"])==g
                 validate(x)

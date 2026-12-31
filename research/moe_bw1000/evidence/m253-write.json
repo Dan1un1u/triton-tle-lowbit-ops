@@ -1,0 +1,88 @@
+{
+ "gate": {
+  "banks": {
+   "loop": "159dc7f0f4ef052d384ad4f43c48410b230e52edde3d8c66dae9d4dd396c15b6",
+   "panels": 32,
+   "banks": 2,
+   "loads": 93,
+   "distance": 2,
+   "barrier_pairs": 31,
+   "main_mmac": 992,
+   "extra_registers": 20,
+   "prefetch_after": 10,
+   "overlap": "stream8",
+   "variant": "twin",
+   "base": "publish8",
+   "format": "stripe",
+   "prelude": "31c818e6836a95f65b106a622168e35d5deec4c5806d2980ad59a6d84a25f1af",
+   "coverage": {
+    "words": 3072,
+    "deliveries": 8192,
+    "toggle": 288,
+    "separation": 512,
+    "start_banks_16": 16
+   },
+   "live_pages": 31,
+   "new_address_ops": 33,
+   "xpair": true,
+   "wpair": false,
+   "saved_lds_writes": 31,
+   "arithmetic": "both",
+   "original_gate_tail": "aa5e44771b3f1dc21636639b5c4b5c320a8195b8d4f2185986de10e8f424f136",
+   "replaced": {
+    "clean": 32,
+    "fold": 16,
+    "packs": 16
+   },
+   "removed": 78,
+   "short_variant": "stream2",
+   "short_proof": {
+    "prefix": "faad3f25e2f1a5f37276ea1df1dfa4538760d1fd53dab2cd8b1028296246d806",
+    "base": "cfd4832ef2f735379f552c4495ad0495744213d6ebb290d433a371d1971a1916",
+    "body": "795ad0f699617af2055a2a5bb28cf1e5fdc9b47c22f2347296fe5ec5c5c68df5"
+   },
+   "joint_schedule": "both4",
+   "cache_policy": "slc",
+   "modifies": "store",
+   "sites": 5,
+   "control_asm": "9ad4bb296e54546ced4ad9b5b972ed4e7fd5b33fd51c34e2244ed28053c169b5"
+  },
+  "binary": "d33883bc981041d580cd01e3f2f4cf8126321701dcde5a16aa4610bd0696e66c",
+  "code": "64e55f2414a595798671966a526b644ecd16001b58bd651486616b1c1a3b913e"
+ },
+ "down": {
+  "banks": {
+   "loop": "0be872df3d9701a073508ddfb420493df3674c3d8c39c85514831842f08fd46d",
+   "panels": 12,
+   "banks": 5,
+   "loads": 33,
+   "distance": 5,
+   "barrier_pairs": 11,
+   "main_mmac": 352,
+   "extra_registers": 48,
+   "prefetch_after": 10,
+   "overlap": "stream8",
+   "offsets": {
+    "variant": "both",
+    "removed": 57,
+    "groups": 11,
+    "max_load_offset": 3072
+   },
+   "short_variant": "only64",
+   "short_proof": {
+    "prefix": "85d132be3ddbdc3aaf38d5434253ec8e453d26d04b969301083d117c11358967",
+    "base": "1f00041e429b2b264f594450eed8ffeff6e52492cdfd3d37c8e7a5d8b38d330c",
+    "body": "b44519b234d34a15474ef156f2e7803b909a27e2bc8143935aa8d91c8b104639"
+   },
+   "joint_schedule": "both4",
+   "cache_policy": "slc",
+   "modifies": "store",
+   "sites": 16,
+   "control_asm": "0131732269de1890e0e054916606ed7416f1515a60191f1195864faa29d22b02"
+  },
+  "binary": "195d5400d780d5a7dd29324b058825942b07662e6550d75dc39b258920a82caf",
+  "code": "0f8ce28a3de42bad9be49ae13a64868acb8d5a6bf9cf1fac29c8a759bcf711f7"
+ },
+ "study": "51d0484f48733fb4479f9d9cf5a08de9d461a1cb",
+ "file": "6165319250ee53eb97531c97fb69c8b102162e14adff45bb3c0fdfb4376f183a"
+}

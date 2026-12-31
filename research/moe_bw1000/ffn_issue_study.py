@@ -19,6 +19,8 @@ def collect(engine,report,args,plan,rpc,validate,bind):
     arms=DUET if duet else ARMS
     budget=bool(plan.get("budget_grid"))
     grid="comparison" in plan or budget
+    resource="wave_budget" in plan["proof"]
+    if resource:from ffn_budget import require
     assert plan["arms"]==["s296",arms[1]] and plan["packed_decode"]==164
     assert not (plan.get("device_crossover") or plan.get("value_audit"))
     g=report["ffn_graphs"]
@@ -44,7 +46,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
     if grid:
         from ffn_grid_compare import sequence
         if budget:
-            from ffn_budget import allowed,active as recipe,POLICIES,require
+            from ffn_budget import allowed,active as recipe,POLICIES
             second=None
         else:
             from ffn_grid_compare import allowed,recipe
@@ -73,7 +75,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
             if filename:
                 assert engine.collective_rpc("stop_native_profile",timeout=360)==[0]
         actual=rpc(engine,"finish")
-        if budget: require(active["proof"],actual)
+        if resource:require(active["proof"],actual)
         assert actual["arm"]==arm and actual["calls"]==192
         assert actual["binaries"]==active["proof"]["binaries"][arm]
         assert actual["route_sha256"]==proof["libraries"]["ffn_route"]
@@ -96,7 +98,7 @@ def collect(engine,report,args,plan,rpc,validate,bind):
         return dict(prompt=i,policy=z,graph=a["ffn_graph"],replays=a["graph_replays"],file=filename,
                     encoder=actual["binaries"]["encode"]["sha256"],gate=actual["binaries"]["gate"]["sha256"],calls=actual["calls"],
                     down=actual["binaries"]["down"]["sha256"],
-                    **(dict(resource=actual["wave_budget"]) if budget else {}),
+                    **(dict(resource=actual["wave_budget"]) if resource else {}),
                     **{k:row[k] for k in ("prefill_s","decode_s","wall_s")})
 
     if grid:

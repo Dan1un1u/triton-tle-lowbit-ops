@@ -28,6 +28,30 @@ def variant():
 
 
 class TestIssue(unittest.TestCase):
+    def test_scheduled_stores(self):
+        # Independent M253 lab objects. Synthesize only the future serving
+        # envelope. Neither the control nor this test runs an inference.
+        x=data("m253-write")
+        old=data("m243op-op")
+        for role in ("gate","down"):
+            raw=x[role]
+            proof=old[role+"_issue"]
+            s=dict(raw["banks"])
+            if role=="gate":s["gate_recipe"]="write_s"
+            else:proof["key"]="write_s"
+            proof.update(after=raw["binary"],code=raw["code"],schedule=s)
+            old["binaries"]["p_duet"][role]["sha256"]=raw["binary"]
+            if role=="gate":
+                old["binaries"]["p_issue"][role]["sha256"]=raw["binary"]
+        gate.validate_rounding(old)
+        for k,mod in (("gate",gate),("down",down)):
+            proof=old[k+"_issue"]
+            mod.validate(proof,old["binaries"])
+            for field,v in (("modifies","x"),("sites",1),("cache_policy","glc"),("control_asm","0"*64)):
+                s=dict(proof["schedule"],**{field:v})
+                with self.assertRaises(AssertionError):
+                    mod.validate(dict(proof,schedule=s),old["binaries"])
+
     def test_legacy(self):
         op=data("m215op-op")
         self.assertEqual(gate.identity(op["gate_issue"]),"publish8")
