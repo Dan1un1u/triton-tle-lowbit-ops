@@ -13,6 +13,7 @@ import numpy as np
 
 from analyse import as_rows, matrix, scores, times
 from decision import describe
+from stage import check_final_driver
 from decompose import aligned, load
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +68,8 @@ def check_runs(diagnostic, validation, lockfile):
         assert not cfg["repeat"] and not cfg["rotate"] and cfg["pages"]
         assert cfg["indices"] == list(range(576)) and run["n"] == 576 * len(arms)
         assert run["vllm"] == prior[arms]["vllm"] and run["graph"] == "FULL_DECODE_ONLY"
+        check_final_driver(cfg,run["binaries"],lock)
+        assert cfg["timeline"] == prior[arms]["config"]["timeline"]
         assert cfg["engine"] == prior[arms]["config"]["engine"]
         assert run["methods"] == prior[arms]["methods"]
         assert len(run["preheat"]) == 8
@@ -77,7 +80,7 @@ def check_runs(diagnostic, validation, lockfile):
             assert run["audited_layers"] == 48
             assert run["binaries"] == prior[arms]["binaries"] and run["binaries"]["binary"]
             assert run["signatures"] == prior[arms]["signatures"] and len(run["signatures"]) == 2
-    assert len(preheats) == 1
+    assert preheats == {prior["A"]["config"]["preheat"]} == {prior["B"]["config"]["preheat"]}
     raw = as_rows(validation / "requests.csv")
     names="".join(lock["runs"])
     assert set(names)=={r["arm"] for r in raw}

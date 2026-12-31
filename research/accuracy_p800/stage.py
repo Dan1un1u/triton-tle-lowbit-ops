@@ -16,6 +16,27 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def check_final_driver(cfg, build, lock):
+    """Reject changes to the warmed-up EF experiment before loading 30B."""
+    if not __debug__:
+        raise RuntimeError("Enable assertions")
+    name=cfg["arms"]
+    assert lock["runs"]==["EF","B","A"] and name in lock["runs"]
+    assert cfg["panel"]=="unseen" and cfg["dataset"]==lock["manifest"]
+    assert cfg["engine"]=={"EF":"portable","B":"w8a8","A":"bf16"}[name]
+    assert cfg["pages"] and not any(cfg[k] for k in ("repeat","rotate","all_pages"))
+    assert cfg["indices"]==list(range(576))
+    assert cfg["preheat"]==lock["preheat_inputs"]
+    assert cfg["timeline"]==lock["timeline"][name]
+    assert set(cfg["drivers"])=={"study_run.py","study_worker.py","unseen.py","lock.json"}
+    assert all(sig==lock["instrumentation"][p] for p,sig in cfg["drivers"].items() if p!="lock.json")
+    if name=="EF":
+        assert set(lock["binaries"])=={"binary","early","sampler"}
+        assert {k:build[k] for k in lock["binaries"]}==lock["binaries"]
+    else:
+        assert not build
+
+
 def replace(path, *changes):
     body = path.read_text(encoding="utf-8")
     for old, new in changes:
@@ -100,6 +121,9 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
         assert len(prompts) == 8 and all(len(x) == 32768 for x in prompts)
         (out / "preheat.json").write_text(json.dumps(prompts), encoding="utf-8")
         cfg["preheat"] = sha(out / "preheat.json")
+    if dataset=="unseen":
+        build=json.loads((out/"k640-build.json").read_bytes()) if engine=="portable" else {}
+        check_final_driver(cfg,build,lock)
     (out / "study.json").write_text(json.dumps(cfg, sort_keys=True) + "\n", encoding="utf-8")
     print("STAGED", arms, len(indices), sha(out / "study.json"), flush=True)
 

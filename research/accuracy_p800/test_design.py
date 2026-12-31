@@ -27,6 +27,27 @@ class TestStudy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stage.select_indices(None,"unseen",**params)
 
+    def test_final_driver_checks_programs_and_heat_before_launch(self):
+        from stage import check_final_driver
+        names={"EF":"portable","A":"bf16","B":"w8a8"}
+        files={"unseen.py":"v","study_run.py":"r","study_worker.py":"w"}
+        policy={"instrumentation":files, "runs":["EF","B","A"],"manifest":"val",
+                "preheat_inputs":"old", "timeline":{k:["pre","post"] for k in names},
+                "binaries":BINARIES}
+        for name in names:
+            cfg=dict(arms=name,panel="unseen",dataset="val",engine=names[name],
+                     repeat=0,rotate=0,all_pages=False,pages=True,indices=list(range(576)),
+                     timeline=["pre","post"],drivers={**files,"lock.json":"p"},preheat="old")
+            receipt=BINARIES if name=="EF" else {}
+            check_final_driver(cfg,receipt,policy)
+            for change in (dict(arms="T"),dict(preheat="new"),dict(rotate=1),
+                           dict(timeline=["pre","new"]),dict(indices=list(range(48))),
+                           dict(drivers=dict(cfg["drivers"],extra="x")),dict(pages=False)):
+                with self.assertRaises(AssertionError):
+                    check_final_driver(dict(cfg,**change),receipt,policy)
+            with self.assertRaises(AssertionError):
+                check_final_driver(cfg,dict(receipt,early="new"),policy)
+
     def test_fixed_development_subset(self):
         import dev_panel
         dev_panel.check()
