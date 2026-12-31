@@ -12,7 +12,7 @@ Qwen3-30B-A3B-Instruct-2507 的 W8A8 研究从本页选版本。[成员操作步
 | [tiangai150](../recipes/qwen3_30b_a3b/pipelines/tiangai150.json) | full_block127 | 已交接 cols3x4，与 Attention 共用 owner.sh | 4 × 8,192 |
 | [mthreads_s5000](../recipes/qwen3_30b_a3b/pipelines/mthreads_s5000.json) | R44 研究版，需保留质量对照限制 | 开发中 | 4 × 8,192 |
 | [hygon_bw1000](../recipes/qwen3_30b_a3b/pipelines/hygon_bw1000.json) | S296 已交接，运行源码另锁 bb1be271 | [M260 研究快照](#海光-m260-复跑) | 4 × 8,192 |
-| [kunlun_p800](../recipes/qwen3_30b_a3b/pipelines/kunlun_p800.json) | 主线 20261229，旧权重加载器停用 | 开发中 | 4 × 8,192 |
+| [kunlun_p800](../recipes/qwen3_30b_a3b/pipelines/kunlun_p800.json) | 主线 20261229，旧权重加载器停用。[混合 PV 精度归因](validation/p800-accuracy-20261231.md) | 开发中 | 4 × 8,192 |
 
 `main` 表示该版本已进入主线，`handoff` 为独立交接，`research` 为可复查的研究快照。`integrated` 从本仓库首次引入封存清单的提交恢复。`in_progress` 仅表示还没有指定新 MoE 的交接版本，目前整模仍有已有的 MoE 路径。查询开发中项会明确停止，不自动改用早期实现。
 
