@@ -60,6 +60,22 @@ class Formal(unittest.TestCase):
             research_check.audit_panel(lock,x,old_blocks,"independent",ARM)
         panel_figure.data(EV, False, "m260")
 
+    def test_clean_install_keeps_one_down_layout(self):
+        results = research_check.check(EV, "rebuild", "m260")
+        self.assertEqual(results["loaded_jobs"],10)
+        self.assertAlmostEqual(results["clean_ratios"]["routed"],1.769,places=3)
+        self.assertEqual(read("rebuild")["tensors"]["different"],0)
+        self.assertEqual(read("rebuild")["tensors"]["archives"],6)
+        solo = read("deploy")
+        self.assertEqual(solo["packing"]["extra_allocated"],0)
+        self.assertEqual(solo["single_copy"]["copies"],1)
+        self.assertEqual(solo["checked"]["standalone"]["identical_to_s296"],384)
+        for k,v in (("packing",{"extra_allocated":9*2**30}),("single_copy",{"copies":2})):
+            changed = dict(solo, **{k:dict(solo[k],**v)})
+            with self.assertRaises(AssertionError):
+                research_check.audit_replica(read("selection"),read("d-aggregate"),changed,ARM)
+        panel_figure.data(EV,True,"m260")
+
 
 if __name__=="__main__":
     unittest.main()

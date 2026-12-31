@@ -2,10 +2,12 @@
 
 ## 当前研究版本 M260
 
+[结果和精度](M260_RESULTS.md) · [分段与实机计数](PROFILE.md) · [开发接续](DEVELOPMENT.md)
+
 实机工作从 [M260 复跑步骤](M260_REPLAY.md) 开始。推理源码为 `857035f842b2`，单卡对照始终为 `bb1be271` 的完整 S296。要检查本地保存的证据，使用带实验记录的分支根目录执行下列命令。下文未给 `--prefix` 的示例是历史 M183 复跑。
 
 ~~~bash
-python3 -B research/moe_bw1000/research_check.py --prefix m260 --through independent
+python3 -B research/moe_bw1000/research_check.py --prefix m260
 python3 -B research/moe_bw1000/test_m260_panels.py
 ~~~
 

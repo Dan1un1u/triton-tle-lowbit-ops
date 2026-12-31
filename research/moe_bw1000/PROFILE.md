@@ -1,6 +1,6 @@
 # 海光 BW1000 的 MoE 分段测量
 
-[M183 两组自然生成](M183_RESULTS.md) · [M140 两组自然生成](RESULTS.md)
+[M260 两组自然生成](M260_RESULTS.md) · [M183 历史对照](M183_RESULTS.md) · [M140 历史对照](RESULTS.md)
 
 ## M260 与完整 S296 相比，省下的时间来自哪里
 

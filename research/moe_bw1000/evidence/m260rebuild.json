@@ -1,0 +1,156 @@
+{
+ "binaries": {
+  "down": {
+   "sha256": "195d5400d780d5a7dd29324b058825942b07662e6550d75dc39b258920a82caf",
+   "size": 27896,
+   "spills": 0,
+   "vgprs": 171
+  },
+  "encode": {
+   "sha256": "5ce50da8f9e41f69ad2d8b7eb710a1297c4d136a9e69adb5401bb9374f3634ba",
+   "size": 12360,
+   "spills": 0,
+   "vgprs": 145
+  },
+  "gate": {
+   "sha256": "d33883bc981041d580cd01e3f2f4cf8126321701dcde5a16aa4610bd0696e66c",
+   "size": 28896,
+   "spills": 0,
+   "vgprs": 157
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "spills": 0,
+   "vgprs": 50
+  },
+  "rms": {
+   "sha256": "85a465ee927b301c56a44692aabf315f251c170a5bf65c9113970167b81bb76d",
+   "size": 9312,
+   "spills": 0,
+   "vgprs": 29
+  }
+ },
+ "first": {
+  "captures": 4,
+  "decode_sites": 508,
+  "max_relative_l2": {
+   "down_l2": 0,
+   "output_l2": 1.4371939869306516e-05,
+   "product_l2": 0
+  },
+  "physical": {
+   "down_panel": 60,
+   "dtype": "BF16",
+   "pitch": 1536,
+   "width": 768
+  }
+ },
+ "identical_archives": true,
+ "identity": {
+  "launcher": "16caba856fbbdb5dc58f129e61de450e8a46507eb51b2d78851e6e9fbf69ed30",
+  "ref": {
+   "bytes": 265869008,
+   "extra_files": 0,
+   "files": 3948,
+   "raw_sha256": "5d0299ce5ed385f9e338e7a1b815307b3ab44b987b726e98b3e4fc3d2212363c",
+   "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+   "tree": "4573244c88686073a269c657e5e8011eab2066f9",
+   "verified": true
+  },
+  "runner": "37f6a02619fed00e7b269d090ebe6a2140c65acecb3859460e87f883fa565b84",
+  "study": {
+   "bytes": 326676918,
+   "extra_files": 0,
+   "files": 5133,
+   "raw_sha256": "0fb1666e615b529d82a0ad3293085ccf5761d62bfcfd5d4825150be9e1eebc7a",
+   "source": "857035f842b27018fa41a98dc591e60a0f6a47df",
+   "tree": "1cf145cd3cba70176f12e1b7277c885316632cc1",
+   "verified": true
+  }
+ },
+ "libraries": {
+  "ffn_product": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6",
+  "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+  "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+  "ffn_tail": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+  "ffn_top8": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6"
+ },
+ "mode": "164",
+ "recipe": "p_duet",
+ "records": {
+  "co": [
+   "21bd68aefb26788ae62f79aca6c61afb004a9da889b1e90095e2d707fb5263ef",
+   "01c27de0b848a30eff254d655fc86fcd91454b96572fd4602ef656be0880530d"
+  ],
+  "dec": [
+   "963a91b3839ea11514924cbcc6a817c1d71f640328244de5cd04e49e9faa91fb",
+   "f8f23ac05912c1fa6f97f82e56e033925eff113db4f3a9d1be4cbe2699d1bbee"
+  ],
+  "op": [
+   "221b719b61e5fdcce6fa37338223f9755b578f91abe51fe1b5c397e137ea8ce5",
+   "bd5cbcc2b391080fcff768d1fe43878b2df96465cfb73060d5cae0608fd2be13"
+  ]
+ },
+ "second": {
+  "captures": 4,
+  "decode_sites": 508,
+  "max_relative_l2": {
+   "down_l2": 0,
+   "output_l2": 1.4371939869306516e-05,
+   "product_l2": 0
+  },
+  "physical": {
+   "down_panel": 60,
+   "dtype": "BF16",
+   "pitch": 1536,
+   "width": 768
+  }
+ },
+ "tensors": {
+  "archives": 6,
+  "different": 0,
+  "records": 157,
+  "storage_bytes": 4438907632,
+  "storages": 127
+ },
+ "verified": true,
+ "wave_budget": {
+  "policy": "norm4-code3",
+  "roles": {
+   "encode": {
+    "blocks_per_cu": 3,
+    "dynamic_lds": 20480,
+    "program": {
+     "sha256": "5ce50da8f9e41f69ad2d8b7eb710a1297c4d136a9e69adb5401bb9374f3634ba",
+     "size": 12360,
+     "spills": 0,
+     "vgprs": 145
+    },
+    "waves_per_cu": 12
+   },
+   "joint": {
+    "blocks_per_cu": 4,
+    "dynamic_lds": 16384,
+    "program": {
+     "sha256": "fb00ee92c7c0a70197b9ed57d83fc586476b6d34b1130fc8f0ed50992e04a14c",
+     "size": 11320,
+     "spills": 0,
+     "vgprs": 76
+    },
+    "waves_per_cu": 16
+   },
+   "post": {
+    "blocks_per_cu": 4,
+    "dynamic_lds": 16384,
+    "program": {
+     "sha256": "85a465ee927b301c56a44692aabf315f251c170a5bf65c9113970167b81bb76d",
+     "size": 9312,
+     "spills": 0,
+     "vgprs": 29
+    },
+    "waves_per_cu": 16
+   }
+  }
+ }
+}
