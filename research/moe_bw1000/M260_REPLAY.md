@@ -126,10 +126,22 @@ collect rebuild
 
 日常开发固定使用原题第 0 片的 16 道题，含 6 道 HotpotQA、6 道 SQuAD、4 道检索。自然生成、输入长度和评分规则与正式验证相同。每多答对一题改变 6.25 个百分点，只能判断粗略趋势。先复用同源的原生 W8A8 对照，与 S296 及候选逐题配对。全量验证的入口见第 3 节，不能把这 16 题的成绩当作独立结果。
 
+**优先复用已有对照。** `tools` 指向包含本节工具的研究分支检出目录。已有 `screen` 记录时，第一段只读本地记录，不占卡。没有原生对照时，直接使用第 1 节的变量执行注释中的一次性命令，只生成 16 条。不要重复启动全量评测来填充缓存。
+
+~~~bash
+native="$root/jobs/m260dnative"
+# 若无同源历史记录，改用新的目录并先运行以下两行
+# native="$root/jobs/native16"
+# python3 -B "$tools/$m/launch.py" --ref-src "$src" --root "$job" --gpu "$gpu" --cases "$cases" --out "$native" --limit 16 native
+python3 -B "$tools/$m/dev_trend.py" --native "$native" --pair "$root/jobs/m260nat"
+~~~
+
+对新候选，在含有本节工具的个人分支上完成 `capture` 和 `proof`，并把第 1 节的 `moe` 函数指向自己的提交和新前缀，随后执行 `moe screen --native-control "$native"`。只加载一次候选与 S296 的同卡配对引擎，跳过重新加载 BF16。看 `-trend.json` 中相对原生 W8A8 及相对 S296 的答对数、转对、转错、输出序列变化数和各任务部分分。这里没有正式的速度或精度结论。老版本 `857035f8` 复跑仍用原来的 `moe screen`，可在跑完后调用上面的离线工具。
+
 若需检查原生 W8A8 或 BF16 的跨卡一致性，另设 `tools` 为当前研究分支完整检出目录。使用 `--reference` 指向已有 16 题对照，或从历史原题记录中只取这 16 道。准备步骤里的 `src` 仍指向干净的 S296。确保没有同场计时正在进行。
 
 ~~~bash
-args=(--cases "$cases" --ref-src "$src" --reference "$root/jobs/m260dnative"
+args=(--cases "$cases" --ref-src "$src" --reference "$native"
       --out "$root/jobs/quality-native" --cards 2)
 python3 -B "$tools/$m/quality_only.py" "${args[@]}" --preview
 python3 -B "$tools/$m/quality_only.py" "${args[@]}"

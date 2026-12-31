@@ -23,6 +23,9 @@ def artifact(a,name):
 
 def commands(a):
     from ffn_recipe import physical
+    cached=getattr(a,"native_control",None)
+    if cached and (a.stage!="screen" or a.panel):
+        raise ValueError("cached quality controls apply only to the 16-item development screen")
     def path(name):
         item=artifact(a,name)
         return item.parent/"jobs"/item.name
@@ -107,9 +110,20 @@ def commands(a):
         yield launch("abc","--telemetry","--arms","s296","pd16+cross",name+"+cross",
                      "--decode-pair","rgt",*proof[:4],"--rounds",14,"--verify-projection","fixed")
     elif a.stage=="screen":
-        yield launch("bf","--telemetry","--limit",16,"bf16")
+        if cached:
+            if not a.print_only:
+                from dev_trend import control
+                control(cached,"native")
+                if artifact(a,"-trend.json").exists():
+                    raise FileExistsError("use a fresh development prefix")
+        else:
+            yield launch("bf","--telemetry","--limit",16,"bf16")
         yield launch("nat",*pairs,"--limit",16,"--audit-dev","natural")
-        yield tool("devpanel.py",path("bf"),artifact(a,"dev.json"),"--model",path("nat"))
+        if cached:
+            yield tool("dev_trend.py","--native",cached.resolve(),"--pair",path("nat"),
+                       "--out",artifact(a,"-trend.json"))
+        else:
+            yield tool("devpanel.py",path("bf"),artifact(a,"dev.json"),"--model",path("nat"))
     elif a.stage=="witness":
         if not product or name not in ("p_issue","p_duet","p_top8"):
             raise ValueError("witness requires the 13/164 route")
@@ -173,6 +187,8 @@ def main():
     p.add_argument("--down-schedule",choices=tuple(down_schedules),
                    help="Use the selected p_duet code in both timing and counter jobs")
     p.add_argument("--panel",type=Path,help="For the independent stage only")
+    p.add_argument("--native-control",type=Path,
+                   help="screen only: compare answers against the cached first 16 W8A8 requests, skip BF16")
     p.add_argument("--print-only",action="store_true")
     a=p.parse_args()
     if a.panel and a.stage!="independent":

@@ -3,6 +3,7 @@ import copy
 import unittest
 
 import quality_only as q
+import dev_trend as trend
 
 
 def make_panel():
@@ -37,6 +38,26 @@ class Checks(unittest.TestCase):
             p["dispatch"]["pci_bus_id"]=i
             self.parts.append((p,shards))
 
+    def test_cached_native_screen_uses_one_model_and_never_qualifies(self):
+        from types import SimpleNamespace
+        from pathlib import Path
+        from moe_runs import commands
+        a=SimpleNamespace(stage="screen",native_control=Path("previous"),workspace=Path("tmp"),
+            gpu="device",panel=None,cases=Path("development"),reference=Path("reference"),
+            prefix="new",ref_src=Path("source"),inputs=None,print_only=True,candidate="p_duet",tail=164)
+        run,review=commands(a)
+        self.assertEqual(run[-4:],["--limit","16","--audit-dev","natural"])
+        self.assertNotIn("--panel",run)
+        self.assertEqual(Path(review[2]).name,"dev_trend.py")
+        self.assertEqual(review[review.index("--pair")+1],run[run.index("--out")+1])
+        for a.stage in ("primary","independent","lock"):
+            with self.assertRaises(ValueError):
+                list(commands(a))
+        a.stage="screen"
+        a.panel=Path("holdout")
+        with self.assertRaises(ValueError):
+            list(commands(a))
+
     def test_leave_board_capacity(self):
         for n in range(3,9):
             use=q.distribution(range(n),range(n),3)
@@ -62,6 +83,23 @@ class Checks(unittest.TestCase):
         rows=list(q.development(base).values())
         self.assertEqual(len(rows),16)
         self.assertEqual([x["index"] for x in rows[:3]],[0,1,8])
+        old=copy.deepcopy(rows)
+        new=copy.deepcopy(rows)
+        old[0]["score"]["correct"]=new[2]["score"]["correct"]=False
+        for i in (0,2):
+            new[i]["output_hash"]="b"*64
+        old=trend.keyed(old)
+        score=trend.contrast(old,trend.keyed(new[::-1]))
+        self.assertEqual([score[k] for k in ("n","hits","gained","lost","output_changed")],
+                         [16,15,1,1,2])
+        self.assertEqual(score["domains"]["hotpot"]["gained"],1)
+        self.assertEqual(score["domains"]["lookup"]["lost"],1)
+        self.assertNotIn("wall_s",str(score))
+        with self.assertRaises(AssertionError):
+            trend.keyed(new[:-1]+new[:1])
+        new[0]["input_hash"]="a"*64
+        with self.assertRaises(AssertionError):
+            trend.contrast(old,trend.keyed(new))
         parts=[]
         for i in range(2):
             chosen=rows[i::2]
