@@ -77,7 +77,7 @@ def parse(argv=None):
     p.add_argument("--primary-replica",type=Path,nargs=3,metavar=("PAIR","REGISTRATION","LOCKED_TREE"),
                    help="Repeat an already completed primary evaluation in a fresh single-copy process")
     p.add_argument("--dev-crossover",type=Path,nargs=2,metavar=("PAIR","LOCKED_TREE"),
-                   help="M155. Cross frozen Prefill and Decode choices on the 16 development prompts")
+                   help="M155/M264. Cross two verified Prefills with two Decode graphs on 16 development prompts")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
     p.add_argument("--pool-pairs",type=int,choices=(1,4),default=1,
@@ -103,11 +103,16 @@ def parse(argv=None):
         p.error("prior Decode control is only accepted by a packed product or scheduling probe")
     if "--defer-routes" in a.extra and not a.lab_compact_control:
         p.error("deferred outputs require a verified packed Decode control on the same input")
+    issued_cross = bool(a.dev_crossover and a.arms==["s296","p_duet+cross"] and
+                        a.packed_decode==164 and a.op_proof and a.decode_proof and a.compact_proof and
+                        not any((a.selection_lock,a.issue_serving,a.value_audit,a.mirror_product,
+                                 a.device_crossover,a.factorial_product,a.budget_grid,a.schedule_control)))
     if a.dev_crossover and not (
             a.task=="natural" and not a.panel and a.limit==16 and a.audit_dev and a.telemetry and
-            a.arms==["s296","p_u1+cross"] and a.packed_decode==64 and a.decode_pair=="rgt"
+            ((a.arms==["s296","p_u1+cross"] and a.packed_decode==64) or issued_cross)
+            and a.decode_pair=="rgt"
             and not (a.primary_replica or a.solo_decode or a.timeline or a.profile_pair)):
-        p.error("crossover requires an audited, paired rgt64 development run on the original 16 prompts")
+        p.error("crossover requires a verified development pair on the original 16 prompts")
     triple=(a.task=="fixed" and len(a.arms)==3 and a.arms[0]=="s296" and
             all(k.endswith("+cross") and k.removesuffix("+cross") in EXACT for k in a.arms[1:]))
     if a.task in ("natural","fixed") and len(a.arms)>2:
@@ -176,7 +181,7 @@ def parse(argv=None):
                 and ((a.task=="fixed" and a.verify_projection) or full_product or
                      (a.task=="natural" and a.audit_dev and (a.limit==16 or a.primary_replica)))):
             p.error("serving requires a checked, non-instrumented Gate pair or deployment replica")
-    elif duet or any(x.removesuffix("+cross")=="p_issue" for x in a.arms):
+    elif not issued_cross and (duet or any(x.removesuffix("+cross")=="p_issue" for x in a.arms)):
         if a.task=="lab":
             if not {"p_top8","p_u1","p_issue"}<=set(a.arms): p.error("issue study needs both routing controls")
             if duet and "p_duet" not in a.arms: p.error("use p_duet for lab controls")
@@ -195,7 +200,7 @@ def parse(argv=None):
     from ffn_recipe import physical
     if bool(a.packed_decode)!=bool(a.compact_proof):
         p.error("bind both the actual packed mode and its operator proof")
-    if a.packed_decode in (160,164,168) and not (a.decode_pair=="rgt" and not a.dev_crossover
+    if a.packed_decode in (160,164,168) and not (a.decode_pair=="rgt" and (not a.dev_crossover or issued_cross)
                                                 and a.pool_pairs==1):
         p.error("the merged product requires both verified graph endpoints")
     if a.prior_first and not a.mirror_product: p.error("prior-first requires the four matched product captures")
@@ -350,7 +355,15 @@ class Study:
             pair,locked=a.dev_crossover
             identity,old,prior=evidence(pair)
             assert prior["natural"] and prior["n"]==16 and old["audit_dev"] and not old.get("panel")
-            assert old["arms"]==a.arms and old["packed_decode"]==64 and old["decode_pair"]=="rgt"
+            assert old["arms"]==a.arms and old["packed_decode"]==a.packed_decode and old["decode_pair"]=="rgt"
+            if a.packed_decode==164:
+                assert old["issue_serving"] and old["proof"]["wave_budget"]["policy"]=="norm4-code3"
+                assert old["encoding"]["name"]=="guarded" and not old.get("dev_crossover")
+                assert old["gate_issue"]["schedule"]["cache_policy"]=="slc"
+                assert old["down_issue"]["schedule"]["cache_policy"]=="slc"
+                assert old["study"]["source"]==identity["source"]
+            else:
+                assert a.packed_decode==64
             assert prior["comparisons"][a.arms[1]]["identical_sequences"]==16
             assert checkout_receipt.check(locked,identity["source"])==old["study"]
             lab=locked.resolve()/LAB.relative_to(ROOT)
@@ -419,7 +432,7 @@ class Study:
             if "encoding" in r and "down_issue" in self.plan:
                 # Comparing p_issue to a new Down AND a new encoder would
                 # invalidate the original isolated Down crossover.
-                if a.task=="natural" and not (a.issue_serving or a.value_audit):
+                if a.task=="natural" and not (a.issue_serving or a.value_audit or a.dev_crossover):
                     assert a.budget_grid or (a.schedule_control and self.plan["comparison"]["changed"]!=["encode"])
                 self.plan["encoding"]=r["encoding"]
         if a.decode_proof:
@@ -466,6 +479,9 @@ class Study:
         if a.dev_crossover:
             for key in ("overlay","proof","decode_checked","ref"):
                 assert self.plan[key]==old[key],key
+            if a.packed_decode==164:
+                for key in ("gate_issue","down_issue","encoding","runner"):
+                    assert self.plan[key]==old[key],key
         if a.primary_replica or a.dev_crossover:
             # Use the newer evidence driver only after verifying the operator
             # proofs at the qualified commit. Replace no compute code.

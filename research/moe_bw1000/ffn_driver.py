@@ -312,12 +312,18 @@ def dev_crossover(engine,report,args,plan):
     cases,_=common.read_inputs(args.shards,args.limit)
     assert len(cases)==16 and not plan.get("panel")
     mirror=bool(plan.get("mirror_product"))
-    assert plan["arms"]==["s296","p_u1+cross"]
+    issued=bool(plan.get("dev_crossover") and plan["arms"]==["s296","p_duet+cross"])
+    if issued:
+        assert plan["packed_decode"]==164 and plan["decode_pair"]=="rgt"
+        assert plan["proof"]["wave_budget"]["policy"]=="norm4-code3"
+        assert not any(plan.get(k) for k in ("issue_serving","panel","registration","standalone","mirror_product"))
+    else:
+        assert plan["arms"]==["s296","p_u1+cross"]
     if mirror:
         assert plan["packed_decode"] in (160,164,168)
         from ffn_product_link import capture_slots
         assert report["ffn_graphs"]["capture_slots"]==capture_slots(plan.get("prior_first",False))
-    else:
+    elif not issued:
         assert plan["packed_decode"]==64
     params=common.sampler(True)
     observed={(x["pair"],x["arm"]):x for x in report["samples"]}
@@ -366,7 +372,7 @@ def dev_crossover(engine,report,args,plan):
                 **{k:row[k] for k in ("prefill_s","decode_s","wall_s")}))
             cross["matched"]+=1
         common.publish(Path("ffn-"+prefix+".json"),cross)
-        print("M182" if mirror else "M155",index,cross["matched"],flush=True)
+        print("M182" if mirror else "M264" if issued else "M155",index,cross["matched"],flush=True)
     assert {c[2][0] for c in cases[:3]}=={"squad","lookup","hotpot"}
     for i in range(3):
         rows=[]
@@ -400,6 +406,8 @@ def measure(engine,report,args):
     if plan.get("device_crossover"):
         from ffn_same_graph import collect
         collect(engine,report,args,plan,rpc,validate,bind)
+    elif plan.get("dev_crossover"):
+        dev_crossover(engine,report,args,plan)
     elif plan.get("gate_issue") and plan["task"]=="natural" and not (
             plan.get("issue_serving") or plan.get("value_audit")):
         from ffn_issue_study import collect
@@ -407,7 +415,7 @@ def measure(engine,report,args):
     elif plan.get("factorial_product"):
         from ffn_factorial import collect
         collect(engine,report,args,plan,rpc,validate,bind,audit_examples)
-    elif plan.get("dev_crossover") or plan.get("mirror_product"):
+    elif plan.get("mirror_product"):
         dev_crossover(engine,report,args,plan)
 
 

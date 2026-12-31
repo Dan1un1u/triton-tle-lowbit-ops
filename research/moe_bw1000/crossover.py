@@ -1,4 +1,4 @@
-"""Diagnostic M155. Separate capture identity from Prefill history.
+"""Diagnostics M155 and M264. Separate capture identity from Prefill history.
 
 Positive differences below denote time saved. Crossover samples are taken
 after, and kept out of, the standard paired measurement and all selections.
@@ -24,6 +24,26 @@ def contrast(rows):
                     fmean((a-b+c-d)/2 for a,b,c,d in rows[i:i+4]) for i in range(0,16,4)])
 
 
+def conditional(rows):
+    """Within a question, compare the two Prefills on each identical graph.
+
+    Retain 4 balanced groups of consecutive questions to expose order effects.
+    The graph contrast bundles placement, capture state and code together.
+    """
+    out = contrast(rows)
+    def measure(v):
+        a,b,c,d = v
+        return [a-c,b-d,a-b,c-d]
+    differences = [measure(v) for v in rows]
+    p0,p1,g0,g1 = map(fmean, zip(*differences))
+    assert abs((p0+p1)/2-out["prefill_effect"])<1.e-6
+    assert abs((g0+g1)/2-out["slot_effect"])<1.e-6
+    out.update(prefill_on_slot_ms=[p0,p1], slot_after_prefill_ms=[g0,g1],
+               balanced_means_ms=[list(map(fmean, zip(*differences[i:i+4])))
+                                  for i in range(0,16,4)])
+    return out
+
+
 def analyze(folder):
     runs,plan=split(folder/"requests.json")
     source=folder/"ffn-crossover.json"
@@ -31,7 +51,13 @@ def analyze(folder):
     assert len(runs)==2 and plan["dev_crossover"] and not plan.get("panel")
     assert item["verified"] and item["diagnostic"] and item["matched"]==len(item["rows"])==64
     arms=list(runs)
-    assert arms==["s296","p_u1+cross"]
+    if arms==["s296","p_duet+cross"]:
+        from issue_receipt import verify_loaded
+        assert not plan.get("issue_serving") and not plan.get("registration")
+        assert plan["packed_decode"]==164 and plan["proof"]["wave_budget"]["policy"]=="norm4-code3"
+        verify_loaded(folder,plan)
+    else:
+        assert arms==["s296","p_u1+cross"] and plan["packed_decode"]==64
     assert all(x["natural"] and len(x["samples"])==16 for x in runs.values())
     by_case=[]
     for index in range(16):
@@ -47,7 +73,8 @@ def analyze(folder):
                 stage=sha(folder/"requests.json"),observations=sha(source),phase_ms={},
                 candidate_first=plan["candidate_first"],matched=item["matched"])
     for key in ("prefill_s","decode_s","wall_s"):
-        stat=contrast([[x[key]*1000 for x in row] for row in by_case])
+        reducer=conditional if plan["packed_decode"]==164 else contrast
+        stat=reducer([[x[key]*1000 for x in row] for row in by_case])
         stat["timed_saved"]=1000*(fmean(x[key] for x in runs[arms[0]]["samples"])-
                                   fmean(x[key] for x in runs[arms[1]]["samples"]))
         report["phase_ms"][key]=stat
