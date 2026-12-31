@@ -153,6 +153,8 @@ def install_target(tree, name, data):
     # Some owners discover new helper modules in a subdirectory absent at the
     # pin. Only create directories from the validated inventory, never follow
     # a link (including an in-tree one) or overwrite a directory.
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+[.][a-z]+", PurePosixPath(name).name):
+        raise ValueError("invalid mapped filename")
     parent = tree
     for part in PurePosixPath(name).parent.parts:
         parts(part)
@@ -172,12 +174,16 @@ def history_variant(data, variant):
         raise ValueError("expected one complete R44 e4 history name")
     text = data.decode("utf8")
     anchor = "double=${h/-k3-v3-/-}"
-    match = re.search(r"^h=(e4-[a-z0-9-]+)$", text, re.M)
-    if (not match or text.count(anchor) != 1 or variant.split("-").count("vendor") != 1
-            or not variant.endswith("-epi-g1x0") or variant == match[1].replace("-k3-v3-", "-")
-            or f"old={variant}\n" in text):
+    matches = re.findall(r"^h=(e4-[a-z0-9-]+)$", text, re.M)
+    if (len(matches) != 1 or text.splitlines().count(anchor) != 1
+            or text.index(anchor) < text.index(matches[0]) or "-k3-v3-" not in matches[0]
+            or variant.split("-").count("vendor") != 1 or not variant.endswith("-epi-g1x0")
+            or variant == matches[0].replace("-k3-v3-", "-") or f"old={variant}" in text.splitlines()):
         raise ValueError("incompatible R44 history name, control collision or launcher drift")
-    return text.replace(anchor, anchor + "\nh=" + variant).encode("utf8")
+    stages = dict(re.findall(r"-(k|v)([0-9]+)(?=-)", variant))
+    if "-join-" in variant and len(stages) == 2 and stages["k"] != stages["v"]:
+        raise ValueError("The joined K/V pipeline requires equal stage counts")
+    return text.replace(anchor + "\n", anchor + "\nh=" + variant + "\n").encode("utf8")
 
 
 def export(root, chip, track, config, entry, dest, *, baseline=False, develop=False,

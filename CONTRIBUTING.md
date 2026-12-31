@@ -7,7 +7,7 @@
 | 任务 | 从哪里开始 | 最终交付 |
 | --- | --- | --- |
 | 公共合同、算子、通用核、主线已有后端 | 最新 `upstream/main` 的个人短分支 | 面向主仓库 `main` 的 PR |
-| 接续指定芯片的独立交接版本 | 从主线开个人分支。按[五芯入口](docs/integration-start.md)修改 working_source，用 stage 分别生成 A 和 B | 在个人任务分支交付增量，附两份 receipt 和真实派发证据 |
+| 接续指定芯片的独立交接版本 | 从主线开个人分支。按[五芯入口](docs/integration-start.md)修改 working_source，用 `stage --baseline` 生成 A，按芯片指南用 `stage --develop` 或普通 stage 生成 B，使用各自的 GUIDE.md | 在个人任务分支交付增量，附两份 receipt 和真实派发证据 |
 | 尚未登记的 MoE 研究线 | 继续原 fork 和原实验，先记下当前基线 SHA | 收敛后分两步交付，先提供可复现版本，再迁移可维护代码 |
 | 跨芯片假设或新 4bit 算法 | `research/<方向>-<平台或模型>`，明确模型、合同与负责人 | 未稳定时保留开关和记录，拆出能独立评审的改动 |
 

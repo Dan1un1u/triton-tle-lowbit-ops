@@ -1,5 +1,7 @@
 # 910C Prefill Attention 开发交接
 
+主线成员按[统一入口](../../../docs/integration-start.md)导出 `ascend_910c attention`，再按[工作区指南](../../../docs/workspaces/ascend_910c.md)执行。下文保留单独调用打包器的方法。已用 stage 时无需再次检出。
+
 当前开发基线是 **Orbit bound + 交错调度、首段 K/V 复用、尾页裁剪**，二进制前缀为 `6592cdc84f13`。本目录提供独立的 vLLM 研究回放。合入仓库不改变默认运行时。先[复跑](#真机运行)，再从 [candidate](candidate/) 改代码。首周交付见 [HANDOFF.md](HANDOFF.md)。
 
 | 模式 | var0 / base | var1 / zw | 用途 |
@@ -21,7 +23,7 @@ I=research/ascend_910c/c8_orbit
 python -B -X utf8 "$I/bundle.py" orbit-reproduce.tgz
 ~~~
 
-将包传到 910C 自己的目录，使用现有堡垒机直连或文件传输入口。无需上传仓库的 .git、口令、权重或其他工作目录。每次打包用新文件名。包中包含完整编译模板、7 个可编辑源文件及源码摘要 manifest.json。若从 Windows 打包，脚本会统一源文件换行。
+将包传到 910C 自己的目录，使用现有堡垒机直连或文件传输入口。无需上传仓库的 .git、口令、权重或其他工作目录。每次打包用新文件名。包中包含完整编译模板、7 个基础源文件、candidate 同级新增的 .h、.hpp、.cce 及其摘要 manifest.json。若从 Windows 打包，脚本会统一源文件换行。
 
 ## 真机运行
 
