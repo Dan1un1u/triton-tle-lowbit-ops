@@ -26,6 +26,10 @@ for i,mode in enumerate(("unbias","negative","unbias_negative","upper","combined
 for i,mode in ((11,"io_stream"),(12,"add_io"),(17,"combined")):
     LAUNCH[mode+"_five"]=(i,12800)
 LAUNCH["combined_three"]=(17,20480)
+LAUNCH["affine_four"]=(18,16384)
+LAUNCH["affine_mix_four"]=(19,16384)
+LAUNCH["direct_four"]=(20,16384)
+LAUNCH["direct_mix_four"]=(21,16384)
 
 
 def diagnostic(d,inp,ref,fp16,n,burst):
@@ -39,11 +43,20 @@ def diagnostic(d,inp,ref,fp16,n,burst):
     cap.restype=ct.c_int
     limits={}
     for key,(idx,size) in LAUNCH.items():
-        if idx not in (4,10,11,12,13,14,15,16,17):continue
+        if idx!=4 and not 10<=idx<=21:continue
         blocks=cap(idx,size)
         assert 0<blocks<=10 and blocks*size<=65536
         limits[key]=dict(mode=idx,dynamic=size,blocks=blocks,waves=blocks*4)
     domain=certify(inp.device)
+    sweep=lib.ffn_public_affine
+    sweep.argtypes=[ct.c_void_p,ct.c_void_p]
+    sweep.restype=ct.c_int
+    result=torch.zeros(6,dtype=torch.int32,device=inp.device)
+    assert sweep(torch.cuda.current_stream().cuda_stream,result.data_ptr())==0
+    mixed,ordinary,cases,unsafe,tiny,gates=result.tolist()
+    assert cases==31743*255+1 and gates==63488
+    affine=dict(plain_errors=ordinary,mix_errors=mixed,codes=cases,
+                unsafe=unsafe,tiny=tiny,gates=gates)
     gate,up=inp.float().chunk(2,dim=1)
     sum16=(gate+up).half()
     prod=(torch.nn.functional.silu(gate)*up).half().float()
@@ -76,7 +89,8 @@ def diagnostic(d,inp,ref,fp16,n,burst):
     for k,(i,size) in LAUNCH.items():
         f=lambda i=i,size=size:run(i,size)
         scores[k]=r=check(k,f())
-        if not r or (not r["elements"] and r["l2"]<.01): tasks[k]=f
+        approved=not ((i==18 and ordinary) or (i in (19,21) and mixed) or (i>=20 and unsafe))
+        if approved and (not r or (not r["elements"] and r["l2"]<.01)): tasks[k]=f
     scores.update(vendor=check("vendor",fp16()),triton=check("triton",target))
     assert scores["triton"]["l2"]<.01
     print("M244 exact candidates",d["call"],{k:v["elements"] for k,v in scores.items() if v},flush=True)
@@ -86,4 +100,5 @@ def diagnostic(d,inp,ref,fp16,n,burst):
     print("M244 times",d["call"],times["median_us"],flush=True)
     code=json.loads(Path("ffn_public_wave-build.json").read_bytes())
     assert code["binary"]==sha
-    return dict(bytes=(inp.numel()+target.numel())*2,limits=limits,timing=times,code=code,scores=scores,domain=domain)
+    return dict(bytes=(inp.numel()+target.numel())*2,limits=limits,timing=times,code=code,
+                scores=scores,domain=domain,affine=affine)

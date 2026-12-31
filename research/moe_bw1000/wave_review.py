@@ -28,6 +28,14 @@ def main(job,baseline):
         assert result.setdefault("build",v["code"])==v["code"]
         samples=summary.timing(v["timing"])
         assert {"vendor","triton","add_pair","add_wide"}<=samples.keys()
+        if "affine" in v:
+            sweep=v["affine"]
+            assert sweep["codes"]==31743*255+1 and sweep["gates"]==63488
+            assert result.setdefault("affine",sweep)==sweep
+            for name,tag in (("affine_four","plain_errors"),("affine_mix_four","mix_errors"),
+                             ("direct_four","unsafe"),("direct_mix_four","unsafe"),("direct_mix_four","mix_errors")):
+                assert sweep[tag]>=0 and name in v["scores"]
+                if name in samples:assert sweep[tag]==0
         for k in samples:
             if k=="vendor" or k.startswith("add_"):continue
             r=v["scores"][k]
@@ -38,10 +46,14 @@ def main(job,baseline):
     if "limits" in result["public_wave"][0]:
         first=result["public_wave"][0]["limits"]
         assert all(v["limits"]==first for v in result["public_wave"])
-        assert len(first) in (16,25)
+        assert len(first) in (16,25,29)
         assert {k for k,v in first.items() if v["mode"]<=12}<=blocks[0].keys()
-        if len(first)==25:
-            assert {v["mode"] for v in first.values()}=={4,10,11,12,13,14,15,16,17}
+        if len(first)>=25:
+            modes={4,10,11,12,13,14,15,16,17}
+            if len(first)==29:
+                assert "affine" in result
+                modes.update((18,19,20,21))
+            assert {v["mode"] for v in first.values()}==modes
             assert all(a["dynamic"]==16384 for k,a in first.items() if k.endswith("_four"))
         for k,a in first.items():
             assert a["waves"]==4*a["blocks"] and 0<a["waves"]<=40

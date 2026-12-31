@@ -8,15 +8,20 @@ using H=_Float16;
 using U2=unsigned __attribute__((ext_vector_type(2)));
 using U4=unsigned __attribute__((ext_vector_type(4)));
 
-template<bool Negative=false,bool High=false>
-__device__ __forceinline__ float multiply(float g,unsigned up) {
+template<bool Negative,bool Direct>
+__device__ __forceinline__ float activated(float g) {
     float d=1.f+__builtin_amdgcn_exp2f(-g*1.4426950408889634f);
-    float a=__builtin_amdgcn_rcpf(d*0x1p-64f)*(Negative?-0x1p-64f:0x1p-64f);
+    float a=Direct ? -__builtin_amdgcn_rcpf(d) :
+                    __builtin_amdgcn_rcpf(d*0x1p-64f)*(Negative?-0x1p-64f:0x1p-64f);
     float inv;
     if constexpr(Negative)inv=__builtin_fmaxf(-__builtin_fmaf(__builtin_fmaf(a,d,1.f),a,a),0.f);
     else inv=a==0.f ? 0.f:__builtin_fmaf(__builtin_fmaf(-a,d,1.f),a,a);
+    return inv*g;
+}
+template<bool Negative=false,bool High=false,bool Direct=false>
+__device__ __forceinline__ float multiply(float g,unsigned up) {
     unsigned out;
-    float val=inv*g;
+    float val=activated<Negative,Direct>(g);
     // The public FP16 product rounds directly from the mixed multiply.
     if constexpr(High)
         asm("v_fma_mixlo_f16 %0, %1, %2, 0 op_sel:[0,1,0] op_sel_hi:[0,1,0]" : "=v"(out) : "v"(val),"v"(up));
@@ -88,6 +93,53 @@ void put(unsigned* p,const unsigned* r,int lane){
     }
 }
 
+// M261. Fold the integer offset and output conversion into one FMA.
+// Dropping two low bits on this private multiplier makes 3*2^22 times
+// it exact in FP32. The row scale used to choose the codes is untouched.
+__device__ __forceinline__ float affine_step(float step){
+    return __uint_as_float(__float_as_uint(step)&~3u);
+}
+template<bool Upper> __device__ __forceinline__ unsigned affine_word(
+        unsigned previous,float z,float step,float shift){
+    unsigned v=previous;
+    if constexpr(Upper){
+        asm("v_fma_mixhi_f16 %0, %1, %2, %3" : "+v"(v):"v"(z),"v"(step),"v"(shift));
+    }else{
+        asm("v_fma_mixlo_f16 %0, %1, %2, %3" : "=v"(v):"v"(z),"v"(step),"v"(shift));
+    }
+    return v;
+}
+__global__ void affine_domain(unsigned *result){
+    unsigned peak_bits=blockIdx.x, lane=threadIdx.x;
+    if(lane<2){
+        float g=float(__builtin_bit_cast(H,(uint16_t)(peak_bits|(lane<<15))));
+        float a=activated<false,false>(g), b=activated<true,true>(g);
+        if(__float_as_uint(a)!=__float_as_uint(b)){
+            // If both products vanish even for |up| = max finite,
+            // every FP16 multiplier gives the same signed zero.
+            bool sign=(__float_as_uint(a)>>31)==(__float_as_uint(b)>>31);
+            bool tiny=__builtin_fabsf(a)<0x1p-41f && __builtin_fabsf(b)<0x1p-41f;
+            atomicAdd(result+(sign && tiny?4:3),1u);
+        }
+        if(lane==0)atomicAdd(result+5,2u);
+    }
+    if(lane==255)return;
+    float scale=float(__builtin_bit_cast(H,(uint16_t)peak_bits))*(1.f/127.f);
+    float step=affine_step(scale), shift=-12582912.f*step;
+    // A zero row permits only the zero code.
+    if(peak_bits==0 && lane!=127) return;
+    float q=float(int(lane)-127);
+    float a=12582912.f+q, b=12582912.f-q;
+    unsigned bits=affine_word<false>(0,a,step,shift);
+    bits=affine_word<true>(bits,b,step,shift);
+    uint16_t lo=__builtin_bit_cast(uint16_t,H(q*scale));
+    uint16_t hi=__builtin_bit_cast(uint16_t,H((q==0.f?0.f:-q)*scale));
+    uint16_t plain=__builtin_bit_cast(uint16_t,H(__builtin_fmaf(a,step,shift)));
+    if(bits!=(unsigned(lo)|(unsigned(hi)<<16))) atomicAdd(result,1u);
+    if(plain!=lo) atomicAdd(result+1,1u);
+    if(lane==127) atomicAdd(result+2,peak_bits?255u:1u);
+}
+
 template<int Pattern,bool DPP,bool Stream,bool Add,int Group,bool Bypass=false,int Mode=0>
 __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restrict__ x,
                                                        unsigned* __restrict__ y){
@@ -104,8 +156,8 @@ __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restri
         unsigned u=b[j/2]>>shift;
         if constexpr(Add)v[j]=g+float(__builtin_bit_cast(H,(uint16_t)u));
         else if constexpr(Mode&4) {
-            if(j&1)v[j]=multiply<(Mode&2)!=0,true>(g,b[j/2]);
-            else v[j]=multiply<(Mode&2)!=0>(g,u);
+            if(j&1)v[j]=multiply<(Mode&2)!=0,true,(Mode&32)!=0>(g,b[j/2]);
+            else v[j]=multiply<(Mode&2)!=0,false,(Mode&32)!=0>(g,u);
         } else v[j]=multiply<(Mode&2)!=0>(g,u);
         t=__builtin_fmaxf(t,__builtin_fabsf(v[j]));
     }
@@ -122,12 +174,27 @@ __global__ __launch_bounds__(64*Group) void public_wave(const unsigned* __restri
         // z has low byte equal to the signed code, and equals 2^23*1.5
         // plus the same integer. Subtraction is exact. Only use this
         // alternate reconstruction in the external FP16 test.
-        float code=(Mode&1)?(z-12582912.f):float((int8_t)__float_as_uint(z));
-        H out=H(Add?v[j]:code*s);
-        r[j/2]|=(unsigned)__builtin_bit_cast(uint16_t,out)<<((j%2)*16);
+        if constexpr(Mode&8){
+            float step=affine_step(s), shift=-12582912.f*step;
+            if constexpr(Mode&16){
+                if(j&1)r[j/2]=affine_word<true>(r[j/2],z,step,shift);
+                else r[j/2]=affine_word<false>(0,z,step,shift);
+            }else{
+                H out=H(__builtin_fmaf(z,step,shift));
+                r[j/2]|=(unsigned)__builtin_bit_cast(uint16_t,out)<<((j%2)*16);
+            }
+        }else{
+            float code=(Mode&1)?(z-12582912.f):float((int8_t)__float_as_uint(z));
+            H out=H(Add?v[j]:code*s);
+            r[j/2]|=(unsigned)__builtin_bit_cast(uint16_t,out)<<((j%2)*16);
+        }
     }
     put<Pattern,Stream>(y+row*384,r,lane);
 }
+}
+extern "C" int ffn_public_affine(hipStream_t s,unsigned* result){
+    affine_domain<<<31744,256,0,s>>>(result);
+    return (int)hipGetLastError();
 }
 // M252. Expose the resource controls without adding data access to LDS.
 extern "C" int ffn_public_limit(int mode,int bytes){
@@ -146,6 +213,10 @@ extern "C" int ffn_public_limit(int mode,int bytes){
     TRY_LIMIT(15,3);
     TRY_LIMIT(16,4);
     TRY_LIMIT(17,7);
+    TRY_LIMIT(18,15);
+    TRY_LIMIT(19,31);
+    TRY_LIMIT(20,39);
+    TRY_LIMIT(21,63);
 #undef TRY_LIMIT
     default: return -1;
 #undef L
@@ -174,6 +245,10 @@ extern "C" int ffn_public_wave(hipStream_t s,const unsigned* x,unsigned* y,int m
     TRY_CASE(15,3);
     TRY_CASE(16,4);
     TRY_CASE(17,7);
+    TRY_CASE(18,15);
+    TRY_CASE(19,31);
+    TRY_CASE(20,39);
+    TRY_CASE(21,63);
 #undef TRY_CASE
     default:return -1;
     }
