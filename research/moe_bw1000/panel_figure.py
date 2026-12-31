@@ -120,14 +120,15 @@ def draw(folder,dest,face,bold,replica,prefix="m140"):
         p.setDash()
         text(x+26,166,name,11.5,col)
     for j,(key,title) in enumerate((("prefill_s","Prefill"),("decode_s","Decode"))):
-        span=[x for v in versions for x in v["bins"][key]]+[0 if j else 125]
+        span=[x for v in versions for x in v["bins"][key]]
+        reference=0 if j else fmean(span)
+        span.append(reference)
         low,high=math.floor(min(span)-.5),math.ceil(max(span)+.5)
         x=558+j*256
         text(x,191,title,12,muted,True)
         right(x+156,191,f"{low} 至 {high} ms".replace("-","−"),10,muted)
         def yy(v):return 260-59*(v-low)/(high-low)
-        for t in ([125] if not j else [0]):
-            line(x,yy(t),x+156,yy(t),grid,.8)
+        line(x,yy(reference),x+156,yy(reference),grid,.8)
         for i,v in enumerate(versions):
             col=teal if not i else rust
             seq=v["bins"][key]
@@ -137,7 +138,7 @@ def draw(folder,dest,face,bold,replica,prefix="m140"):
             p.setDash()
             point(x+151.8,yy(seq[-1]),2,col)
             right(x+222,(211+43*i) if j else (218+31*i),signed(fmean(seq)),11.5,col,True)
-        text(x,277,"第 1 至 24 组",10.5,muted)
+        text(x,277,"第 1 至 24 组，灰线为"+("零值" if j else "两组均值"),10.5,muted)
         right(x+222,277,"均值 / ms",10.5,muted)
     for i,v in enumerate(versions):
         col=teal if not i else rust

@@ -86,7 +86,8 @@ def make(folder, prefix, destination, face, bold):
     label(35, 32, "BW1000    /    Qwen3-30B-A3B-Instruct-2507    /    MoE 专项", 12, pos, True)
     num(1045, 32, f"S296   →   {ident}     ·     "+a["study"][:12], muted)
     net = fixed["wall"]["saved_ms"]
-    head = f"固定轨迹下整请求净省 {net:.2f} ms，主要来自 Prefill 的两次专家投影"
+    headline="净省" if net>=0 else "增加"
+    head = f"固定轨迹下整请求{headline} {abs(net):.2f} ms，Prefill 和 Decode 分段对照"
     label(35, 73, head, 24, ink, True, width=1000)
     label(35, 100, "单卡 TP=1    ·    并发 1    ·    32,768 输入    ·    128 输出    ·    8,192 分块    ·    关闭前缀缓存    ·    每请求重放 127 次 Decode 图", 12, muted)
     rect(35, 119, 1010, 100, "#EDF4F6")
@@ -115,7 +116,11 @@ def make(folder, prefix, destination, face, bold):
         ("整行定标与编码", "encode"), ("Down", "down"),
         ("八路归并与下层归一化", "weighted_merge_and_next_norm")]),
         ("decode_ms", "Decode   ·   127 步", [
-        ("归一化与 Router", "router_norm"),("Gate", "gate"),("Down 与归并", "tail")]))
+        ("归一化与 Router", "router_norm"),("Gate/Up", "gate"),("Down 与归并", "tail"),
+        ("相邻 Hidden 与 QKV", "hidden")]))
+    distances=[sum(base[phase][k]-alt[phase][k] for k in terms.split())
+               for phase,_,fields in keys for _,terms in fields]
+    length=min(2.38,144/max(1.,max(distances)),42/max(1.,-min(distances)))
     for i, (phase, title, fields) in enumerate(keys):
         h = 292 if i==0 else 517
         label(35, h, title, 11.5, muted, True)
@@ -131,7 +136,7 @@ def make(folder, prefix, destination, face, bold):
             num(253, y, f"{left:.2f}", muted)
             num(330, y, f"{right:.2f}")
             # One signed scale for all timeline entries, in milliseconds.
-            rect(384+min(0,2.38*d), y-9, 2.38*abs(d), 9, gain(d))
+            rect(384+min(0,length*d), y-9, length*abs(d), 9, gain(d))
             num(589, y, signed(d), gain(d), abs(d)>5)
     for x, s in ((634,"计时范围"),(842,"FP16"),(924,"自研"),(1045,"加速比")):
         label(x, 292, s, 11.5, muted, align="left" if x==634 else "right")
@@ -141,7 +146,7 @@ def make(folder, prefix, destination, face, bold):
     if "scores" in lab: fields.append(("scores","从分数起，含新 Top8"))
     if "gate_wide" in lab:
         fields[:3]=[("gate","Gate/Up · 常规"),("gate_wide","Gate/Up · 宽列"),
-                    ("swiglu","SwiGLU"),("down","Down · 常规"),("down_wide","Down · 成组定标")]
+                    ("swiglu","SwiGLU"),("down","Down · 常规"),("down_wide","Down · 行数分档")]
     for i, (k, title) in enumerate(fields):
         v = lab[k]
         y = 321+{5:31,6:25,8:20}[len(fields)]*i
@@ -151,7 +156,7 @@ def make(folder, prefix, destination, face, bold):
         num(842, y, f'{v["vendor_us"]:,.2f}', muted)
         num(924, y, f'{v["ours_us"]:,.2f}')
         num(1045, y, f'{v["ratio"]:.3f}×', gain(v["ratio"]-1), True)
-    label(634, 483, "独立 SwiGLU 需恢复并写回 FP16，未追平厂商。", 12, neg, True)
+    label(634, 483, "独立 SwiGLU 包含逐行量化和恢复到 FP16 的开销。", 12, ink, True)
     note=("最后一行使用同一 BF16 路由分数，含选路和归并，省去 Router 投影。"
           if "scores" in lab else "整模由 Gate/Up 直接产生 BF16 乘积，再按行编码给 INT8 Down。")
     label(634, 504, note, 11, muted, width=413)
@@ -160,7 +165,7 @@ def make(folder, prefix, destination, face, bold):
     worst = 100*a["prefill_lab"]["peak_relative_l2"]
     for i,s in enumerate((f"四处真实路由的归并输出与 S296 逐位一致，最差相对 L2 为 {worst:.5f}%。",
                           "误差基准为同精度、同实现的 PyTorch，单算子时间不可直接相加。",
-                          "Decode 的三项仅覆盖 MoE，另含 QKV 的跨层投影单独统计。")):
+                          "Decode 末行含跨层的 QKV 投影，单列在 MoE 范围外。")):
         label(634, 570+22*i, s, 11, muted, width=413)
     line(35, 644, 1045, 644)
     label(35, 671, f"整请求均值取同卡交替的 {fixed['n']} 对固定轨迹。区间按相邻反序两对一组，重采样 20,000 次。自然生成与独立留出的成绩另报。", 11.5, muted)
