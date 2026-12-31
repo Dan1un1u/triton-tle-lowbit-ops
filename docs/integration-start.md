@@ -10,7 +10,7 @@ Qwen3-30B-A3B-Instruct-2507 的 W8A8 研究从本页选版本。[成员操作步
 | --- | --- | --- | --- |
 | [ascend_910c](../recipes/qwen3_30b_a3b/pipelines/ascend_910c.json) | 主线 Orbit，目标对象 `6592cdc84f13` | [240 已集成](../research/ascend_910c/moe/HANDOFF.md) | 32,768，Attention 内分四块 |
 | [tiangai150](../recipes/qwen3_30b_a3b/pipelines/tiangai150.json) | full_block127 | 已交接 cols3x4，与 Attention 共用 owner.sh | 4 × 8,192 |
-| [mthreads_s5000](../recipes/qwen3_30b_a3b/pipelines/mthreads_s5000.json) | R44 研究版，需保留质量对照限制 | 开发中 | 4 × 8,192 |
+| [mthreads_s5000](../recipes/qwen3_30b_a3b/pipelines/mthreads_s5000.json) | 默认 R44，可选 crest、front、crestfront。质量对照为冻结自研 W8A8 | 开发中 | 4 × 8,192 |
 | [hygon_bw1000](../recipes/qwen3_30b_a3b/pipelines/hygon_bw1000.json) | S296 已交接，运行源码另锁 bb1be271 | [M260 研究快照](#海光-m260-复跑) | 4 × 8,192 |
 | [kunlun_p800](../recipes/qwen3_30b_a3b/pipelines/kunlun_p800.json) | 主线 20261229，旧权重加载器停用 | 开发中 | 4 × 8,192 |
 
@@ -49,7 +49,7 @@ python3 -B ../B/run.py --check
 | [910C Attention](workspaces/ascend_910c.md) | 改 [candidate](../research/ascend_910c/c8_orbit/candidate/)，用 run.py pack，分别跑 reproduce / develop。对照以 6592cdc84f13 开头 |
 | [910C MoE](workspaces/ascend_910c.md) | 改 [240](../research/ascend_910c/moe/)，run.py pack 自动区分 A 与 B。共用同板 A 的 Orbit 复跑，验证两端各 48 层 |
 | [天垓两条流水](workspaces/tiangai150.md) | 改 [cols3x4](../src/lowbit_ops/backends/tiangai150/cols3x4/)，用 run.py test 同时检查双端模块和编译对象。新增扩展须登记并导入 |
-| [S5000 Attention](workspaces/mthreads_s5000.md) | 改 [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)，B 可指定 --variant。独立目录执行 build、对拍、seal、整模 smoke，保留 FP16 对照 |
+| [S5000 Attention](workspaces/mthreads_s5000.md) | 改 [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)，B 用 `--develop --variant crestfront`。独立目录编译、对拍、封存、核对整模派发。开发时用 `run.py dev64` |
 | BW1000 Attention | [S296](../src/lowbit_ops/backends/hygon_bw1000/s296/)。交接 a0d5d0cb 内含后续实验，A、B 的运行底座均取 bb1be271。按 GUIDE.md 中的参数从已生成的 `src/research/bw1000_pv/next_run.py` 启动。可加 `--plan` 先看命令。不能再次检出 bb1be271 覆盖 B。promotion 和独立统计脚本在交接树中 |
 | BW1000 MoE | [M260](../src/lowbit_ops/backends/hygon_bw1000/m260/) 中的 Gate/Down 写回和 TopK。用 `moe` 导出后按 GUIDE.md 在各自的 src 中运行 `research/moe_bw1000/moe_runs.py`。完整整模对照保留 S296 的三项 Decode 融合 |
 | [P800 Attention](workspaces/kunlun_p800.md) | 改[后端](../src/lowbit_ops/backends/kunlun_p800/)，用 run.py prepare、tail 和 custom。按 PCI 地址核卡，核对尾块和整模的实际二进制 |
