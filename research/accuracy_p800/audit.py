@@ -152,8 +152,9 @@ def verify_panel(folder):
             assert trial["methods"]["dense_probe"]=="UnquantizedLinearMethod"
         if trial["config"]["engine"]=="portable":
             assert trial["audited_layers"]==48
-            if arm not in ("R","T"):
-                assert trial["binaries"]==BINARIES
+            assert arm!="R", "failed the 8K implementation gate"
+            expected=load(BASE/"interpolation_builds.json")["T"]["binaries"] if arm=="T" else BINARIES
+            assert trial["binaries"]==expected
             assert rec["table"]==("29" if arm in "FRTU" else "24")
         x,y,z=(float(rec[k+"_s"]) for k in ("prefill","decode","wall"))
         assert 0<x<z and 0<y<z and x+y <= z+.0001 and math.isfinite(z)

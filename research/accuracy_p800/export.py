@@ -105,7 +105,8 @@ def export(out, paths, anchor, strict=True):
             assert files(Path(__file__).resolve().parents[2], src, write=False) == cfg["aligned_norm"]
         if cfg["engine"] == "portable":
             expected = BINARIES
-            if cfg["arms"] in ("R", "T"):
+            assert cfg["arms"]!="R", "8K same-contract rejection"
+            if cfg["arms"]=="T":
                 trial = load(Path(__file__).parent/"evidence/interpolation_builds.json")[cfg["arms"]]
                 expected = trial["binaries"]
                 assert trial["name"] == {"R":"reverse","T":"shift"}[cfg["arms"]]

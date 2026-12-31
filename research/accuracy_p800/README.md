@@ -28,7 +28,8 @@
 | D | 同 P | 自研实际 INT8 QK，分段稳定浮点 Softmax，FP16 PV |
 | E | 同 P | 生产指数实现、保护和归并，P127 面板数清零 |
 | F | 同 P | 原样 prefix-live-local 和混合 PV |
-| R | 同 F，独立重编 | 改变指数表的方向和坐标，检查 FP16 消减误差 |
+| R | 同 F，独立重编 | 反向查表并改变坐标，首块对拍失败，已排除 |
+| T | 同 F，独立重编 | 正向查表，起点从 −20.8125 改为 −17.34375 |
 | Z | 同 E，同时采用 U 的残差与 Norm 规则 | 全部 FP16 PV，配合 U 复核是否存在交互 |
 | U | 同 F，调整 Prefill 的残差和 RMSNorm 写回 | QK 与 PV 完全保留 F，尝试减少路由翻转 |
 
@@ -107,6 +108,21 @@ bash "$u/capture_early.sh" "$PWD" "$run/custom" "$run/earlyF"
 # 用下节 cpu 函数运行
 cpu early_rows.py /trial/earlyR /trial/rowsR.json --reverse
 cpu early_rows.py /trial/earlyF /trial/rowsF.json
+~~~
+
+平移 T 的复跑使用另一份副本。任意一项对拍失败都应停止，不进入整模。
+
+~~~bash
+python3 -B "$u/variant.py" "$run/shift" shift
+(
+    cd "$run/shift"
+    bash "$b/replay.sh" prepare "$run/t0base"
+    bash "$u/assembly.sh" "$run/t0base" "$run/t0asm"
+    bash "$b/tail.sh" timing "$run/t0base"
+    bash "$b/tail.sh" boundary "$run/t0base"
+    P800_MOE_SCALE_AUDIT=1 bash "$b/replay.sh" custom "$run/t0base" 9 --bf16-json "$run/bf16/results/official-hot-bf16.json"
+    trial T t0base T --preheat "$run/diag"
+)
 ~~~
 
 固定轨迹如需比较两个 Attention 版本，应读取两个独立目录的 device-route-verified-summary.json 中的 medians_s.candidate。同目录的 stock 是专家路由对照。
