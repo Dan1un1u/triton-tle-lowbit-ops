@@ -86,6 +86,37 @@ def verify_release(folder):
     print("fixed trajectory",round(f["speedup"]["bf16"]["wall_s"],5),"x")
 
 
+def verify_updated_lookup(folder,arm):
+    base=load(folder/"fixed.json")
+    candidate=load(folder/f"fixed_lookup_{arm}.json")
+    assert candidate["binaries"]==load(folder/"interpolation_builds.json")[arm]["binaries"]
+    for k in ("vllm","graph","graph_replays_each","long_calls_each","same_card",
+              "custom_loader_checks","input_sha256","fixed_output_sha256"):
+        assert candidate[k]==base[k]
+    for ref in ("bf16","w8a8"):
+        equivalent(candidate["fixed"][ref],base["fixed"][ref])
+    current=candidate["fixed"]["portable"]
+    for phase,values in current["samples_s"].items():
+        assert len(values)==9 and all(math.isfinite(v) and v>0 for v in values)
+        median=statistics.median(values)
+        equivalent(current["medians_s"][phase],median)
+        for ref in ("bf16","w8a8"):
+            equivalent(candidate["speedup"][ref][phase],base["fixed"][ref]["medians_s"][phase]/median)
+    assert len(candidate["tail"])==2
+    for k,v in candidate["tail"].items():
+        assert v["checked"]==33554432 and 0<=v["l2"]<.01
+        assert 0<v["int8_fraction"]<1 and 0<=v["pv_algorithm_l2"]<1
+    for layer,stats in candidate["attention"].items():
+        assert set(stats)==set(base["attention"][layer])
+        for length,item in stats.items():
+            if length!="aggregate":
+                assert 0<=item["l2"]<.01
+            for kind in ("host","device"):
+                times=item[kind]["ms"]
+                equivalent(item[kind]["fp16_speedup"],times["fp16"]/times["custom"])
+    print("fixed trajectory",arm,round(candidate["speedup"]["bf16"]["wall_s"],5),"x")
+
+
 def verify_page_cases(source, folder):
     scans=as_rows(folder/"requests.csv")
     book=load(folder/"observations.json")
@@ -219,6 +250,9 @@ if __name__=="__main__":
     if not args.release_only:
         diag,validation=BASE/"diagnosis",BASE/"confirmation"
         verify_panel(diag)
+        for code in ("T","r"):
+            if code in decompose.load(diag):
+                verify_updated_lookup(BASE,code)
         verify_page_cases(diag,BASE/"pages")
         folder=BASE/"auxiliary"
         if folder.exists():

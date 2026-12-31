@@ -139,7 +139,6 @@ python3 -B "$u/variant.py" "$run/shift" shift
     bash "$u/assembly.sh" "$run/t0base" "$run/t0asm"
     bash "$b/tail.sh" timing "$run/t0base"
     bash "$b/tail.sh" boundary "$run/t0base"
-    P800_MOE_SCALE_AUDIT=1 bash "$b/replay.sh" custom "$run/t0base" 9 --bf16-json "$run/bf16/results/official-hot-bf16.json"
     trial T t0base T --preheat "$run/diag"
 )
 ~~~
@@ -151,6 +150,13 @@ bash "$u/capture_early.sh" "$run/guarded" "$run/r1base" "$run/earlySafe"
 cpu endpoint.py /trial/earlyR /trial/earlySafe /trial/endpoint.json
 bash "$u/capture_early.sh" "$PWD" "$run/custom" "$run/stableProbe" "$run/D1"
 cpu stable_oracle.py /trial/stableProbe /trial/stable-check.json
+~~~
+
+自然生成的 T、r 使用上面的初次完整对拍。等辅助精度任务全部结束，保持原卡独占，再各自从相同的候选检出目录准备一个全新目录。下面的脚本先核对自然生成实际加载的三份程序和四个源文件摘要，再重新做两份尾块、五份算子全量对拍和九对固定轨迹。此时浮点和原生 W8A8 使用同张卡上此前固定轨迹的九次复跑。
+
+~~~bash
+bash "$u/measure_lookup.sh" r "$run/guarded" "$run/r" "$run/measure-r" "$run/bf16" "$run/w8a8"
+bash "$u/measure_lookup.sh" T "$run/shift" "$run/T" "$run/measure-T" "$run/bf16" "$run/w8a8"
 ~~~
 
 固定轨迹如需比较两个 Attention 版本，应读取两个独立目录的 device-route-verified-summary.json 中的 medians_s.candidate。同目录的 stock 是专家路由对照。
@@ -275,7 +281,7 @@ cpu hotpot_positions.py /trial/fresh-pos.json /models /trial/unseen /qa
 整套诊断完成后再输出汇总。下例中各目录都是接收者在自己的机器上重建的名称。容器路径与 CPU 函数见上文。若遇到中断，保留未完成目录，改用新目录完整重跑，并在下面的列表中只采用完整的那个目录。程序拒收没有完成标记的请求。新机器的二进制若与发布指纹不一致，先核对交接环境，不要把另一份编译产物当成本组复现。
 
 ~~~bash
-series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU)
+series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU T r)
 python3 -B "$u/export.py" "$run/all" "$run/custom" "${series[@]/#/$run/}"
 cpu retrieval.py /trial/all-slots.json /models /trial/diag "${series[@]/#/\/trial\/}"
 cpu hotpot_positions.py /trial/all-pos.json /models /trial/diag /qa
