@@ -7,6 +7,7 @@ import torch
 from backends.mthreads_s5000 import native_prefill_experiment as native
 from backends.mthreads_s5000 import portable_runtime as portable
 from .runtime import Workspace, entries
+from .pv_accuracy import EARLY, GUARDS, check_window, window
 
 
 def digest(file):
@@ -66,6 +67,13 @@ class Binding:
         self.fp_data={}
         self.scan = mode=="compare"
         self.protect = frozenset(protect)
+        self.early = self.active and not self.matched and window(self.name)
+        if self.early:
+            if (not self.guard or not getattr(self, "adaptive", False)
+                    or sorted(self.protect) != list(GUARDS)
+                    or hasattr(self, "budget_impl") or hasattr(self, "joint")):
+                raise ValueError("front requires R44 adaptive V, FP16 and the 4/14/45 guards")
+            self.postponed = []
         self.centers = {}
         self.range_calls={}
         self.zero_calls={}
@@ -86,7 +94,21 @@ class Binding:
                 from .record import snapshot
                 self.samples.append(snapshot(pos,args))
             return native.prefill_paged_attention(*raw)
-        if self.matched or ctx==8192 or pos in self.protect:
+        delay = self.early and ctx == 16384 and pos in EARLY
+        if delay:
+            # Keep the original metadata source and its cost. No speculative
+            # FP8 PV: run FP16 here, reuse this calibration at 24K and 32K.
+            from .v_policy import ZeroCenter
+            assert pos not in self.centers and pos not in self.range_layers
+            impl = ZeroCenter if pos == 0 else Workspace
+            temp = impl(args, self.history, self.tail, self.name, self.cfg["block"], self.cfg["cols"])
+            assert temp.parts is self.libs
+            temp.calibrate()
+            self.centers[pos] = temp.meta.clone()
+            self.pointers[pos] = v.codes.data_ptr()
+            self.postponed.append(pos)
+            del temp
+        if self.matched or ctx==8192 or pos in self.protect or delay:
             if not self.guard:
                 return native.prefill_paged_attention(*raw)
             ws=self.fp_ws(args,*self.guard_paths)
@@ -172,7 +194,7 @@ class Binding:
                 z=torch.stack(pairs)
                 assert torch.isfinite(z).all() and (z[:,1]>0).all()
                 self.fp_scan[ctx]=z.cpu().tolist()
-        if self.active and self.guard:
+        if self.active and self.guard and not self.early:
             expected={ctx:([*range(48)] if ctx==8192 or self.matched else sorted(self.protect))
                       for ctx in (8192,16384,24576,32768)}
             assert self.fp_used=={k:v for k,v in expected.items() if v}
@@ -180,7 +202,8 @@ class Binding:
             assert not self.used and not self.centers
         elif self.active:
             indices = [i for i in range(48) if i not in self.protect]
-            assert self.used == {ctx:indices for ctx in (16384,24576,32768)}
+            if not self.early:
+                assert self.used == {ctx:indices for ctx in (16384,24576,32768)}
             assert len(self.centers)==len(indices) and len(set(self.pointers.values()))==len(indices)
         result = dict(active=self.active,variant=self.name,used=self.used,hashes=self.hashes,
                       protected=sorted(self.protect),calibrations=len(self.centers),scan=scan,
@@ -193,8 +216,13 @@ class Binding:
             assert self.range_calls==({ctx:expected for ctx in (16384,24576,32768)} if expected else {})
             result['v_range16']=self.range_calls
         if self.active and not self.matched and getattr(self,"adaptive",False):
-            assert self.zero_calls==({} if 0 in self.protect else {ctx:[0] for ctx in (16384,24576,32768)})
+            contexts = (24576,32768) if self.early else (16384,24576,32768)
+            assert self.zero_calls==({} if 0 in self.protect else {ctx:[0] for ctx in contexts})
             result["zero_center"]=self.zero_calls
+        if self.early:
+            result["postponed"] = self.postponed
+            assert set(self.centers) == set(self.pointers) == set(self.used[24576])
+            check_window(result)
         if self.active and not self.matched and hasattr(self,"budget_impl"):
             assert not self.range_calls
             result["budget_limit"]=224

@@ -34,9 +34,17 @@ def read(path):
                 assert pv["hashes"]==[m["candidate.so"] for m in source["builds"]]
                 assert pv["active"] and pv["protected"]==sorted(header["protected"])
                 matched=s["mode"]=="matched"
-                expected=[] if matched else [i for i in range(48) if i not in set(pv["protected"])]
-                assert pv["used"]==({str(k*8192):expected for k in (2,3,4)} if expected else {})
-                assert pv["calibrations"]==len(expected)
+                if __package__:
+                    from .pv_accuracy import check_window, window
+                else:
+                    from pv_accuracy import check_window, window
+                assert pv["variant"] == source["variant"]
+                if not matched and window(source["variant"]):
+                    check_window(pv)
+                else:
+                    expected=[] if matched else [i for i in range(48) if i not in set(pv["protected"])]
+                    assert pv["used"]==({str(k*8192):expected for k in (2,3,4)} if expected else {})
+                    assert pv["calibrations"]==len(expected)
                 if "guard" in source:
                     assert pv["matched"]==matched
                     assert pv["fp_hashes"]==[m["candidate.so"] for m in source["guard"]["builds"]]

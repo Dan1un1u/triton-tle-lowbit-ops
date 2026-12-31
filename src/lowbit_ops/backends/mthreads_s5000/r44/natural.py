@@ -186,6 +186,9 @@ def check(worker, arm):
     pv = worker.get("pv",{})
     assert all(h==expected for h in hashes.values())
     if pv.get("active") and "fp_hashes" in pv:
+        from .pv_accuracy import check_window, window
+        if not pv["matched"] and window(pv["variant"]):
+            return check_window(pv)
         fp={int(k):v for k,v in pv["fp_used"].items()}
         low={int(k):v for k,v in pv["used"].items()}
         for ctx in (8192,16384,24576,32768):
@@ -627,6 +630,7 @@ def main():
             if TESTED:
                 assert audit["pv"]["active"]==(mode!="frozen")
                 contract=dispatch["previous" if mode=="previous" else "pv"]
+                assert audit["pv"]["variant"] == contract["variant"]
                 assert audit["pv"]["hashes"]==[b["candidate.so"] for b in contract["builds"]]
                 if "ingress" in dispatch:
                     used=mode not in ("previous","frozen") or (mode=="previous" and args.same_writer)

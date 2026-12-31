@@ -40,6 +40,11 @@ def encode(v, e4, v_factor=1, zero_center=False, prefix_budget=False):
 
 
 def reference(h, name, heads=32, v_factor=1, zero_center=False, prefix_budget=False):
+    if __package__:
+        from .pv_accuracy import policy
+    else:
+        from pv_accuracy import policy
+    crest = policy(name) in ("crest", "crestfront")
     prefix,suffix,margin,e4 = spec(name)
     assert v_factor==1 or (e4 and "epi" in name.split("-") and v_factor in (2,4,8,16,32))
     ctx = h["context"]
@@ -116,13 +121,20 @@ def reference(h, name, heads=32, v_factor=1, zero_center=False, prefix_budget=Fa
                     partial=parts[:,:,:4]+parts[:,:,4:]
                     partial=partial[:,:,:2]+partial[:,:,2:]
                     peak=(partial[:,:,0]+partial[:,:,1]).amax(1,keepdim=True)
-                    if tight:
+                    if crest:
+                        # Test the largest lane SUM, then target the largest
+                        # single weight. Leave non-triggering rows unchanged.
+                        pivot = torch.where(peak > 448, x.amax(1, keepdim=True), 32.)
+                        mul = 32. / pivot
+                        shift = pivot.log2() - 5.
+                    elif tight:
                         if "peak8" in name.split("-"):
                             peak=x.amax(1,keepdim=True)
                         shift=torch.where(peak>127,((peak.view(torch.int32)+0x20000)>>23)-127-6,0)
                     else:
                         shift=torch.where(peak>(127 if narrow else 448),torch.frexp(peak)[1]-1-guard_power,0)
-                    mul=torch.exp2(-shift.float())
+                    if not crest:
+                        mul=torch.exp2(-shift.float())
                     p=x*mul
                     if narrow:
                         before=torch.where(mul==1.,acc,(acc.float()*mul).round().int())

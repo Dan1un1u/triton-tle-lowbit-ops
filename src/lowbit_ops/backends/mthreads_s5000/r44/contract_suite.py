@@ -13,29 +13,31 @@ import subprocess
 import sys
 
 from protection import select
+from pv_accuracy import EARLY, GUARDS, window
 
 HERE=Path(__file__).resolve().parent
 CONTEXTS=(8192,16384,24576,32768)
 LAYERS=(0,23,26,47)
 
 
-def cases(adaptive=False, all_layers=False):
+def cases(adaptive=False, all_layers=False, early=False):
     if all_layers:
         assert adaptive
         for layer in range(48):
             for ctx in CONTEXTS:
-                low=ctx>8192 and layer not in (4,14,45)
+                low = ctx>8192 and layer not in GUARDS and not (early and ctx==16384 and layer in EARLY)
                 yield ctx,layer,("pv" if low else "fp16"),["adaptive"]
         return
     if adaptive:
-        # 16 matched controls, plus FP8 for the three extended contexts.
+        # Matched controls plus the active mixed calls at the extended contexts.
         # Include both numerical exceptions in the adaptive dispatch.
         for layer in LAYERS:
             assert layer not in (4,14,45)
             for ctx in CONTEXTS:
-                if ctx>8192:
+                mixed = ctx>8192 and not (early and ctx==16384 and layer in EARLY)
+                if mixed:
                     yield ctx,layer,"pv",["adaptive"]
-                yield ctx,layer,"fp16",["matched"]+(["adaptive"] if ctx==8192 else [])
+                yield ctx,layer,"fp16",["matched"]+([] if mixed else ["adaptive"])
         return
     policy=select(json.loads((HERE/"evidence"/"mdl17-scan.json").read_bytes()))
     for layer in LAYERS:
@@ -77,7 +79,10 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False,prefix_budget=False):
         results["adaptive"]=True
     if all_layers:
         results["all_layers"]=True
-    for ctx,layer,kind,arms in cases(adaptive,all_layers):
+    early = window(low["variant"])
+    if early and (not adaptive or prefix_budget):
+        raise ValueError("front requires the R44 adaptive contract")
+    for ctx,layer,kind,arms in cases(adaptive,all_layers,early):
         task=item(ctx,layer,kind,arms)
         folder=dst/task["key"]
         folder.mkdir(mode=0o700)
@@ -86,7 +91,8 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False,prefix_budget=False):
         recipe=proof[kind]["variant"]
         out=torch.empty_like(source[0].codes,dtype=torch.bfloat16)
         assert out.shape==(8192,32,128)
-        if kind=="pv":
+        delayed = early and ctx==16384 and layer in EARLY
+        if kind=="pv" or delayed:
             impl=Workspace
             if adaptive:
                 from v_policy import ZeroCenter,WIDE
@@ -94,7 +100,8 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False,prefix_budget=False):
                 impl=ZeroCenter if layer==0 else Scaled if layer in WIDE else Workspace
             if prefix_budget:
                 impl=Budget
-            ws=impl(source,*paths,recipe,low["block"],low["cols"])
+            history, tail = (d/"candidate.so" for d in roots["pv"])
+            ws=impl(source,history,tail,low["variant"],low["block"],low["cols"])
             if prefix_budget:
                 ws.zero=(layer==0)
             elif adaptive and layer in WIDE:
@@ -109,7 +116,7 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False,prefix_budget=False):
                 assert torch.equal(ws.meta,prior)
             def op():
                 return ws.run(out,prior)
-        else:
+        if kind=="fp16":
             ws=FloatWorkspace(source,*paths)
             def op():
                 return ws.run(out)
@@ -128,7 +135,7 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False,prefix_budget=False):
         results["cases"].append(task)
         print(task["key"],"graph verified",flush=True)
         del g,ws,y,expected,actual,source,out,op
-    assert len(results["cases"])==(192 if all_layers else 28 if adaptive else 22)
+    assert len(results["cases"])==(192 if all_layers else 27 if early else 28 if adaptive else 22)
     save(dst/"capture.json",results)
 
 
@@ -139,8 +146,11 @@ def validate(result):
         assert a and result["all_layers"]
         assert budget==hashlib.sha256((HERE/"prefix51.py").read_bytes()).hexdigest()
     all_layers=result.get("all_layers",False)
-    spec=[item(*args) for args in cases(a,all_layers)]
-    assert len(result["cases"])==len(spec)==(192 if all_layers else 28 if a else 22)
+    early = window(result["proof"]["pv"]["variant"])
+    if early:
+        assert a and not budget
+    spec=[item(*args) for args in cases(a,all_layers,early)]
+    assert len(result["cases"])==len(spec)==(192 if all_layers else 27 if early else 28 if a else 22)
     for expected,row in zip(spec,result["cases"]):
         assert all(row[k]==v for k,v in expected.items())
         assert row["name"]==result["proof"][row["kind"]]["variant"]

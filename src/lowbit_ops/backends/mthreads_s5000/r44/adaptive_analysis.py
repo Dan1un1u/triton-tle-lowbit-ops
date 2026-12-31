@@ -59,6 +59,9 @@ def check_header(h,d):
 
 def check_calls(p,protect):
     assert p['protected']==list(protect)
+    from pv_accuracy import check_window, window
+    if window(p["variant"]):
+        return check_window(p)
     x=[i for i in WIDE if i not in protect]
     assert p['v_range16']==({c:x for c in CONTEXTS} if x else {})
     assert p['zero_center']==({} if 0 in protect else {c:[0] for c in CONTEXTS})

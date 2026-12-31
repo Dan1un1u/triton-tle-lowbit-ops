@@ -239,6 +239,9 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
             else:
                 source = f"{start}:{script}"
                 original = run(tree, "show", "HEAD:" + script, binary=True)
+            # Resolve aliases only for the registered S5000 recipe. Bind the
+            # full history name to both the launcher and the receipt.
+            variant = options.get("variants", {}).get(variant, variant)
             files[script] = (source + " + --variant", history_variant(original, variant))
         for name, (source, data) in files.items():
             install_target(tree, name, data)
