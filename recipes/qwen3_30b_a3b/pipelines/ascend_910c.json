@@ -1,0 +1,40 @@
+{
+  "family": "npu",
+  "tp": 2,
+  "layer_chunk": 32768,
+  "attention": {
+    "version": "Orbit-6592cdc84f13",
+    "status": "main",
+    "commit": "54aa487248797be5b281862ea83fb8459fafc0c9",
+    "ref": "heads/main",
+    "dependencies": [
+      {
+        "commit": "feb8d435b6767079cb2ae6577342a59add662054",
+        "tag": "archive/910c-orbit-feb8d43"
+      }
+    ],
+    "guide": "research/ascend_910c/c8_orbit/README.md",
+    "launcher": "research/ascend_910c/c8_orbit/bundle.py",
+    "evidence": "research/ascend_910c/c8_orbit/VALIDATION.md",
+    "edit": "research/ascend_910c/c8_orbit/candidate/c8_paged_int8_pv_vector.cce",
+    "note": "整层 32K，Attention 内部 8K。以 6592cdc84f13 为对照，develop 仅替换 Attention。"
+  },
+  "moe": {
+    "version": "MoE-240",
+    "status": "integrated",
+    "dependencies": [
+      {
+        "commit": "feb8d435b6767079cb2ae6577342a59add662054",
+        "tag": "archive/910c-orbit-feb8d43"
+      }
+    ],
+    "guide": "research/ascend_910c/moe/HANDOFF.md",
+    "launcher": "research/ascend_910c/moe/analysis/owner_kit.py",
+    "evidence": "research/ascend_910c/moe/evidence/clean240-sources.json",
+    "edit": "research/ascend_910c/moe/nz_tiles.cce",
+    "note": "240 已集成，原始研究历史不参与复跑。按手册打包并核对两端 48 层，Orbit develop 只用于 Attention。",
+    "origin_commit": "e84b068c2f011886e72fa27d1593ac1177474bce",
+    "import_marker": "research/ascend_910c/moe/evidence/clean240-sources.json",
+    "ref": "heads/main"
+  }
+}

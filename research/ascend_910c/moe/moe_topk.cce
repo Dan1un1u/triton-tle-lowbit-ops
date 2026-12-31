@@ -1,0 +1,126 @@
+// Router for the unbiased 128-expert BF16 projection. Up to 16 rows per tile.
+// Use FP32 for both reductions and round only the eight normalized weights.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int Rows=16, Experts=128, K=8, N=32768, G=48;
+constexpr int Count=Rows*Experts, V=Count/64, Out=Rows*K;
+constexpr uint64_t full=~uint64_t(0);
+using u32=uint32_t;
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T *ub() {
+    return reinterpret_cast<__ubuf__ T *>(pos);
+}
+__attribute__((always_inline)) [aicore] inline __ubuf__ u32* bits(__ubuf__ float* p) {
+    return reinterpret_cast<__ubuf__ u32*>(p);
+}
+template<int Sum,int Merge,bool Whole=false>
+__attribute__((always_inline)) [aicore] inline void route(
+        __gm__ __bf16* logits,__gm__ __bf16* prob,__gm__ int32_t* ids,__gm__ u32 *aux) {
+    auto* input=ub<__bf16,0>();
+    auto* x=ub<float,4096>();
+    auto* bank=ub<float,12288>();
+    auto* red=ub<float,20480>();
+    auto* rowmax=ub<float,21504>();
+    auto* denom=ub<float,21760>();
+    auto* br=ub<float,22016>();
+    auto* index=ub<u32,22528>();
+    auto* off_score=index+Count;
+    auto* off_id=off_score+Out;
+    auto* sorted32=ub<float,32768>();
+    auto* sorted=ub<float,49152>();
+    auto* scores=ub<float,65536>();
+    auto* expert=ub<u32,66048>();
+    auto* weights=ub<__bf16,66560>();
+    auto* inv=ub<float,67584>();
+    set_mask_norm();
+    set_vector_mask(0,full);
+    copy_gm_to_ubuf(index,aux,0,1,(Count+Out*2)/8,0,0);
+    int first=get_block_idx();
+    for(int t=first;t<N/Rows;t+=G) {
+        copy_gm_to_ubuf(input,logits+t*Count,0,1,Count/16,0,0);
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        vconv_bf162f32(x,input,V,1,1,8,4);
+        pipe_barrier(PIPE_V);
+        vmax(bank,x,x+64,Rows,1,1,1,8,16,16);
+        pipe_barrier(PIPE_V);
+        vcgmax(red,bank,Rows,1,1,8);
+        pipe_barrier(PIPE_V);
+        vcgmax(rowmax,red,Rows/8,1,1,8);
+        pipe_barrier(PIPE_V);
+        vbrcb(bits(br),bits(rowmax),1,8,Rows/8);
+        pipe_barrier(PIPE_V);
+        vsub(bank,x,br,Rows,1,1,0,16,16,1);
+        vsub(bank+64,x+64,br,Rows,1,1,0,16,16,1);
+        pipe_barrier(PIPE_V);
+        vexp(x,bank,V,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        if constexpr (Sum!=0) {
+            if constexpr (Sum==1) {
+                vadd(bank,x,x+64,Rows,1,1,1,8,16,16);
+                pipe_barrier(PIPE_V);
+                vcadd(denom,bank,Rows,1,1,8,0);
+            } else {
+                vcadd(red,x,V,1,1,8,0);
+                pipe_barrier(PIPE_V);
+                set_vector_mask(0,0xffffffffu);
+                vcpadd(denom,red,1,1,1,8);
+                set_vector_mask(0,full);
+            }
+            set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+            wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+            for(int j=0;j<Rows;++j) inv[j]=1.f/denom[j];
+            set_flag(PIPE_S,PIPE_V,EVENT_ID0);
+            wait_flag(PIPE_S,PIPE_V,EVENT_ID0);
+            vbrcb(bits(br),bits(inv),1,8,Rows/8);
+            pipe_barrier(PIPE_V);
+            vmul(bank,x,br,Rows,1,1,0,16,16,1);
+            vmul(bank+64,x+64,br,Rows,1,1,0,16,16,1);
+            pipe_barrier(PIPE_V);
+        }
+        vbitsort(sorted32,Sum==0 ? x:bank,index,Count/32);
+        pipe_barrier(PIPE_V);
+        for(int j=0;j<Rows;j+=Merge){
+            __ubuf__ float* lists[4];
+            for(int p=0;p<4;++p) lists[p]=sorted32+j*256+p*64;
+            vmrgsort4(sorted+j*256,lists,Merge,32,32,32,32,false,15);
+        }
+        pipe_barrier(PIPE_V);
+        vgather(bits(scores),off_score,(uint64_t)sorted,8,Out/64);
+        vgather(expert,off_id,(uint64_t)sorted,8,Out/64);
+        pipe_barrier(PIPE_V);
+        if constexpr (Whole) {
+            set_vector_mask(0,0xff);
+            vcadd(denom,scores,Rows,1,1,1,0);
+            set_vector_mask(0,full);
+        } else {
+            vcgadd(denom,scores,Out/64,1,1,8);
+        }
+        pipe_barrier(PIPE_V);
+        vbrcb(bits(br),bits(denom),1,8,Rows/8);
+        pipe_barrier(PIPE_V);
+        vdiv(red,scores,br,Out/64,1,1,1,8,8,8);
+        pipe_barrier(PIPE_V);
+        vconv_f322bf16r(weights,red,Out/64,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+        copy_ubuf_to_gm(prob+t*Out,weights,0,1,Out/16,0,0);
+        copy_ubuf_to_gm((__gm__ u32*)ids+t*Out,expert,0,1,Out/8,0,0);
+        pipe_barrier(PIPE_ALL);
+    }
+}
+}
+
+#define TOP(name,sum,merge,whole) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __bf16 *x,__gm__ __bf16 *p,__gm__ int32_t *ids,__gm__ u32 *aux){\
+    route<sum,merge,whole>(x,p,ids,aux);\
+}
+TOP(moe_topk_raw,0,1,false)
+TOP(moe_topk_sum,1,1,false)
+TOP(moe_topk_pair,2,1,false)
+TOP(moe_topk_group,1,16,false)
+TOP(moe_topk_pair8,2,1,true)
+TOP(moe_topk_sum8,1,1,true)
+TOP(moe_topk_fast,2,16,true)

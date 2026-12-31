@@ -1,0 +1,52 @@
+// Direct-read W512 Down. Three 128-deep K steps, 128 rows, 256 columns.
+// The NZ columns live either in a compact slice or a complete K=384 panel.
+// This entry is linked only to the checked mixed-core producer in make_columns.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template<class Ptr>
+struct Tile4 {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t sizes[4];
+    int64_t strides[4];
+};
+using PanelView = Tile4<__cbuf__ int8_t *>;
+using OutputView = Tile4<__cc__ int32_t *>;
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_mma_nz(PanelView *lhs, PanelView *rhs, bool init, int64_t,
+        int64_t, int64_t, OutputView *out, int64_t, int64_t, int64_t, int64_t,
+        int64_t iteration, int64_t, int64_t, uint8_t) {
+    constexpr int block=16*32;
+    auto *x=lhs->aligned+lhs->offset;
+    auto *w=rhs->aligned+rhs->offset;
+    auto *acc=out->aligned+out->offset;
+    // Each of the two L0B banks has exactly 32 KiB. The producer reserves
+    // both counters outside the task loop and drains them after the final tile.
+    const int slot=iteration&1;
+    auto *a=reinterpret_cast<__ca__ int8_t *>(slot*16384);
+    auto *b=reinterpret_cast<__cb__ int8_t *>(slot*32768);
+    const auto reuse=slot?EVENT_ID1:EVENT_ID0;
+    wait_flag(PIPE_M,PIPE_MTE1,reuse);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+#pragma unroll
+    for(int group=0;group<8;group++)
+        load_cbuf_to_ca(a+group*4*block,x+group*block,0,4,8,0,0,0,inc);
+    set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID1);
+    // Four successive K groups for 32 output channels per instruction.
+    // The interleaved 16x32 rectangles land every 16 blocks in L0B.
+#pragma unroll
+    for(int lane=0;lane<8;lane++)
+        load_cbuf_to_cb_transpose(b+2*lane*block,w+lane*rhs->strides[0],
+                                  0,4,1,15,inc,0);
+    set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID2);
+    set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    // L0C has a fixed 128-row pitch, including each expert's last tile.
+    // The producer pads A and the unchanged Vector side masks invalid rows.
+    mad(acc,a,b,128,128,256,0,false,false,init);
+    set_flag(PIPE_M,PIPE_MTE1,reuse);
+}

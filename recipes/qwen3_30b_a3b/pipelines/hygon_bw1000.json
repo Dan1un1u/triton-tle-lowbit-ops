@@ -1,0 +1,31 @@
+{
+  "family": "gpu",
+  "tp": 1,
+  "layer_chunk": 8192,
+  "attention": {
+    "version": "S296",
+    "status": "handoff",
+    "commit": "a0d5d0cb1a448c46253ca521ba8e25a78374c2b8",
+    "ref": "tags/bw1000-s296-qualified-20261228",
+    "dependencies": [
+      {
+        "commit": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d"
+      }
+    ],
+    "guide": "research/bw1000_pv/S296_HANDOFF.md",
+    "launcher": "research/bw1000_pv/next_run.py",
+    "evidence": "research/bw1000_pv/S296_RESULTS.md",
+    "edit": "research/bw1000_pv/pv_wave.hip",
+    "note": "复跑时按手册取 bb1be271。开发时 src 指向个人检出。保留 flip8 与 Gate 87。"
+  },
+  "moe": {
+    "status": "in_progress"
+  },
+  "workspace": {
+    "runtime": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+    "directory": "s296",
+    "maps": {
+      "": "research/bw1000_pv"
+    }
+  }
+}

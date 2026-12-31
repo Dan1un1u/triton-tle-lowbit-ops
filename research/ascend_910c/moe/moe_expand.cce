@@ -1,0 +1,308 @@
+// Quantize four BF16 tokens at a time. Optionally scatter each quantized row
+// directly into the eight expert slots, retaining the original token scale.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int D=2048, Rows=4, Length=Rows*D, N=32768, G=48, Tile=688;
+constexpr int V=Length/64;
+constexpr uint64_t Full=~uint64_t(0);
+static_assert(V==128 && Tile%8==0 && (N-Tile*(G-1))==432);
+template<class T, int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T *ub() {
+    return reinterpret_cast<__ubuf__ T *>(pos);
+}
+template<bool Scatter, bool Direct=false>
+__attribute__((always_inline)) [aicore] inline void run(
+    __gm__ __bf16 *in, __gm__ int32_t *rev,
+    __gm__ int8_t *out, __gm__ float *scales,
+    __gm__ int32_t *hist=nullptr, __gm__ int32_t *order=nullptr,
+    __gm__ int64_t *counts=nullptr, __gm__ int64_t *ends=nullptr) {
+    int block=get_block_idx(), first=block*Tile;
+    int n=block+1==G ? N-first:Tile;
+    auto* inp=ub<__bf16,0>();
+    auto* x=ub<float,32768>();
+    auto* aux=ub<float,65536>();
+    auto* red=ub<float,98304>();
+    auto* red2=ub<float,102400>();
+    auto* red3=ub<float,102912>();
+    // Conversion reuses x/aux only after their last vector read.
+    auto* code=ub<int16_t,Direct ? 32768:103424>();
+    auto* code16=ub<half,Direct ? 65536:119808>();
+    auto* code8=ub<int8_t,Direct ? 103424:136192>();
+    auto* local=ub<float,Direct ? 196096:152576>();
+    auto* index=ub<int32_t,Direct ? 119808:155648>();
+    constexpr int E=128;
+    auto* slots=ub<int32_t,141824>();
+    auto* coeff=ub<float,167424>();
+    auto* start=ub<int32_t,193024>();
+    auto* cursor=ub<int32_t,193536>();
+    auto* adjust=ub<int32_t,194048>();
+    auto* length=ub<int32_t,194560>();
+    set_mask_norm();
+    set_vector_mask(0,Full);
+    if constexpr(Direct) {
+        auto* all=ub<int32_t,0>();
+        auto* nc=ub<int64_t,49152>();
+        auto* end=ub<int64_t,50176>();
+        copy_gm_to_ubuf(all,hist,0,1,2*E*G/8,0,0);
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID3);
+        vector_dup(start,0,2,1,1,8,8);
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID3);
+        for(int g=0;g<G;++g) {
+            int offset=g*E*2+(g<block ? E:0);
+            pipe_barrier(PIPE_V);
+            vadd(start,start,all+offset,2,1,1,1,8,8,8);
+        }
+        set_flag(PIPE_V,PIPE_S,EVENT_ID3);
+        wait_flag(PIPE_V,PIPE_S,EVENT_ID3);
+        int p=0;
+        for(int e=0;e<E;++e) {
+            auto* row=all+block*E*2;
+            int count=row[E+e]-row[e];
+            int pos=start[e];
+            cursor[e]=p;
+            adjust[e]=pos-p;
+            length[e]=count;
+            p+=(count+7)&~7;
+            if(block==0) {
+                int stop=e==E-1 ? N*8:start[e+1];
+                nc[e]=stop-pos;
+                end[e]=stop;
+            }
+        }
+        if(block==0) {
+            set_flag(PIPE_S,PIPE_MTE3,EVENT_ID3);
+            wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID3);
+            copy_ubuf_to_gm(counts,nc,0,1,E/4,0,0);
+            copy_ubuf_to_gm(ends,end,0,1,E/4,0,0);
+        }
+        pipe_barrier(PIPE_ALL);
+    }
+    if constexpr(Scatter) {
+        copy_gm_to_ubuf(index,rev+first*8,0,1,n,0,0);
+        set_flag(PIPE_MTE2,PIPE_S,EVENT_ID1);
+        wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID1);
+    }
+    copy_gm_to_ubuf(inp,in+first*D,0,1,Length/16,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    for(int i=0;i<n;i+=Rows){
+        int tile=(i/Rows)&1;
+        auto *src=inp+tile*Length;
+        auto *dst=code8+tile*Length;
+        if(i==0) wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        else wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        if(i+Rows<n) {
+            if(i>=Rows) wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+            copy_gm_to_ubuf(inp+(1-tile)*Length,in+(first+i+Rows)*D,0,1,Length/16,0,0);
+            set_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        }
+        vconv_bf162f32(x,src,V,1,1,8,4);
+        if(i+2*Rows<n) set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        pipe_barrier(PIPE_V);
+        vabs(aux,x,V,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vcgmax(red,aux,V,1,1,8);
+        pipe_barrier(PIPE_V);
+        vcgmax(red2,red,V/8,1,1,8);
+        pipe_barrier(PIPE_V);
+        vcgmax(red3,red2,V/64,1,1,8);
+        set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+        wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+#pragma unroll
+        for(int r=0;r<Rows;++r) {
+            float m=red3[r*4];
+#pragma unroll
+            for(int k=1;k<4;++k) {
+                float y=red3[r*4+k];
+                if(y>m) m=y;
+            }
+            float s=m/127.f;
+            local[Direct ? r:i+r]=s;
+            vector_dup(aux+r*D,s>0.f ? s:1.f,32,1,1,8,8);
+        }
+        pipe_barrier(PIPE_V);
+        vdiv(aux,x,aux,V,1,1,1,8,8,8);
+        pipe_barrier(PIPE_V);
+        vconv_f322s16r(code,aux,V,1,1,4,8);
+        pipe_barrier(PIPE_V);
+        set_vector_mask(Full,Full);
+        vconv_s162f16(code16,code,Length/128,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        if(i>=2*Rows) wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+        vconv_f162s8r(dst,code16,Length/128,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        set_vector_mask(0,Full);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        if constexpr(Scatter) {
+            for(int j=0;j<Rows*8;++j) {
+                int a=index[i*8+j];
+                if constexpr(Direct) {
+                    int e=a & 127;
+                    int off=cursor[e]++;
+                    slots[off]=(i+first)*8+j;
+                    coeff[off]=local[j/8];
+                    a=adjust[e]+off;
+                }
+                if(static_cast<unsigned>(a)<N*8)
+                    copy_ubuf_to_gm(out+a*D,dst+(j/8)*D,0,1,D/32,0,0);
+            }
+        } else {
+            copy_ubuf_to_gm(out+(first+i)*D,dst,0,1,Length/32,0,0);
+        }
+        if(i+2*Rows<n) set_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID2);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID2);
+    if constexpr(Direct) {
+        for(int e=0;e<E;++e) {
+            int a=start[e], m=length[e], p=cursor[e]-m;
+            if(m>0) {
+                copy_ubuf_to_gm_align_b32(order+a,slots+p,0,1,m*4,0,0,0,0);
+                copy_ubuf_to_gm_align_b32(scales+a,coeff+p,0,1,m*4,0,0,0,0);
+            }
+        }
+    } else {
+        copy_ubuf_to_gm(scales+first,local,0,1,n/8,0,0);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define GLOBAL(name,expansion) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __bf16 *x,__gm__ int32_t *rev,__gm__ int8_t *out,__gm__ float *scales){\
+    run<expansion>(x,rev,out,scales); \
+}
+GLOBAL(moe_expand_scatter,true)
+GLOBAL(moe_expand_once,false)
+
+extern "C" __global__ [aicore] void moe_prefix_counts(
+    __gm__ int32_t *ids,__gm__ int32_t *hist) {
+    int g=get_block_idx(), first=g*Tile, n=(g+1==G ? N-first:Tile)*8;
+    constexpr int E=128;
+    auto *keys=ub<int32_t,0>();
+    auto *stats=ub<int32_t,24576>();
+    auto *freq=ub<int32_t,25600>();
+    copy_gm_to_ubuf(keys,ids+first*8,0,1,n/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    for(int j=0;j<E;++j) freq[j]=0;
+    wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    for(int j=0;j<n;++j) freq[keys[j]&127]++;
+    int a=0;
+    for(int e=0;e<E;++e){
+        stats[e]=a;
+        a+=freq[e];
+        stats[e+E]=a;
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm(hist+g*2*E,stats,0,1,2*E/8,0,0);
+    pipe_barrier(PIPE_ALL);
+}
+
+extern "C" __global__ [aicore] void moe_direct_dispatch(
+    __gm__ __bf16 *x, __gm__ int32_t *ids, __gm__ int8_t *q, __gm__ float *scales,
+    __gm__ int32_t *hist, __gm__ int32_t *order, __gm__ int64_t *counts,
+    __gm__ int64_t *ends) {
+    run<true,true>(x,ids,q,scales,hist,order,counts,ends);
+}
+
+// Bucket counts are independent per (worker,top-k slot). The prefix must
+// remain in token order so the router tie and 8-way scatter stay deterministic.
+extern "C" __global__ [aicore] void moe_prefix_slots(
+    __gm__ int32_t *ids,__gm__ int32_t *hist) {
+    int g=get_block_idx(), first=g*Tile, n=(g+1==G ? N-first:Tile)*8;
+    constexpr int E=128;
+    auto *keys=ub<int32_t,0>();
+    auto *stats=ub<int32_t,24576>();
+    auto *freq=ub<int32_t,25600>();
+    copy_gm_to_ubuf(keys,ids+first*8,0,1,n/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0,Full);
+    vector_dup(freq,0,16,1,1,8,8);
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    for(int j=0;j<n;j+=8){
+        int a[8];
+#pragma unroll
+        for(int t=0;t<8;++t) a[t]=(keys[j+t]&127)+t*E;
+#pragma unroll
+        for(int t=0;t<8;++t) freq[a[t]]++;
+    }
+    set_flag(PIPE_S,PIPE_V,EVENT_ID0);
+    wait_flag(PIPE_S,PIPE_V,EVENT_ID0);
+#pragma unroll
+    for(int i=4;i;i/=2){
+        vadd(freq,freq,freq+i*E,2*i,1,1,1,8,8,8);
+        pipe_barrier(PIPE_V);
+    }
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    int a=0;
+    for(int e=0;e<E;++e){
+        stats[e]=a;
+        a+=freq[e];
+        stats[e+E]=a;
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm(hist+g*2*E,stats,0,1,2*E/8,0,0);
+    pipe_barrier(PIPE_ALL);
+}
+
+// In this model each expert may occur at most once per token. A match
+// contributes -1, everything else 0. Absolute partial sums never exceed 688.
+extern "C" __global__ [aicore] void moe_prefix_match(
+    __gm__ int32_t *ids,__gm__ int32_t *hist) {
+    constexpr int E=128;
+    int g=get_block_idx(), first=g*Tile, n=(g+1==G ? N-first:Tile)*8;
+    auto *keys=ub<int32_t,0>();
+    auto *stats=ub<int32_t,24576>();
+    auto *fi=ub<float,25600>();
+    auto *values=ub<half,48128>();
+    auto *tmp=ub<half,59392>();
+    auto *sum=ub<half,70656>();
+    auto *neg=ub<half,103424>();
+    auto *freq=ub<int16_t,103680>();
+    copy_gm_to_ubuf(keys,ids+first*8,0,1,n/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(Full,Full);
+    vector_dup(sum,(half)0,128,1,1,8,8);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_vector_mask(0,Full);
+    vconv_s322f32(fi,keys,n/64,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_f322f16r(values,fi,n/64,1,1,4,8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(Full,Full);
+    for(int e=0;e<E;++e) {
+        vadds(tmp,values,(half)(-e),n/128,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vabs(tmp,tmp,n/128,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vadds(tmp,tmp,(half)(-1),n/128,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vmins(tmp,tmp,(half)0,n/128,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vcadd(sum+128*e,tmp,n/128,1,1,8,0);
+        pipe_barrier(PIPE_V);
+    }
+    vcadd(neg,sum,E,1,1,8,0);
+    pipe_barrier(PIPE_V);
+    vconv_f162s16r(freq,neg,1,1,1,8,8);
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    int a=0;
+    for(int e=0;e<E;++e){
+        stats[e]=a;
+        a-=freq[e];
+        stats[e+E]=a;
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm(hist+g*2*E,stats,0,1,2*E/8,0,0);
+    pipe_barrier(PIPE_ALL);
+}

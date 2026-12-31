@@ -1,0 +1,71 @@
+// One real activation row per routed expert. Preserve the original NZ
+// matrix storage and the FP32 activation scales at the SwiGLU boundary.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int K=2048, N=768, B=32, Part=256, Tiles=Part/B, Tile=K*B;
+
+template<int Group,bool Vec>
+__attribute__((always_inline)) [aicore] inline void run(
+    __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out) {
+    static_assert(Group==1 || Group==2);
+    constexpr int L1=Vec?8192:32768;
+    static_assert(L1+2*Group*Tile<=512*1024);
+    int block=get_block_idx(),row=block/3,col=(block%3)*Part;
+    auto *a1=reinterpret_cast<__cbuf__ int8_t*>(0);
+    auto *b1=reinterpret_cast<__cbuf__ int8_t*>(L1);
+    auto *a=reinterpret_cast<__ca__ int8_t*>(0);
+    auto *b=reinterpret_cast<__cb__ int8_t*>(0);
+    auto *acc=reinterpret_cast<__cc__ int32_t*>(0);
+    const int e=ids[row];
+    if(unsigned(e)>=128) return;
+    auto *matrix=w+(e*N+col)*K;
+    if constexpr(Vec){
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(a1),
+                        reinterpret_cast<__gm__ uint64_t*>(x+row*K),0,1,K/32,0,0,(pad_t)0);
+    } else {
+        static_assert(L1>=K*16);
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(a1),
+                        reinterpret_cast<__gm__ uint64_t*>(x+row*K),0,K/32,1,0,15,(pad_t)0);
+    }
+    copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(b1),
+                    reinterpret_cast<__gm__ uint64_t*>(matrix),0,1,Group*Tile/32,0,0,(pad_t)0);
+    set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    load_cbuf_to_ca(a,a1,0,Vec?K/512:K/32,1,0,0,0,inc);
+#pragma unroll
+    for(int t=0;t<Tiles;++t){
+        const int offset=t%Group, group=t/Group, slot=group%2;
+        if(!offset && t+Group<Tiles){
+            if(group>0) wait_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+            copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(b1+(1-slot)*Group*Tile),
+                            reinterpret_cast<__gm__ uint64_t*>(matrix+(t+Group)*Tile),
+                            0,1,Group*Tile/32,0,0,(pad_t)0);
+            set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+        }
+        if(t>0) wait_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+        load_cbuf_to_cb_transpose(b,b1+(slot*Group+offset)*Tile,0,K/32,1,1,inc,0);
+        if(offset==Group-1 && (group+2)*Group<Tiles)
+            set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+        set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        mad(acc+t*512,a,b,Vec?1:16,K,B,0,false,false,true);
+        if(t+1<Tiles){
+            set_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+            if(offset==Group-1)wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+        }
+    }
+    set_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    wait_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    // One ND slice. A cold Fixpipe must not inherit the preceding kernel's ND count.
+    set_nd_para(1);
+    copy_matrix_cc_to_gm(out+row*N+col,acc,0,Part,1,N,16,0,QuantMode_t::NoQuant,0,false,true);
+    pipe_barrier(PIPE_ALL);
+}
+}
+#define GATE(name,group,vec) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out){run<group,vec>(x,w,ids,out);}
+GATE(moe_gate_row,1,true)
+GATE(moe_gate_row2,2,true)
+GATE(moe_gate_tile2,2,false)

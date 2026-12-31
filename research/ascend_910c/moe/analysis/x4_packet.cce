@@ -1,0 +1,240 @@
+// TP diagnostic on a private two-rank board. A packet contains the original
+// BF16 sign/fraction, per-32 peak and 4-bit gaps. Delta 15 gets the original
+// word and index, not a rounded exponent. More than 15 escapes => raw tile.
+// A fixed stride and a variable copy length avoid sparse remote byte stores.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+using u16=uint16_t;
+using i16=int16_t;
+using u8=uint8_t;
+constexpr int N=4096, H=128, R=N/128, L=64, Body=N+N/2+H;
+constexpr int Raw=N*2, Cap=Raw+L, Blocks=32768*512/N;
+constexpr uint64_t Full=~uint64_t(0);
+
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T *ub(){
+    return reinterpret_cast<__ubuf__ T *>(pos);
+}
+
+__attribute__((always_inline)) [aicore] inline void compute(
+        __ubuf__ u16 *x,__ubuf__ u8 *dst,__ubuf__ u16 *pos,
+        __ubuf__ u16 *low,__ubuf__ u16 *sign,__ubuf__ half *limit,
+        __ubuf__ u16 *indices) {
+    auto *hi=ub<u16,40960>();
+    auto *tmp=ub<u16,49152>();
+    auto *mant=ub<u16,57344>();
+    auto *mag=ub<half,65536>();
+    auto *even=ub<half,73728>();
+    auto *top=ub<half,81920>();
+    auto *peaks=ub<half,86016>();
+    auto *bc=ub<half,90112>();
+    auto *d=ub<half,98304>();
+    auto *mask=ub<u8,106496>();
+    auto *pair=ub<half,114688>();
+    auto *tail=ub<half,122880>();
+    // Extract sign and original fraction. Unsigned left and right shifts
+    // also extract the exponent without changing the source word.
+    vshl(tmp,x,1u,R,1,1,8,8);
+    vshr(hi,x,8u,R,1,1,8,8,false);
+    vand(mant,x,low,R,1,1,1,8,8,0);
+    pipe_barrier(PIPE_V);
+    vshr(tmp,tmp,8u,R,1,1,8,8,false);
+    vand(hi,hi,sign,R,1,1,1,8,8,0);
+    pipe_barrier(PIPE_V);
+    vconv_s162f16(mag,(__ubuf__ i16*)tmp,R,1,1,8,8);
+    vor(mant,mant,hi,R,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vmax(even,mag,mag+16,R/2,1,2,2,8,16,16);
+    vconv_s162f16(tail,(__ubuf__ i16*)mant,R,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vcgmax(peaks,even,R/2,1,1,8);
+    vconv_f162u8r(dst,tail,R,1,1,4,8);
+    pipe_barrier(PIPE_V);
+    vbrcb((__ubuf__ u16*)bc,(__ubuf__ u16*)peaks,1,8,H/8);
+    vconv_f162u8r(dst+N+N/2,peaks,1,1,1,4,8);
+    pipe_barrier(PIPE_V);
+    vsub(d,bc,mag,R/2,2,1,2,16,8,16);
+    vsub(d+16,bc,mag+16,R/2,2,1,2,16,8,16);
+    pipe_barrier(PIPE_V);
+    vcmpv_ge(mask,d,limit,R,1,1,1,1,8,0);
+    pipe_barrier(PIPE_V);
+    vmins(d,d,(half)15,R,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vmuls(top,d+16,(half)16,R/2,1,2,8,16);
+    pipe_barrier(PIPE_V);
+    vadd(pair,top,d,R/2,1,1,2,8,8,16);
+    pipe_barrier(PIPE_V);
+    vconv_f162u8r(dst+N,pair,R/2,1,1,4,8);
+    // Use the packed comparison bits to obtain just the escape indices.
+    pipe_barrier(PIPE_V);
+    // VCMPV writes a dense bit per element. A normal repeated VREDUCEV2
+    // with a one-block mask stride can skip the upper 128-bit halves.
+    // Count mode consumes all N comparison bits in their natural order.
+    set_mask_count();
+    set_vector_mask(0,N);
+    vreducev2(indices,pos,(__ubuf__ u16*)mask,1,1,0,8,1);
+    set_mask_norm();
+    set_vector_mask(Full,Full);
+}
+
+__attribute__((always_inline)) [aicore] inline void produce(
+        __gm__ u16 *words,__gm__ u8 *out,__gm__ u16 *sequence) {
+    auto *x=ub<u16,0>();
+    auto *packet=ub<u8,16384>();
+    auto *position=ub<u16,32768>();
+    auto *indices=ub<u16,131072>();
+    auto *low=ub<u16,143360>();
+    auto *sign=ub<u16,143616>();
+    auto *limit=ub<half,143872>();
+    set_mask_norm();
+    set_vector_mask(Full,Full);
+    copy_gm_to_ubuf(position,sequence,0,1,N/16,0,0);
+    vector_dup(low,u16(127),1,1,1,8,0);
+    vector_dup(sign,u16(128),1,1,1,8,0);
+    vector_dup(limit,(half)15,1,1,1,8,0);
+    // Header is always initialized. Slots beyond the count never take part.
+    vector_dup((__ubuf__ u16*)packet,u16(0),1,1,1,8,0);
+    pipe_barrier(PIPE_ALL);
+    for(int i=get_block_idx();i<Blocks;i+=48){
+        copy_gm_to_ubuf(x,words+i*N,0,1,N/16,0,0);
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        compute(x,packet+L,position,low,sign,limit,indices);
+        int count=get_rsvd_cnt();
+        set_flag(PIPE_V,PIPE_S,EVENT_ID1);
+        wait_flag(PIPE_V,PIPE_S,EVENT_ID1);
+        auto *h=(__ubuf__ u16*)packet;
+        const bool raw=count<0 || count>15;
+        h[0]=raw?16:count;
+        if(!raw) {
+            for(int j=0;j<count;++j){
+                int at=indices[j];
+                if(at>=N){h[0]=16;break;}
+                h[1+j]=at;
+                h[16+j]=x[at];
+            }
+        }
+        set_flag(PIPE_S,PIPE_MTE3,EVENT_ID2);
+        wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID2);
+        if(h[0]==16){
+            copy_ubuf_to_gm(out+i*Cap,packet,0,1,L/32,0,0);
+            copy_ubuf_to_gm(out+i*Cap+L,(__ubuf__ u8*)x,0,1,Raw/32,0,0);
+        }else{
+            copy_ubuf_to_gm(out+i*Cap,packet,0,1,(L+Body)/32,0,0);
+        }
+        pipe_barrier(PIPE_ALL);
+    }
+}
+
+__attribute__((always_inline)) [aicore] inline void unpack(
+        __ubuf__ u8 *src,__ubuf__ u16 *dst,__ubuf__ u16 *low,
+        __ubuf__ u16 *sign,__ubuf__ u16 *nibble){
+    auto *sig=ub<half,40960>();
+    auto *pair=ub<half,49152>();
+    auto *peak=ub<half,53248>();
+    auto *peak16=ub<i16,54272>();
+    auto *p=ub<i16,57344>();
+    auto *bc=ub<i16,65536>();
+    auto *words=ub<u16,73728>();
+    auto *d0=ub<u16,81920>();
+    auto *d1=ub<u16,86016>();
+    auto *s=ub<u16,90112>();
+    auto *m=ub<u16,98304>();
+    vconv_u82f16(sig,src,R,1,1,8,4);
+    vconv_u82f16(pair,src+N,R/2,1,1,8,4);
+    vconv_u82f16(peak,src+N+N/2,1,1,1,8,4);
+    pipe_barrier(PIPE_V);
+    vconv_f162s16r(peak16,peak,1,1,1,8,8);
+    vconv_f162s16r(p,pair,R/2,1,1,8,8);
+    vconv_f162s16r((__ubuf__ i16*)words,sig,R,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vbrcb((__ubuf__ u16*)bc,(__ubuf__ u16*)peak16,1,8,H/8);
+    vand(d0,(__ubuf__ u16*)p,nibble,R/2,1,1,1,8,8,0);
+    vshr(d1,(__ubuf__ u16*)p,4u,R/2,1,1,8,8,false);
+    vand(s,words,sign,R,1,1,1,8,8,0);
+    vand(m,words,low,R,1,1,1,8,8,0);
+    pipe_barrier(PIPE_V);
+    vsub((__ubuf__ i16*)d0,bc,(__ubuf__ i16*)d0,R/2,1,1,1,8,8,8);
+    vsub((__ubuf__ i16*)d1,bc,(__ubuf__ i16*)d1,R/2,1,1,1,8,8,8);
+    vshl(s,s,8u,R,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vshl(d0,d0,7u,R/2,1,1,8,8);
+    vshl(d1,d1,7u,R/2,1,1,8,8);
+    vor(words,s,m,R,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vor(dst,words,d0,R/2,2,2,1,16,16,8);
+    vor(dst+16,words+16,d1,R/2,2,2,1,16,16,8);
+}
+
+template<bool Add>
+__attribute__((always_inline)) [aicore] inline void consume(
+        __gm__ u8 *packets,__gm__ u16 *local,__gm__ u16 *output) {
+    auto *packet=ub<u8,0>();
+    auto *dst=ub<u16,16384>();
+    auto *mine=ub<u16,24576>();
+    auto *a=ub<float,106496>();
+    auto *b=ub<float,122880>();
+    auto *low=ub<u16,143360>();
+    auto *sign=ub<u16,143616>();
+    auto *nibble=ub<u16,143872>();
+    set_mask_norm();
+    set_vector_mask(Full,Full);
+    vector_dup(low,u16(127),1,1,1,8,0);
+    vector_dup(sign,u16(128),1,1,1,8,0);
+    vector_dup(nibble,u16(15),1,1,1,8,0);
+    pipe_barrier(PIPE_ALL);
+    for(int i=get_block_idx();i<Blocks;i+=48){
+        copy_gm_to_ubuf(packet,packets+i*Cap,0,1,(L+Body)/32,0,0);
+        set_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+        if constexpr(Add) copy_gm_to_ubuf(mine,local+i*N,0,1,N/16,0,0);
+        wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+        auto *h=(__ubuf__ u16*)packet;
+        int count=h[0];
+        __ubuf__ u16 *restored=dst;
+        if(count>=16){
+            copy_gm_to_ubuf(packet+L+Body,packets+i*Cap+L+Body,0,1,(Raw-Body)/32,0,0);
+            restored=(__ubuf__ u16*)(packet+L);
+        }else{
+            set_vector_mask(Full,Full);
+            unpack(packet+L,dst,low,sign,nibble);
+            if(count){
+                set_flag(PIPE_V,PIPE_S,EVENT_ID1);
+                wait_flag(PIPE_V,PIPE_S,EVENT_ID1);
+                for(int j=0;j<count;++j){
+                    int at=h[1+j];
+                    if(at<N) dst[at]=h[16+j];
+                }
+                set_flag(PIPE_S,PIPE_V,EVENT_ID1);
+                wait_flag(PIPE_S,PIPE_V,EVENT_ID1);
+            }
+        }
+        pipe_barrier(PIPE_ALL);
+        if constexpr(Add){
+            set_vector_mask(0,Full);
+            vconv_bf162f32(a,(__ubuf__ __bf16*)restored,N/64,1,1,8,4);
+            vconv_bf162f32(b,(__ubuf__ __bf16*)mine,N/64,1,1,8,4);
+            pipe_barrier(PIPE_V);
+            vadd(a,a,b,N/64,1,1,1,8,8,8);
+            pipe_barrier(PIPE_V);
+            vconv_f322bf16r((__ubuf__ __bf16*)dst,a,N/64,1,1,4,8);
+            restored=dst;
+            set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+            wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        }
+        copy_ubuf_to_gm(output+i*N,restored,0,1,N/16,0,0);
+        pipe_barrier(PIPE_ALL);
+    }
+}
+}
+
+extern "C" __global__ [aicore] void packet_encode(__gm__ uint16_t* x,__gm__ uint8_t* out,__gm__ uint16_t* indices){
+    produce(x,out,indices);
+}
+extern "C" __global__ [aicore] void packet_decode(__gm__ uint8_t* pack,__gm__ uint16_t* x,__gm__ uint16_t* out){
+    consume<false>(pack,x,out);
+}
+extern "C" __global__ [aicore] void packet_reduce(__gm__ uint8_t* pack,__gm__ uint16_t* x,__gm__ uint16_t* out){
+    consume<true>(pack,x,out);
+}

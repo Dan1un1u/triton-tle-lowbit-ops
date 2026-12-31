@@ -1,0 +1,32 @@
+name: Pipeline contracts
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checkout-and-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check the five published entry points and their prerequisites
+        run: python -B benchmarks/pipeline.py check --git
+      - name: Keep old standalone histories out of main
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python -B benchmarks/pipeline.py pr --base "$PR_BASE" --head "$PR_HEAD"
+      - name: Verify selection, prefill boundaries and isolated worktrees
+        run: PYTHONPATH=src python -B -m unittest discover -s tests -p 'test_pipeline*.py'

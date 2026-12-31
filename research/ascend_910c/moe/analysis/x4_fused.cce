@@ -1,0 +1,120 @@
+// Include the audited packet helper so both emitters use the same encoding.
+#include "x4_packet.cce"
+
+namespace {
+constexpr int Width=512, Region=688, Mini=N/Width;
+static_assert(Region%Mini==0 && (32768-47*Region)%Mini==0);
+
+// One contiguous stream of accumulator tiles per core. The loader for
+// tile i+1 may run while V processes i. The first 16 KiB of the packet
+// scratch region are dead before compute() and can hold a float tile.
+template<bool Compress>
+[aicore] __attribute__((always_inline)) inline void send_restored(
+        __gm__ int32_t *acc,__gm__ float *inv,__gm__ u16 *home,
+        __gm__ u8 *remote,__gm__ u16 *sequence){
+    constexpr int Work=Region/Mini;
+    int first=get_block_idx()*Work;
+    int end=first+Work<Blocks?first+Work:Blocks;
+    if(first>=end) return;
+    auto *x=ub<u16,0>();
+    auto *packet=ub<u8,16384>();
+    auto *position=ub<u16,32768>();
+    auto *fp=ub<float,40960>();
+    auto *indices=ub<u16,131072>();
+    auto *low=ub<u16,143360>();
+    auto *sign=ub<u16,143616>();
+    auto *limit=ub<half,143872>();
+    auto *factor=ub<float,147456>();
+    auto *src=ub<int32_t,151552>();
+    // Two 4096-word INT32 slots end at byte 184320. UB capacity is 196608.
+    copy_gm_to_ubuf(factor,inv+first*Mini,0,1,end-first,0,0);
+    set_mask_norm();
+    set_vector_mask(Full,Full);
+    if constexpr(Compress){
+        copy_gm_to_ubuf(position,sequence,0,1,N/16,0,0);
+        vector_dup(low,u16(127),1,1,1,8,0);
+        vector_dup(sign,u16(128),1,1,1,8,0);
+        vector_dup(limit,(half)15,1,1,1,8,0);
+        vector_dup((__ubuf__ u16*)packet,u16(0),1,1,1,8,0);
+    }
+    copy_gm_to_ubuf(src,acc+first*N,0,1,N/8,0,0);
+    pipe_barrier(PIPE_ALL);
+    for(int i=first;i<end;i++){
+        int bank=(i-first)&1;
+        if(i+1<end) copy_gm_to_ubuf(src+N*(1-bank),acc+(i+1)*N,0,1,N/8,0,0);
+        set_vector_mask(0,Full);
+        vconv_s322f32(fp,src+bank*N,N/64,1,1,8,8);
+        pipe_barrier(PIPE_V);
+#pragma unroll
+        for(int j=0;j<Mini;j++){
+            float k=factor[(i-first)*Mini+j];
+            vmuls(fp+j*Width,fp+j*Width,k,Width/64,1,1,8,8);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_f322bf16r((__ubuf__ __bf16*)x,fp,N/64,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        copy_ubuf_to_gm(home+i*N,x,0,1,N/16,0,0);
+        if constexpr(!Compress){
+            copy_ubuf_to_gm((__gm__ u16*)remote+i*N,x,0,1,N/16,0,0);
+        }else{
+            pipe_barrier(PIPE_V);
+            set_vector_mask(Full,Full);
+            compute(x,packet+L,position,low,sign,limit,indices);
+            int count=get_rsvd_cnt();
+            set_flag(PIPE_V,PIPE_S,EVENT_ID1);
+            wait_flag(PIPE_V,PIPE_S,EVENT_ID1);
+            auto *h=(__ubuf__ u16*)packet;
+            h[0]=(count>=0 && count<=15)?count:16;
+            if(h[0]!=16){
+                for(int j=0;j<count;j++){
+                    int at=indices[j];
+                    if(at>=N){h[0]=16;break;}
+                    h[1+j]=at;
+                    h[16+j]=x[at];
+                }
+            }
+            set_flag(PIPE_S,PIPE_MTE3,EVENT_ID2);
+            wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID2);
+            if(h[0]==16){
+                copy_ubuf_to_gm(remote+i*Cap,packet,0,1,L/32,0,0);
+                copy_ubuf_to_gm(remote+i*Cap+L,(__ubuf__ u8*)x,0,1,Raw/32,0,0);
+            }else{
+                copy_ubuf_to_gm(remote+i*Cap,packet,0,1,(L+Body)/32,0,0);
+            }
+        }
+        pipe_barrier(PIPE_ALL);
+    }
+}
+
+template<int Tile>
+[aicore] __attribute__((always_inline)) inline void striped_copy(
+        __gm__ u16 *src,__gm__ u16 *dst){
+    constexpr int T=32768*Width/Tile;
+    auto *buf=ub<u16,0>();
+    for(int i=get_block_idx();i<T;i+=48){
+        copy_gm_to_ubuf(buf,src+i*Tile,0,1,Tile/16,0,0);
+        set_flag(PIPE_MTE2,PIPE_MTE3,EVENT_ID0);
+        wait_flag(PIPE_MTE2,PIPE_MTE3,EVENT_ID0);
+        copy_ubuf_to_gm(dst+i*Tile,buf,0,1,Tile/16,0,0);
+        pipe_barrier(PIPE_ALL);
+    }
+}
+}
+
+extern "C" __global__ [aicore] void restore_packet(
+        __gm__ int32_t *acc,__gm__ float *inv,__gm__ u16 *home,
+        __gm__ u8 *remote,__gm__ u16 *sequence){
+    send_restored<true>(acc,inv,home,remote,sequence);
+}
+extern "C" __global__ [aicore] void restore_raw(
+        __gm__ int32_t *acc,__gm__ float *inv,__gm__ u16 *home,
+        __gm__ u8 *remote,__gm__ u16 *sequence){
+    send_restored<false>(acc,inv,home,remote,sequence);
+}
+extern "C" __global__ [aicore] void cyclic_send(__gm__ u16 *src,__gm__ u16 *dst){
+    striped_copy<4096>(src,dst);
+}
+extern "C" __global__ [aicore] void coarse_send(__gm__ u16 *src,__gm__ u16 *dst){
+    striped_copy<16384>(src,dst);
+}

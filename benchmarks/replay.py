@@ -42,7 +42,7 @@ def restore(commit, dest):
 
 def prepare_candidate(chip, dest):
     source = ROOT / "src/lowbit_ops"
-    shutil.copytree(source, dest / "lowbit_ops", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "c8_pipeline", "c8-decode-host-compat-v2"))
+    shutil.copytree(source, dest / "lowbit_ops", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "c8_pipeline", "c8-decode-host-compat-v2", "cols3x4", "s296", "r44"))
     if chip == "hygon_bw1000":
         worker = dest / "backends/hygon_bw1000/baselines/qwen3-30b-20261209/runtime/bw1000_decode_load_worker.py"
         target = "lowbit_ops.integrations.vllm.hygon_bw1000.bw1000_decode_load_worker"
@@ -114,6 +114,10 @@ def main(argv=None):
     separator = args_list.index("--") if "--" in args_list else len(args_list)
     args = parser.parse_args(args_list[:separator])
     entry = index[args.chip]
+    if args.chip != "kunlun_p800":
+        print("Historical replay / 历史复跑入口。当前整模研究版本请查 "
+              f"python benchmarks/pipeline.py show {args.chip} attention "
+              "(MoE 使用 moe)。", file=sys.stderr)
     if not entry.get("handoff"):
         parser.error(f"{args.chip}: {entry['status']}")
     c8_candidate = args.candidate and args.chip == "ascend_910c"

@@ -1,0 +1,181 @@
+"""Build a standalone developer checkout without merging a historic repository tree."""
+import hashlib
+import io
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+
+def run(root, *args, binary=False):
+    data = subprocess.check_output(
+        ["git", "-c", "core.autocrlf=false", *map(str, args)],
+        cwd=root, stderr=subprocess.PIPE)
+    return data if binary else data.decode("utf8").strip()
+
+
+def parts(name):
+    if not name or any(not re.fullmatch(r"[a-zA-Z0-9_-]+", p) for p in name.split("/")):
+        raise ValueError(f"invalid directory in pipeline map: {name}")
+    return PurePosixPath(name)
+
+
+def mapping(chip, config):
+    options = config.get("workspace")
+    if not options:
+        return {}
+    pin = options["runtime"]
+    entry = config["attention"]
+    if pin not in [entry["commit"], *(item["commit"] for item in entry.get("dependencies", []))]:
+        raise ValueError("runtime must match the release or a declared prerequisite")
+    base = PurePosixPath("src/lowbit_ops/backends") / parts(chip) / parts(options["directory"])
+    result = {base / (parts(sub) if sub else ""): parts(path)
+              for sub, path in options["maps"].items()}
+    if not result or len(set(result.values())) != len(result):
+        raise ValueError("empty or ambiguous pipeline map")
+    return result
+
+
+def editable(chip, config, profile):
+    file = PurePosixPath(profile["edit"])
+    paths = mapping(chip, config)
+    if not paths:
+        return file
+    for src, dest in paths.items():
+        if file.parent == dest:
+            return src / file.name
+    raise ValueError(f"no working source for {file}")
+
+
+def sources(root, commit, paths):
+    if not paths:
+        return {}
+    contents = run(root, "archive", "--format=zip", commit, *paths, binary=True)
+    files = {}
+    found = set()
+    with ZipFile(io.BytesIO(contents)) as archive:
+        for item in archive.infolist():
+            if item.is_dir():
+                continue
+            rel = PurePosixPath(item.filename)
+            if (rel.parent not in paths or rel.suffix not in {".py", ".hip", ".sh", ".h", ".hpp"}
+                    or not re.fullmatch(r"[a-zA-Z0-9_-]+[.][a-z]+", rel.name)
+                    or (item.external_attr >> 16) & 0o170000 == 0o120000):
+                raise ValueError(f"unmapped or unsafe source {rel}")
+            found.add(rel.parent)
+            target = paths[rel.parent] / rel.name
+            files[str(target)] = (str(rel), archive.read(item))
+    if found != set(paths):
+        raise ValueError("missing mapped directory")
+    return files
+
+
+def validate_pins(root, config, paths):
+    """Return changes vs the measured source, allowing legitimate edits."""
+    files = sources(root, "HEAD", paths)
+    if not files:
+        return []
+    rev = config["workspace"]["runtime"]
+    tree = run(root, "ls-tree", "-r", rev, "--", *paths.values())
+    original = {line.split("\t")[1]: line.split()[2] for line in tree.splitlines()}
+    changed = []
+    for name, (src, data) in files.items():
+        blob = b"blob " + str(len(data)).encode() + b"\0" + data
+        if hashlib.sha1(blob).hexdigest() != original.get(name):
+            changed.append(src)
+    return changed
+
+
+def protect_mixed_eols(tree):
+    """Preserve historical bytes only in the newly initialized standalone checkout."""
+    if not (tree / ".git").is_dir():
+        raise ValueError("refusing to touch a shared Git directory")
+    rules = []
+    for line in run(tree, "ls-files", "--eol").splitlines():
+        attr, _, name = line.partition("\t")
+        if not attr.startswith("i/mixed ") or "attr/text" not in attr:
+            continue
+        if not re.fullmatch(r"[a-zA-Z0-9_./-]+", name):
+            raise ValueError(f"ambiguous historical path {name}")
+        blob = run(tree, "hash-object", "--no-filters", "--", name)
+        if blob != run(tree, "rev-parse", "HEAD:" + name):
+            raise ValueError(f"historical bytes changed: {name}")
+        rules.append("/" + name + " -text")
+    if rules:
+        path = tree / ".git/info/attributes"
+        path.parent.mkdir(exist_ok=True)
+        with path.open("x", encoding="utf8", newline="\n") as f:
+            f.write("\n".join(rules) + "\n")
+    return len(rules)
+
+
+def export(root, chip, track, config, entry, dest, *, baseline=False):
+    """Only committed code. Atomic publication, independent .git, no upstream ref updates."""
+    dest = dest.absolute()
+    if dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(root):
+        raise ValueError("use a fresh directory outside the project")
+    if run(root, "status", "--porcelain", "--untracked-files=normal"):
+        raise ValueError("commit your changes or stage from a clean worktree")
+    rev = run(root, "rev-parse", "HEAD")
+    paths = mapping(chip, config)
+    files = {} if baseline else sources(root, rev, paths)
+    start = config["workspace"]["runtime"] if paths else (entry["commit"] if baseline else rev)
+    edit = editable(chip, config, entry)
+    if paths and not baseline and entry["edit"] not in files:
+        raise ValueError(f"missing mapped entry {edit}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        out = Path(tmp) / "job"
+        tree = out / "src"
+        tree.mkdir(parents=True)
+        run(tree, "init", "-q", "--template=")
+        # A real local Git history is needed by the archived source exporters.
+        # Fetch only the selected revision and dependencies, never the developer's remotes.
+        refs = [start, entry["commit"]]
+        for dependency in entry.get("dependencies", []):
+            ref = dependency["commit"]
+            if "tag" in dependency:
+                ref += ":refs/tags/" + dependency["tag"]
+            refs.append(ref)
+        run(tree, "-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags",
+            str(root), *dict.fromkeys(refs))
+        run(tree, "checkout", "--detach", "-q", start)
+        eols = protect_mixed_eols(tree)
+        records = {}
+        for name, (source, data) in files.items():
+            target = tree / name
+            if target.is_symlink() or target.resolve() != target or not target.parent.is_dir():
+                raise ValueError(f"unexpected target {target}")
+            target.write_bytes(data)
+            records[name] = {"source": source, "sha256": hashlib.sha256(data).hexdigest()}
+        if files:
+            run(tree, "add", "-f", "--", *files)
+            if run(tree, "diff", "--cached", "--name-only"):
+                # The launcher can read HEAD via git archive. Commit only in this disposable
+                # detached checkout, otherwise edits silently vanish from the compiled code.
+                run(tree, "-c", "user.name=Lowbit staging", "-c", "user.email=stage@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", f"Stage {chip} from {rev}")
+        if not (tree / entry["launcher"]).is_file() or not (tree / entry["edit"]).is_file():
+            raise ValueError("missing entry in staged checkout")
+        staged = run(tree, "rev-parse", "HEAD")
+        if run(tree, "status", "--porcelain"):
+            raise ValueError("staging left uncommitted changes")
+        if files:
+            checked = run(tree, "ls-tree", "-r", staged, "--", *files)
+            content = {line.split("\t")[1]: line.split()[2] for line in checked.splitlines()}
+            for name, (_, data) in files.items():
+                blob = b"blob " + str(len(data)).encode() + b"\0" + data
+                if hashlib.sha1(blob).hexdigest() != content.get(name):
+                    raise ValueError(f"source did not enter Git tree: {name}")
+        guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
+        (out / "GUIDE.md").write_bytes(guide)
+        receipt = dict(chip=chip, track=track, mode="baseline" if baseline else "candidate",
+                       source=rev, snapshot=entry["commit"],
+                       runtime=start, staged=staged, launcher=entry["launcher"],
+                       edit=str(edit), preserved_mixed_eols=eols, files=records)
+        (out / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n",
+                                         encoding="utf8")
+        out.rename(dest)
+    return receipt

@@ -1,0 +1,148 @@
+// W8A8 post-Attention residual + model RMSNorm. The expert input is BF16
+// at this stage; dynamic INT8 selection and expansion stay after the router.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int N=32768,D=2048,R=4,S=R*D,V=S/64,Work=688;
+constexpr uint64_t full=~uint64_t(0);
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T* ub(){
+    return reinterpret_cast<__ubuf__ T*>(pos);
+}
+
+template<bool Split>
+__attribute__((always_inline)) [aicore] inline void load_left(
+    __ubuf__ __bf16 *buf,__gm__ __bf16 *data,int row) {
+    if constexpr (Split) {
+        constexpr int B=D/4;
+#pragma unroll
+        for(int i=0;i<4;++i)
+            copy_gm_to_ubuf(buf+i*B,data+(i*N+row)*B,0,R,B/16,0,(D-B)/16);
+    } else {
+        copy_gm_to_ubuf(buf,data+row*D,0,1,S/16,0,0);
+    }
+}
+
+template<bool RoundX, bool RoundBeforeWeight, bool Split=false>
+__attribute__((always_inline)) [aicore] inline void normalize(
+    __gm__ __bf16 *x,__gm__ __bf16 *r,__gm__ __bf16 *w,__gm__ float *eps,
+    __gm__ __bf16 *y,__gm__ float *stat,__gm__ __bf16 *a) {
+    int first=get_block_idx()*Work;
+    int n=first+Work<=N ? Work:N-first;
+    if(n<=0) return;
+    auto *lhs=ub<__bf16,0>();
+    auto *rhs=ub<__bf16,32768>();
+    auto *z=ub<float,65536>();
+    auto *tmp=ub<float,98304>();
+    auto *gamma=ub<float,131072>();
+    auto *scale=ub<__bf16,139264>();
+    auto *red=ub<float,143360>();
+    auto *sum=ub<float,144384>();
+    auto *ones=ub<float,144640>();
+    auto *stats=ub<float,144896>();
+    auto *epsilon=ub<float,147712>();
+    set_mask_norm();
+    set_vector_mask(0,full);
+    copy_gm_to_ubuf(scale,w,0,1,D/16,0,0);
+    copy_gm_to_ubuf(epsilon,eps,0,1,1,0,0);
+    set_flag(PIPE_MTE2,PIPE_S,EVENT_ID2);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID2);
+    load_left<Split>(lhs,x,first);
+    copy_gm_to_ubuf(rhs,r+first*D,0,1,S/16,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    vector_dup(ones,1.f,1,1,1,8,8);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID2);
+    vconv_bf162f32(gamma,scale,D/64,1,1,8,4);
+    wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID2);
+    float e=epsilon[0];
+    for(int k=0;k<n;k+=R) {
+        int slot=(k/R)&1;
+        int row=first+k;
+        auto *l=lhs+slot*S;
+        auto *b=rhs+slot*S;
+        if(!k) wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        else wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        if(k+R<n) {
+            if(k>=R) wait_flag(PIPE_MTE3,PIPE_MTE2,EVENT_ID1);
+            load_left<Split>(lhs+(1-slot)*S,x,row+R);
+            copy_gm_to_ubuf(rhs+(1-slot)*S,r+(row+R)*D,0,1,S/16,0,0);
+            set_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        }
+        vconv_bf162f32(z,l,V,1,1,8,4);
+        vconv_bf162f32(tmp,b,V,1,1,8,4);
+        pipe_barrier(PIPE_V);
+        vadd(z,z,tmp,V,1,1,1,8,8,8);
+        pipe_barrier(PIPE_V);
+        vconv_f322bf16r(l,z,V,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        copy_ubuf_to_gm(a+row*D,l,0,1,S/16,0,0);
+        if constexpr (RoundX) {
+            pipe_barrier(PIPE_V);
+            vconv_bf162f32(z,l,V,1,1,8,4);
+            pipe_barrier(PIPE_V);
+        }
+        vmul(tmp,z,z,V,1,1,1,8,8,8);
+        vector_dup(red,0.f,R,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vmuls(tmp,tmp,1.f/D,V,1,1,8,8);
+        pipe_barrier(PIPE_V);
+#pragma unroll
+        for(int j=0;j<R;++j){
+            vadd(red+j*64,tmp+j*D,red+j*64,D/64,1,1,1,0,8,0);
+        }
+        pipe_barrier(PIPE_V);
+        vcadd(sum,red,R,1,1,8,0);
+        pipe_barrier(PIPE_V);
+        set_vector_mask(0,15);
+        vadds(sum,sum,e,1,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vsqrt(sum,sum,1,1,1,8,8);
+        pipe_barrier(PIPE_V);
+        vdiv(sum,ones,sum,1,1,1,1,8,8,8);
+        set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+        wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+        set_vector_mask(0,full);
+#pragma unroll
+        for(int j=0;j<R;++j){
+            float f=sum[j];
+            stats[k+j]=f;
+            vmuls(tmp+j*D,z+j*D,f,D/64,1,1,8,8);
+        }
+        pipe_barrier(PIPE_V);
+        if constexpr(RoundBeforeWeight) {
+            vconv_f322bf16r(b,tmp,V,1,1,4,8);
+            pipe_barrier(PIPE_V);
+            vconv_bf162f32(tmp,b,V,1,1,8,4);
+            pipe_barrier(PIPE_V);
+        }
+#pragma unroll
+        for(int j=0;j<R;++j){
+            vmul(z+j*D,tmp+j*D,gamma,D/64,1,1,1,8,8,8);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_f322bf16r(b,z,V,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+        copy_ubuf_to_gm(y+row*D,b,0,1,S/16,0,0);
+        if(k+2*R<n) set_flag(PIPE_MTE3,PIPE_MTE2,EVENT_ID1);
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm(stat+first,stats,0,1,n/8,0,0);
+    pipe_barrier(PIPE_ALL);
+}
+}
+#define NORM(name,x1,x2) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __bf16 *x,__gm__ __bf16 *r,__gm__ __bf16 *w,__gm__ float *eps, \
+    __gm__ __bf16 *y,__gm__ float *s,__gm__ __bf16 *a){normalize<x1,x2>(x,r,w,eps,y,s,a);}
+NORM(moe_norm_direct,false,true)
+NORM(moe_norm_rounded,true,true)
+NORM(moe_norm_single,false,false)
+
+extern "C" __global__ [aicore] void moe_norm_packed(
+    __gm__ __bf16 *x,__gm__ __bf16 *r,__gm__ __bf16 *w,__gm__ float *eps,
+    __gm__ __bf16 *y,__gm__ float *s,__gm__ __bf16 *a){
+    normalize<false,true,true>(x,r,w,eps,y,s,a);
+}

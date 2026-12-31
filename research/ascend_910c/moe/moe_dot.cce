@@ -1,0 +1,88 @@
+// Single-token router on 8 Cube cores. The native layout is [128,2048]
+// BF16. Packed experiments use only this replicated 512-KiB router matrix.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int K=2048, N=128, T=16;
+template<bool Packed, int Step, bool Vector=false, int Rotate=0>
+__attribute__((always_inline)) [aicore] inline void dot(
+        __gm__ __bf16 *x,__gm__ __bf16 *w,__gm__ __bf16 *dst) {
+    constexpr int bytes=Step*T*2;
+    static_assert(K%Step==0 && Step%16==0 && bytes<=65536);
+    int block=get_block_idx();
+    int j=block*T;
+    auto *aa=reinterpret_cast<__ca__ __bf16*>(0);
+    auto *bb=reinterpret_cast<__cb__ __bf16*>(0);
+    auto *cc=reinterpret_cast<__cc__ float*>(0);
+    auto *a=reinterpret_cast<__cbuf__ __bf16*>(0);
+    auto *b=reinterpret_cast<__cbuf__ __bf16*>(65536);
+    for(int i=0;i<K;i+=Step){
+        if constexpr(Vector) {
+            copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(a),
+                reinterpret_cast<__gm__ uint64_t*>(x+i),0,1,Step/16,0,0,(pad_t)0);
+        } else {
+            copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(a),
+                reinterpret_cast<__gm__ uint64_t*>(x+i),0,Step/16,1,0,15,(pad_t)0);
+        }
+        if constexpr(Packed) {
+            copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(b),
+                reinterpret_cast<__gm__ uint64_t*>(w+j*K+i*T),0,1,Step,0,0,(pad_t)0);
+        } else {
+            copy_gm_to_cbuf_multi_nd2nz_b16(reinterpret_cast<__cbuf__ uint16_t*>(b),
+                reinterpret_cast<__gm__ uint16_t*>(w+j*K+i),0,1,T,Step,0,K,T,1,0);
+        }
+        set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+        wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+        if constexpr(Rotate) {
+            // Preserve the service reduction order without repacking GM.
+            // Both operands move along the same permutation of K in L1.
+            static_assert(Vector && !Packed && Step==2048);
+            constexpr int Q=512;
+#pragma unroll
+            for(int t=0;t<4;t++){
+                int fwd=block/2;
+                int src=(block&1)?(3+Rotate*fwd-t)&3:(fwd+t)&3;
+                load_cbuf_to_ca(aa+t*Q,a+src*Q,0,Q/256,1,0,0,0,inc);
+                load_cbuf_to_cb(bb+t*Q*T,b+src*Q*T,0,Q/16,1,0,0,0,inc);
+            }
+        } else {
+            load_cbuf_to_ca(aa,a,0,Vector ? Step/256 : Step/16,1,0,0,0,inc);
+            load_cbuf_to_cb(bb,b,0,Step/16,1,0,0,0,inc);
+        }
+        set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        mad(cc,aa,bb,Vector ? 1 : T,Step,T,0,false,false,i==0);
+        if constexpr(Step<K) pipe_barrier(PIPE_ALL);
+    }
+    set_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    wait_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    // One ND slice. A cold Fixpipe must not inherit the preceding kernel's ND count.
+    set_nd_para(1);
+    copy_matrix_cc_to_gm(dst+j,cc,0,T,1,N,T,0,QuantMode_t::F322BF16,0,false,true);
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define ROUTER(name,p,k) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __bf16 *x,__gm__ __bf16 *w,__gm__ __bf16 *out) {dot<p,k>(x,w,out);}
+ROUTER(moe_dot_nd,false,2048)
+ROUTER(moe_dot_pack,true,2048)
+ROUTER(moe_dot_k512,true,512)
+ROUTER(moe_dot_k1024,true,1024)
+ROUTER(moe_dot_k256,true,256)
+ROUTER(moe_dot_k128,true,128)
+
+#define VECTOR(name,k) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __bf16 *x,__gm__ __bf16 *w,__gm__ __bf16 *out) {dot<false,k,true>(x,w,out);}
+VECTOR(moe_dot_v2048,2048)
+VECTOR(moe_dot_v1024,1024)
+VECTOR(moe_dot_v512,512)
+VECTOR(moe_dot_v256,256)
+
+extern "C" __global__ [aicore] void moe_dot_vsnake(
+    __gm__ __bf16 *x,__gm__ __bf16 *w,__gm__ __bf16 *out){dot<false,2048,true,-1>(x,w,out);}
+
+extern "C" __global__ [aicore] void moe_dot_vweave(
+    __gm__ __bf16 *x,__gm__ __bf16 *w,__gm__ __bf16 *out){dot<false,2048,true,1>(x,w,out);}

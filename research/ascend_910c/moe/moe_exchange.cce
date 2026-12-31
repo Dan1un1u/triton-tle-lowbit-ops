@@ -1,0 +1,157 @@
+// AIV conversion of the deterministic Down accumulator to a single BF16
+// contribution. Optional second destination is an imported private TP slot.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int D=2048, Rows=4, Size=D*Rows, V=Size/64;
+constexpr uint64_t full=~uint64_t(0);
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T* ub(){
+    return reinterpret_cast<__ubuf__ T*>(pos);
+}
+template<bool Send,int Total=32768>
+__attribute__((always_inline)) [aicore] inline void convert(
+    __gm__ int32_t *raw,__gm__ float *shift,__gm__ __bf16 *dst,__gm__ __bf16 *other){
+    constexpr int Work=((Total+383)/384)*8;
+    const int first=get_block_idx()*Work;
+    const int n=first+Work<=Total ? Work:Total-first;
+    if(n<=0) return;
+    auto *code=ub<int32_t,0>();
+    auto *x=ub<float,65536>();
+    auto *out=ub<__bf16,98304>();
+    auto *factors=ub<float,131072>();
+    set_mask_norm();
+    set_vector_mask(0,full);
+    copy_gm_to_ubuf(factors,shift+first,0,1,n/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    copy_gm_to_ubuf(code,raw+first*D,0,1,Size/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    for(int i=0;i<n;i+=Rows){
+        int slot=(i/Rows)&1;
+        auto *a=code+Size*slot;
+        auto *y=out+Size*slot;
+        if(i==0) wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        else wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        if(i+Rows<n){
+            if(i>=Rows) wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+            copy_gm_to_ubuf(code+Size*(1-slot),raw+(first+i+Rows)*D,0,1,Size/8,0,0);
+            set_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_s322f32(x,a,V,1,1,8,8);
+        if(i+2*Rows<n) set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        pipe_barrier(PIPE_V);
+#pragma unroll
+        for(int j=0;j<Rows;++j) {
+            float f=factors[i+j];
+            vmuls(x+j*D,x+j*D,f,D/64,1,1,8,8);
+        }
+        pipe_barrier(PIPE_V);
+        if(i>=2*Rows) wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+        vconv_f322bf16r(y,x,V,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        if constexpr (Send) copy_ubuf_to_gm(other+(first+i)*D,y,0,1,Size/16,0,0);
+        copy_ubuf_to_gm(dst+(first+i)*D,y,0,1,Size/16,0,0);
+        if(i+2*Rows<n) set_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+extern "C" __global__ [aicore] void moe_cast_send(
+    __gm__ int32_t *raw,__gm__ float *shift,__gm__ __bf16 *dst,__gm__ __bf16 *remote){
+    convert<true>(raw,shift,dst,remote);
+}
+extern "C" __global__ [aicore] void moe_cast_local(
+    __gm__ int32_t *raw,__gm__ float *shift,__gm__ __bf16 *dst){
+    convert<false>(raw,shift,dst,nullptr);
+}
+
+// A pair of dense [Columns,M,D/Columns] buffers becomes one [M,D] result.
+// The destination stride of MTE2 performs the gather on the way into UB.
+template<int Total,int Columns>
+__attribute__((always_inline)) [aicore] inline void incoming(
+        __ubuf__ __bf16 *out,__gm__ __bf16 *source,int token){
+    constexpr int Width=D/Columns;
+    if constexpr (Columns==1) {
+        copy_gm_to_ubuf(out,source+token*D,0,1,Size/16,0,0);
+    } else {
+#pragma unroll
+        for(int i=0;i<Columns;++i) {
+            copy_gm_to_ubuf(out+i*Width,source+(i*Total+token)*Width,
+                0,Rows,Width/16,0,(D-Width)/16);
+        }
+    }
+}
+
+template<int Total, int Columns=1>
+__attribute__((always_inline)) [aicore] inline void plus(
+    __gm__ __bf16 *local,__gm__ __bf16 *inbox,__gm__ __bf16 *dst){
+    constexpr int Work=((Total+383)/384)*8;
+    const int first=get_block_idx()*Work;
+    const int n=first+Work<=Total ? Work:Total-first;
+    if(n<=0) return;
+    auto *left=ub<__bf16,0>();
+    auto *right=ub<__bf16,32768>();
+    auto *x=ub<float,65536>();
+    auto *y=ub<float,98304>();
+    auto *out=ub<__bf16,131072>();
+    set_mask_norm();
+    set_vector_mask(0,full);
+    incoming<Total,Columns>(left,local,first);
+    incoming<Total,Columns>(right,inbox,first);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    for(int i=0;i<n;i+=Rows){
+        int slot=(i/Rows)&1;
+        if(i==0) wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        else wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        if(i+Rows<n){
+            if(i>=Rows) wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+            incoming<Total,Columns>(left+Size*(1-slot),local,first+i+Rows);
+            incoming<Total,Columns>(right+Size*(1-slot),inbox,first+i+Rows);
+            set_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_bf162f32(x,left+slot*Size,V,1,1,8,4);
+        vconv_bf162f32(y,right+slot*Size,V,1,1,8,4);
+        if(i+2*Rows<n) set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        pipe_barrier(PIPE_V);
+        vadd(x,x,y,V,1,1,1,8,8,8);
+        pipe_barrier(PIPE_V);
+        if(i>=2*Rows) wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+        vconv_f322bf16r(out+slot*Size,x,V,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        copy_ubuf_to_gm(dst+(first+i)*D,out+slot*Size,0,1,Size/16,0,0);
+        if(i+2*Rows<n) set_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+extern "C" __global__ [aicore] void moe_sum_bf16(
+    __gm__ __bf16 *local,__gm__ __bf16 *inbox,__gm__ __bf16 *dst){
+    plus<32768>(local,inbox,dst);
+}
+#define STREAM(N) \
+extern "C" __global__ [aicore] void moe_cast_##N( \
+    __gm__ int32_t *raw,__gm__ float *shift,__gm__ __bf16 *dst){\
+    convert<false,32768/N>(raw,shift,dst,nullptr);\
+}\
+extern "C" __global__ [aicore] void moe_add_##N( \
+    __gm__ __bf16 *local,__gm__ __bf16 *inbox,__gm__ __bf16 *dst){\
+    plus<32768/N>(local,inbox,dst);\
+}
+STREAM(2)
+STREAM(4)
+STREAM(8)
+STREAM(16)
+#define COLUMN_JOIN(N) \
+extern "C" __global__ [aicore] void moe_join_##N( \
+    __gm__ __bf16 *local,__gm__ __bf16 *inbox,__gm__ __bf16 *dst){\
+    plus<32768,N>(local,inbox,dst);\
+}
+COLUMN_JOIN(2)
+COLUMN_JOIN(4)
+COLUMN_JOIN(8)

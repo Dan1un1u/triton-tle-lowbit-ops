@@ -1,0 +1,3 @@
+# Bash and checksum readers on the target hosts consume these bytes directly.
+*.sh text eol=lf
+*.sha256 text eol=lf

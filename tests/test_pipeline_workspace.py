@@ -1,0 +1,122 @@
+"""Exercise the handoff adapter with a temporary Git repo and a live candidate."""
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+import pipeline_workspace as ws
+
+
+class StagingTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.repo = self.base / "dev"
+        self.repo.mkdir()
+        self.git("init", "--template=", "-q")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "commit.gpgsign", "false")
+        (self.repo / "guide").write_bytes(b"guide")
+        (self.repo / "old").mkdir()
+        (self.repo / "old/run.py").write_bytes(b"import op")
+        (self.repo / "old/op.py").write_bytes(b"v = 1\n")
+        self.pin = self.commit("base")
+        self.entry = dict(commit=self.pin, launcher="old/run.py", edit="old/op.py",
+                          guide="guide")
+        self.config = dict(attention=self.entry, workspace=dict(
+            directory="version", runtime=self.pin, maps={"": "old"}))
+        self.op = self.repo / "src/lowbit_ops/backends/chip/version/op.py"
+        self.op.parent.mkdir(parents=True)
+        self.op.write_bytes(b"v = 1\n")
+        self.rev = self.commit("integration")
+        self.job = self.base / "job"
+
+    def git(self, *args, **kw):
+        return ws.run(self.repo, *args, **kw)
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def deploy(self):
+        return ws.export(self.repo, "chip", "attention", self.config, self.entry, self.job)
+
+    def test_exact_source_is_an_unmodified_release(self):
+        record = self.deploy()
+        self.assertEqual(record["staged"], self.pin)
+        self.assertEqual(record["source"], self.rev)
+        self.assertEqual(json.loads((self.job / "receipt.json").read_bytes()), record)
+        self.assertFalse(ws.run(self.job / "src", "remote"))
+        self.assertFalse(ws.run(self.job / "src", "branch", "--show-current"))
+        with self.assertRaises(ValueError):
+            self.deploy()
+
+    def test_edit_reaches_runtime_head_without_modifying_source(self):
+        code = b"v = 2\n"
+        self.op.write_bytes(code)
+        with self.assertRaisesRegex(ValueError, "clean"):
+            self.deploy()
+        self.assertFalse(self.job.exists())
+        new = self.commit("new op")
+        record = self.deploy()
+        self.assertNotEqual(record["staged"], self.pin)
+        self.assertEqual(record["source"], new)
+        self.assertEqual(record["files"]["old/op.py"]["sha256"], hashlib.sha256(code).hexdigest())
+        self.assertEqual(ws.run(self.job / "src", "show", "HEAD:old/op.py", binary=True), code)
+        self.assertEqual(self.git("rev-parse", "HEAD"), new)
+        self.assertEqual(self.git("show", self.pin + ":old/op.py", binary=True), b"v = 1\n")
+
+    def test_baseline_excludes_candidate_edits(self):
+        self.op.write_bytes(b"v = 2\n")
+        self.commit("candidate")
+        record = ws.export(self.repo, "chip", "attention", self.config, self.entry,
+                           self.job, baseline=True)
+        self.assertEqual(record["staged"], self.pin)
+        self.assertEqual(record["mode"], "baseline")
+        self.assertEqual((self.job / "src/old/op.py").read_bytes(), b"v = 1\n")
+
+    def test_unsafe_target_and_wrong_base_are_rejected(self):
+        self.config["workspace"]["maps"][""] = "../shared"
+        with self.assertRaises(ValueError):
+            self.deploy()
+        self.config["workspace"]["runtime"] = "HEAD"
+        with self.assertRaises(ValueError):
+            self.deploy()
+        self.assertFalse(self.job.exists())
+
+    def test_missing_activation_source_never_falls_back(self):
+        self.op.rename(self.op.with_name("different.py"))
+        self.commit("remove op")
+        with self.assertRaisesRegex(ValueError, "missing mapped entry"):
+            self.deploy()
+        self.assertFalse(self.job.exists())
+
+    def test_native_checkout_preserves_current_commit(self):
+        self.config.pop("workspace")
+        record = self.deploy()
+        self.assertEqual(record["staged"], self.rev)
+        self.assertEqual(record["files"], {})
+
+    def test_mixed_endings_preserve_raw_bytes(self):
+        content = b"one\r\ntwo\n"
+        path = self.repo / "old/unrelated.py"
+        path.write_bytes(content)
+        self.commit("raw archive")
+        (self.repo / ".gitattributes").write_text("*.py text eol=lf\n")
+        self.git("add", ".gitattributes")
+        self.git("commit", "-qm", "historic normalization rule")
+        self.assertEqual(ws.protect_mixed_eols(self.repo), 1)
+        self.assertEqual(path.read_bytes(), content)
+        self.assertFalse(self.git("status", "--porcelain"))
+        path.write_bytes(b"changed\n")
+        self.assertIn("unrelated.py", self.git("status", "--porcelain"))
+
+
+if __name__ == "__main__":
+    unittest.main()
