@@ -75,14 +75,20 @@ def tag(text,arguments,waves):
                         instrumented=digest(patched))
 
 
-def area(pairs,cu,bound,waves):
+def area(pairs,cu,bound,waves,*,inactive_after=None):
     assert len(pairs)%waves==0 and cu>0 and bound>0
-    assert all(b>a>0 for a,b in pairs)
+    if inactive_after is None:inactive_after=len(pairs)
+    assert 0<inactive_after<=len(pairs) and inactive_after%waves==0
+    assert all(a>0 and (b>a or (i>=inactive_after and a==b))
+               for i,(a,b) in enumerate(pairs))
     left=min(a for a,b in pairs)
     right=max(b for a,b in pairs)
     span=right-left
     area=sum(b-a for a,b in pairs)
-    edges=sorted((t,sign) for a,b in pairs for t,sign in ((a,1),(b,-1)))
+    # A stamp tie is a zero-length interval at this resolution. It is
+    # allowed only on a verified packet with no useful work. Its duration
+    # cannot be distinguished from zero. Never add an artificial tick.
+    edges=sorted((t,sign) for a,b in pairs if a<b for t,sign in ((a,1),(b,-1)))
     integral=jobs=peak=0
     prev=left
     for t,d in edges:
@@ -93,10 +99,36 @@ def area(pairs,cu,bound,waves):
     assert integral==area and jobs==0
     assert peak<=cu*bound
     return dict(span_ticks=span,integral_wave_ticks=area,
+                empty_slots=len(pairs)-inactive_after,same_tick=len(pairs)-len(edges)//2,
                 waves=len(pairs),mean=area/(cu*span),max_global=peak,
                 share_of_bound=area/(cu*span*bound))
 
-def placement(rows,cu,waves,driver,maximum,shared,total_lds):
+def active_limit(packets,columns,waves):
+    # Both live programs use consecutive tiles. The descriptor itself,
+    # not a measured duration threshold, determines the padding suffix.
+    assert len(packets)==639 and columns in (6,8) and waves==8
+    valid=sum(1 for v in packets if v)
+    assert all(1<=v>>23<=128 for v in packets[:valid])
+    assert all(v==0 for v in packets[valid:])
+    assert sum(v>>23 for v in packets)==65536
+    return valid*columns*waves
+
+
+def clock_envelope(rows,cu,r):
+    """Conditional sensitivity to one tick of quantization, not a CI."""
+    import math
+    left=min(v[0] for v in rows)
+    step=math.gcd(*(t-left for z in rows for t in z[:2]))
+    assert step>0
+    span=r["span_ticks"]
+    assert span>=step and r["waves"]==len(rows)
+    low=sum(max(0,b-a-step) for a,b,_,_ in rows)/(cu*(span+step))
+    high=len(rows)/cu if span==step else (r["integral_wave_ticks"]+step*len(rows))/(cu*(span-step))
+    assert low<=r["mean"]<=high
+    return dict(observed_spacing=step,one_tick_range=[low,high])
+
+
+def placement(rows,cu,waves,driver,maximum,shared,total_lds,*,inactive_after=None):
     """Bracket only. Keep the tested driver prediction separate from hard limits.
 
     The gfx9 HW_ID interpretation is a hypothesis. Retain it only when every
@@ -108,16 +140,18 @@ def placement(rows,cu,waves,driver,maximum,shared,total_lds):
     raw=[hw&0xffffffff for _,_,hw,_ in rows]
     assert 0xffffffff not in raw
     cap=min(maximum,(total_lds//shared)*waves)
-    bracket=area([(a,b) for a,b,_,_ in rows],cu,maximum,waves)
+    bracket=area([(a,b) for a,b,_,_ in rows],cu,maximum,waves,inactive_after=inactive_after)
     bracket.pop("share_of_bound")
     result=dict(**bracket,driver_prediction=driver,hard_cap=cap,above_prediction=bracket["max_global"]>cu*driver,
                 placement_checked=False)
-    # Never join intervals from separate CUs to infer a local maximum.
-    # Accept only a partition validated independently through identities.
+    result.update(clock_envelope(rows,cu,bracket))
+    # One hypothesis set before the follow-up run using M247c's first
+    # Gate capture. No search for a mask with a desirable answer.
+    result["mapping"]="hwid[15:8] and hwid[5:0]"
     mask_counts={}
-    for bits in (7,8,9,10,12,16,22):
+    for bits in (8,):
         mask=(1<<bits)-1
-        units=[(x>>10)&mask for x in raw]
+        units=[(x>>8)&mask for x in raw]
         ids=set(units)
         mask_counts[bits]=len(ids)
         if len(ids)!=cu: continue
@@ -125,7 +159,7 @@ def placement(rows,cu,waves,driver,maximum,shared,total_lds):
         placements={k:[] for k in ids}
         slots=set()
         for i,(a,b,_,_) in enumerate(rows):
-            slot=((raw[i]>>8)&3)*16+(raw[i]&15)
+            slot=raw[i]&63
             placements[units[i]].append((a,b,slot))
             slots.add(slot)
         conflicts=0
@@ -136,6 +170,7 @@ def placement(rows,cu,waves,driver,maximum,shared,total_lds):
             ends={}
             events=[]
             for a,b,key in sorted(hist):
+                if a==b:continue
                 if ends.get(key,0)>a: conflicts+=1
                 ends[key]=b
                 events.append((a,1))

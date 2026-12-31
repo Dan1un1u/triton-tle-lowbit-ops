@@ -46,6 +46,12 @@ def review(job,source):
                 for s in v["intervals"][l]:
                     assert s["waves"]==n*base["waves"]
                     assert s["mean"]==s["integral_wave_ticks"]/(cu*s["span_ticks"])
+                    assert 0<=s["same_tick"]<=s["empty_slots"]<s["waves"]
+                    if key not in ("gate","down"):assert not s["empty_slots"]
+                    assert s["observed_spacing"]>0
+                    lo,hi=s["one_tick_range"]
+                    assert lo<=s["mean"]<=hi
+                    assert s["mapping"]=="hwid[15:8] and hwid[5:0]"
                     assert 0<s["mean"]<=s["max_global"]/cu<=x["device"]["max_threads_per_multi_processor"]//64
                     assert c["waves"]==s["driver_prediction"]
                     assert s["above_prediction"]==(s["max_global"]>cu*c["waves"])

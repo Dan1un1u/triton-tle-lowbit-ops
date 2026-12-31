@@ -1,5 +1,5 @@
 import unittest
-from ffn_wave_clock import area,tag,placement
+from ffn_wave_clock import area,tag,placement,active_limit
 
 
 def text():
@@ -39,6 +39,21 @@ class TestClock(unittest.TestCase):
         # A matching histogram is insufficient if a slot is double booked.
         values[1]=values[0]
         self.assertFalse(placement(values,2,2,2,4,16,64)["placement_checked"])
+
+    def test_quantized_padding(self):
+        slots=[128<<23]*512+[0]*127
+        self.assertEqual(active_limit(slots,6,8),512*48)
+        with self.assertRaises(AssertionError):active_limit(slots[::-1],6,8)
+        with self.assertRaises(AssertionError):active_limit(slots[:-1]+[1],6,8)
+        rows=[(10,26,-(1<<32)+k,-1) for k in (0,16,32,48)]
+        rows += [(26,26+(k%2)*4,-(1<<32)+k,-1) for k in range(4)]
+        with self.assertRaises(AssertionError):placement(rows,1,4,4,8,16,64)
+        p=placement(rows,1,4,4,8,16,64,inactive_after=4)
+        self.assertEqual([p["same_tick"],p["empty_slots"],p["observed_spacing"]],[2,4,4])
+        self.assertEqual(p["max_global"],4)
+        self.assertEqual(p["integral_wave_ticks"],72)
+        rows[-1]=(30,26,-(1<<32),-1)
+        with self.assertRaises(AssertionError):placement(rows,1,4,4,8,16,64,inactive_after=4)
 
     def test_overlay(self):
         a,s=tag(text(),3,4)

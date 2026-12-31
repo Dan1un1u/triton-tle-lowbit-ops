@@ -64,6 +64,10 @@ def sample(key,base,n,inputs,ref,r,args):
     assert r["objects"].setdefault(key,record)==record
     cu=r["device"]["multi_processor_count"]
     waves=h.metadata.num_warps
+    from ffn_wave_clock import active_limit
+    active=n*waves
+    if key in ("gate","down"):
+        active=active_limit(inputs[-1].tolist(),6 if key=="gate" else 8,waves)
     dst=[torch.empty_like(y) for y in ref]
     def same():
         for y,expected in zip(dst,ref,strict=True):
@@ -97,7 +101,8 @@ def sample(key,base,n,inputs,ref,r,args):
                 events["probe_"+str(v)]()
                 data=mark.tolist()
                 assert torch.all(stamp[:64]==-1) and torch.all(stamp[-64:]==-1)
-                malformed=[i for i,(lo,hi,_,_) in enumerate(data) if not hi>lo>0]
+                malformed=[i for i,(lo,hi,_,_) in enumerate(data)
+                           if lo<=0 or hi<lo or (i<active and hi==lo)]
                 if malformed:
                     with open("invalid-wave.json","x") as f:
                         json.dump(dict(key=key,n=n,size=v,turn=turn,waves=waves,rows=data),f)
@@ -105,7 +110,8 @@ def sample(key,base,n,inputs,ref,r,args):
                           [(i,data[i][:2])for i in malformed[:5]],flush=True)
                     raise ValueError("wave timestamps are missing or out of order")
                 result=placement(data,cu,waves,a.limits[str(v)]["waves"],
-                     r["device"]["max_threads_per_multi_processor"]//64,v,r["device"]["shared_memory_per_block"])
+                     r["device"]["max_threads_per_multi_processor"]//64,v,r["device"]["shared_memory_per_block"],
+                     inactive_after=active)
                 if not turn:
                     print("bracket",key,v,result,flush=True)
                 intervals[str(v)].append(result)
