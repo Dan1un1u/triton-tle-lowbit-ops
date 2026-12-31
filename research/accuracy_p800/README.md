@@ -1,5 +1,9 @@
 # 昆仑芯 P800 整模精度归因
 
+**结论见[路线决策与精度归因](REPORT.md)。** 新 576 题同卡配对建议保留正式混合 PV，每次请求平均省 12.41 ms。关闭后未显示精度收益。研究基于 main 的独立分支，生产默认策略和正式交接保持原样。
+
+[独立验证与时延](CONFIRMATION.md) · [384 题历史诊断](DIAGNOSIS.md) · [48 题补充对照](AUXILIARY.md) · [逐题计时](evidence/confirmation/requests.csv)
+
 实验基点为 [54aa4872](https://github.com/Dan1un1u/triton-tle-lowbit-ops/commit/54aa487248797be5b281862ea83fb8459fafc0c9)，仅新增研究目录。沿用[正式交接手册](../../docs/p800-owner-quickstart.md)选择一张空闲卡、核对设备文件与物理卡、配置环境并复跑三套固定轨迹。以新目录保存 `bf16`、`w8a8`、`custom` 的结果。同一组始终固定一张物理卡。辅助纯精度组另选空闲卡并重复各自的对照。[诊断设计](PROTOCOL.md)列出预先约定的指标和排除规则。
 
 [固定轨迹与成对消融](VALIDATION.md) · [真实激活、路由与页布局](MECHANISMS.md) · [实验记录](PROTOCOL.md)

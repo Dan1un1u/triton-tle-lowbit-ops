@@ -19,6 +19,7 @@ import decision
 import resolution
 import tables
 import hotpot_effect
+import lookup_slices
 import casebook
 import tempfile
 import package_results
@@ -305,6 +306,7 @@ if __name__=="__main__":
             print("extra same-card accuracy checks",sum(x["matched"] for x in fit["bridge"].values()))
         equivalent(load(diag/"resolution.json"),resolution.plan(load(diag/"decision.json")))
         verify_panel(validation)
+        equivalent(load(BASE/"lookup_slices.json"),lookup_slices.both())
         for root,fresh,name in ((diag,False,"DIAGNOSIS.md"),(validation,True,"CONFIRMATION.md")):
             assert tables.render(root,fresh)==(BASE.parent/name).read_text(encoding="utf8"),name
         equivalent(load(validation/"confirm.json"),confirm.summarize(diag,validation))

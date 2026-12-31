@@ -1,0 +1,242 @@
+{
+  "diagnosis": {
+    "lookup": {
+      "n": 96,
+      "left": 50,
+      "right": 53,
+      "lost": 2,
+      "gained": 5,
+      "change": 0.03125,
+      "ci": [
+        -0.020833333333333332,
+        0.08333333333333333
+      ],
+      "discordance_exact_p": 0.453125
+    },
+    "slices": {
+      "slot": {
+        "0": {
+          "n": 23,
+          "lost": 1,
+          "gained": 3,
+          "net": 2
+        },
+        "1": {
+          "n": 18,
+          "lost": 0,
+          "gained": 0,
+          "net": 0
+        },
+        "2": {
+          "n": 24,
+          "lost": 0,
+          "gained": 2,
+          "net": 2
+        },
+        "3": {
+          "n": 31,
+          "lost": 1,
+          "gained": 0,
+          "net": -1
+        }
+      },
+      "order": {
+        "E_first": {
+          "n": 52,
+          "lost": 1,
+          "gained": 2,
+          "net": 1
+        },
+        "F_first": {
+          "n": 44,
+          "lost": 1,
+          "gained": 3,
+          "net": 2
+        }
+      },
+      "window": {
+        "1": {
+          "n": 24,
+          "lost": 0,
+          "gained": 0,
+          "net": 0
+        },
+        "2": {
+          "n": 24,
+          "lost": 1,
+          "gained": 1,
+          "net": 0
+        },
+        "3": {
+          "n": 24,
+          "lost": 0,
+          "gained": 3,
+          "net": 3
+        },
+        "4": {
+          "n": 24,
+          "lost": 1,
+          "gained": 1,
+          "net": 0
+        }
+      },
+      "baseline_correct_AB": {
+        "00": {
+          "n": 31,
+          "lost": 1,
+          "gained": 2,
+          "net": 1
+        },
+        "01": {
+          "n": 3,
+          "lost": 0,
+          "gained": 1,
+          "net": 1
+        },
+        "10": {
+          "n": 11,
+          "lost": 0,
+          "gained": 0,
+          "net": 0
+        },
+        "11": {
+          "n": 51,
+          "lost": 1,
+          "gained": 2,
+          "net": 1
+        }
+      }
+    },
+    "ordered_net": 6,
+    "one_wrong": {
+      "lost": 2,
+      "gained": 2
+    }
+  },
+  "confirmation": {
+    "lookup": {
+      "n": 252,
+      "left": 122,
+      "right": 140,
+      "lost": 9,
+      "gained": 27,
+      "change": 0.07142857142857142,
+      "ci": [
+        0.027777777777777776,
+        0.11904761904761904
+      ],
+      "discordance_exact_p": 0.00393317302223295
+    },
+    "slices": {
+      "slot": {
+        "0": {
+          "n": 62,
+          "lost": 2,
+          "gained": 8,
+          "net": 6
+        },
+        "1": {
+          "n": 67,
+          "lost": 2,
+          "gained": 3,
+          "net": 1
+        },
+        "2": {
+          "n": 61,
+          "lost": 1,
+          "gained": 7,
+          "net": 6
+        },
+        "3": {
+          "n": 62,
+          "lost": 4,
+          "gained": 9,
+          "net": 5
+        }
+      },
+      "order": {
+        "E_first": {
+          "n": 127,
+          "lost": 4,
+          "gained": 16,
+          "net": 12
+        },
+        "F_first": {
+          "n": 125,
+          "lost": 5,
+          "gained": 11,
+          "net": 6
+        }
+      },
+      "window": {
+        "1": {
+          "n": 42,
+          "lost": 0,
+          "gained": 3,
+          "net": 3
+        },
+        "2": {
+          "n": 42,
+          "lost": 1,
+          "gained": 5,
+          "net": 4
+        },
+        "3": {
+          "n": 42,
+          "lost": 2,
+          "gained": 7,
+          "net": 5
+        },
+        "4": {
+          "n": 42,
+          "lost": 2,
+          "gained": 3,
+          "net": 1
+        },
+        "5": {
+          "n": 42,
+          "lost": 1,
+          "gained": 5,
+          "net": 4
+        },
+        "6": {
+          "n": 42,
+          "lost": 3,
+          "gained": 4,
+          "net": 1
+        }
+      },
+      "baseline_correct_AB": {
+        "00": {
+          "n": 106,
+          "lost": 5,
+          "gained": 10,
+          "net": 5
+        },
+        "01": {
+          "n": 7,
+          "lost": 0,
+          "gained": 2,
+          "net": 2
+        },
+        "10": {
+          "n": 19,
+          "lost": 1,
+          "gained": 4,
+          "net": 3
+        },
+        "11": {
+          "n": 120,
+          "lost": 3,
+          "gained": 11,
+          "net": 8
+        }
+      }
+    },
+    "ordered_net": 45,
+    "one_wrong": {
+      "lost": 7,
+      "gained": 21
+    }
+  }
+}
