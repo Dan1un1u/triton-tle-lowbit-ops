@@ -62,6 +62,21 @@ def cold(job):
         engine_init_s=value(r"init engine [^\n]*? took ([\d.]+) seconds"))
 
 
+def split_builds(build,production,endpoint):
+    """Keep the separately tested FP16 endpoint out of engine build costs."""
+    core=build.copy()
+    isolated={}
+    if endpoint is not None:
+        assert "ffn_public_wave" not in production
+        item=core.pop("ffn_public_wave")
+        assert item["binary"]==endpoint["sha256"]
+        assert all(item[k]==endpoint[k] for k in ("isa","source"))
+        assert item["seconds_with_isa"]>0 and item["size"]>0
+        isolated["ffn_public_wave"]=item
+    assert {k:v["binary"] for k,v in core.items()}==production
+    return core,isolated
+
+
 def builds(jobs):
     b={}
     for job in jobs:

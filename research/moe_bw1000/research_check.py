@@ -328,6 +328,14 @@ def check(directory, through="rebuild", prefix="m183r"):
     result = combine(fixed, trace, op, get("-pmc"), get("-dpmc"))
     assert result == get("-accounting")
     rebuilt = {key: get("c" + key + "-op") for key in ("op", "dec", "co")}
+    if arm=="p_duet+cross":
+        from milestone import external_wave
+        from cold_cost import split_builds
+        info=get("-formal-cost")
+        extra=info.get("operator_only",{})
+        assert not (info["build"].keys() & extra.keys())
+        roots=split_builds({**info["build"],**extra},lock["identity"]["hip"],external_wave(op))
+        assert roots==(info["build"],extra)
     out["clean_ratios"] = audit_rebuild(lock, op, get("rebuild"), rebuilt, arm)
     solo = get("deploy")
     out["clean_single_ms"] = audit_replica(lock, p, solo, arm)

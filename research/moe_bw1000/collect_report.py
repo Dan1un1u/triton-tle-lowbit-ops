@@ -80,9 +80,11 @@ def records(root,prefix,through):
         out["rebuild"]=read("rebuild")
         out["deploy"]=read("deploy")
         timings=[job(q) for q in ("dpair","xpair","deploy")]
-        builds=cold_cost.builds([job(t) for t in files])
-        assert {k:b["binary"] for k,b in builds.items()}==selection["identity"]["hip"]
+        all_builds=cold_cost.builds([job(t) for t in files])
+        builds,extra=cold_cost.split_builds(all_builds,selection["identity"]["hip"],
+                                           milestone.external_wave(out["op-op"]))
         out["-formal-cost"]=dict(build=builds,runs={j.name:cold_cost.cold(j) for j in timings})
+        if extra:out["-formal-cost"]["operator_only"]=extra
         out["-sensors"]={j.name:sensor_panel.scan(j) for j in timings}
     out["-loads"]=issue_receipt.chart([job(k) for k in loads])
     return out

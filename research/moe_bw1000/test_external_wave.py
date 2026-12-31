@@ -34,3 +34,15 @@ class Endpoint(unittest.TestCase):
     def test_no_silent_fallback(self):
         self.op["timing"]["vendor/runs/swiglu"]["entries"].pop("wave_restore")
         with self.assertRaises(AssertionError):external_wave(self.op)
+
+    def test_external_build_is_not_an_engine_cost(self):
+        from cold_cost import split_builds
+        public=self.op["build"]
+        pair={"model":{"binary":"B"},"ffn_public_wave":public}
+        release={"model":"B"}
+        a,b=split_builds(pair,release,self.item)
+        self.assertEqual(a,{"model":{"binary":"B"}})
+        self.assertEqual(b,{"ffn_public_wave":public})
+        with self.assertRaises(AssertionError):split_builds(pair,release,None)
+        with self.assertRaises(AssertionError):split_builds(pair,release,dict(self.item,isa="a"*64))
+        with self.assertRaises(AssertionError):split_builds(dict(pair,other={"binary":"X"}),release,self.item)
