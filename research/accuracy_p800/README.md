@@ -1,6 +1,6 @@
 # 昆仑芯 P800 整模精度归因
 
-实验基点为 [54aa4872](https://github.com/Dan1un1u/triton-tle-lowbit-ops/commit/54aa487248797be5b281862ea83fb8459fafc0c9)，仅新增研究目录。沿用[正式交接手册](../../docs/p800-owner-quickstart.md)选择一张空闲卡、核对设备文件与物理卡、配置环境并复跑三套固定轨迹。以新目录保存 `bf16`、`w8a8`、`custom` 的结果。若设备实际发生变化，整组重做。[诊断设计](PROTOCOL.md)列出预先约定的指标和排除规则。
+实验基点为 [54aa4872](https://github.com/Dan1un1u/triton-tle-lowbit-ops/commit/54aa487248797be5b281862ea83fb8459fafc0c9)，仅新增研究目录。沿用[正式交接手册](../../docs/p800-owner-quickstart.md)选择一张空闲卡、核对设备文件与物理卡、配置环境并复跑三套固定轨迹。以新目录保存 `bf16`、`w8a8`、`custom` 的结果。同一组始终固定一张物理卡。辅助纯精度组另选空闲卡并重复各自的对照。[诊断设计](PROTOCOL.md)列出预先约定的指标和排除规则。
 
 [固定轨迹与成对消融](VALIDATION.md) · [真实激活、路由与页布局](MECHANISMS.md) · [实验记录](PROTOCOL.md)
 
@@ -29,6 +29,7 @@
 | E | 同 P | 生产指数实现、保护和归并，P127 面板数清零 |
 | F | 同 P | 原样 prefix-live-local 和混合 PV |
 | R | 同 F，独立重编 | 反向查表并改变坐标，首块对拍失败，已排除 |
+| r | 同 R，独立重编 | 限制反向查表的高端，保留 R 的完整指数表和 PyTorch 参考 |
 | T | 同 F，独立重编 | 正向查表，起点从 −20.8125 改为 −17.34375 |
 | Z | 同 E，同时采用 U 的残差与 Norm 规则 | 全部 FP16 PV，配合 U 复核是否存在交互 |
 | U | 同 F，调整 Prefill 的残差和 RMSNorm 写回 | QK 与 PV 完全保留 F，尝试减少路由翻转 |
@@ -60,11 +61,9 @@ trial A bf16 A --preheat "$run/diag" --repeat 8 --rotate 8
 for arm in X Y H O J K; do
     trial "$arm" w8a8 "$arm" --preheat "$run/diag"
 done
-for arm in N M C P V Q G I L S W; do
+for arm in N M C P V Q; do
     trial "$arm" custom "$arm" --preheat "$run/diag"
 done
-trial deq0 w8a8 h --preheat "$run/diag"
-trial deq1 w8a8 k --preheat "$run/diag"
 trial normN custom n --preheat "$run/diag"
 trial swapM custom m --preheat "$run/diag"
 trial D1 custom D --ids "$u/subset1.json"
@@ -73,7 +72,7 @@ python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
-python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,deq0,deq1,N,M,normN,swapM,C,P,V,Q,G,I,L,S,W,D1,D2}
+python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,normN,swapM,C,P,V,Q,D1,D2}
 for script in analyse decompose decision resolution; do
     python3 -B "$u/$script.py" "$run/diagnostic"
 done
@@ -83,6 +82,26 @@ done
 
 
 只需要对比整数 PV 时执行 ef、B、A、zero 以及导出和统计，导出参数只列 ef、A、B。复现诊断时保留 ef 的原始预热次序，后续专门测速时给 ef 额外指定 `--preheat "$run/diag"`。传给 export.py 的每个试验具有独立的目录和日志。若只完成 D1，删去导出命令的 D2，所有涉及 D 的模型差值自动限制到共同子集。每个试验都使用绝对路径和私有临时容器。避免在同卡并行。按 Ctrl+C 终止的试验保留原始文件，重试另起目录。
+
+## 仅做精度的附加组
+
+正式计时与独立验收均使用原卡。以下对照只测数值。选择额外空闲卡时可同时启用三张，每个进程只见一张。三个参数对应 xpu-smi 的显示序号，脚本按 PCI 查找节点，检查设备 UUID，启动前再次检查占用。若无法保留三张空闲卡，先等待资源。每次从新的目录启动，避免覆盖已有结果。以下示例依次启动三个独立进程，分别保留自己的日志。权重组先用下节的 materialized.py 验证还原摘要。题组和两张辅助卡之间的分配固定在 subset1.json 与 subset2.json。
+
+~~~bash
+bash "$u/accuracy_only.sh" "$run" a1 "$card_for_first" > "$run/a1.log" 2>&1 & pid1=$!
+bash "$u/accuracy_only.sh" "$run" a2 "$card_for_second" > "$run/a2.log" 2>&1 & pid2=$!
+bash "$u/accuracy_only.sh" "$run" aw "$card_for_weights" > "$run/aw.log" 2>&1 & pid3=$!
+wait "$pid1"
+wait "$pid2"
+wait "$pid3"
+python3 -B "$u/auxiliary_cards.py" "$run" "$run/custom"
+~~~
+
+a1 与 a2 各包含一半题目。任意一道题的八种输入表示组合都在同一张卡上测完。aw 的六组原生消融另用一张卡。主表诊断集导出后执行下列命令。仅带出三个子目录下的 export 和根目录的 auxiliary_cards.json 即可在 CPU 上复核。
+
+~~~bash
+python3 -B "$u/auxiliary.py" "$run" "$export_dir/diagnosis" "$export_dir/auxiliary"
+~~~
 
 ## 定标和舍入对照
 
@@ -123,6 +142,15 @@ python3 -B "$u/variant.py" "$run/shift" shift
     P800_MOE_SCALE_AUDIT=1 bash "$b/replay.sh" custom "$run/t0base" 9 --bf16-json "$run/bf16/results/official-hot-bf16.json"
     trial T t0base T --preheat "$run/diag"
 )
+~~~
+
+反向表保护 r 用 reverse_guard 代替 shift，使用新目录 guarded、r1base 和 r1asm，整模记录目录及处理标识改为小写 r。R 的参考不变。单独核实边界时，须在通过尾块检查后运行。
+
+~~~bash
+bash "$u/capture_early.sh" "$run/guarded" "$run/r1base" "$run/earlySafe"
+cpu endpoint.py /trial/earlyR /trial/earlySafe /trial/endpoint.json
+bash "$u/capture_early.sh" "$PWD" "$run/custom" "$run/stableProbe" "$run/D1"
+cpu stable_oracle.py /trial/stableProbe /trial/stable-check.json
 ~~~
 
 固定轨迹如需比较两个 Attention 版本，应读取两个独立目录的 device-route-verified-summary.json 中的 medians_s.candidate。同目录的 stock 是专家路由对照。
@@ -247,7 +275,7 @@ cpu hotpot_positions.py /trial/fresh-pos.json /models /trial/unseen /qa
 整套诊断完成后再输出汇总。下例中各目录都是接收者在自己的机器上重建的名称。容器路径与 CPU 函数见上文。若遇到中断，保留未完成目录，改用新目录完整重跑，并在下面的列表中只采用完整的那个目录。程序拒收没有完成标记的请求。新机器的二进制若与发布指纹不一致，先核对交接环境，不要把另一份编译产物当成本组复现。
 
 ~~~bash
-series=(A B X Y H O J K deq0 deq1 C N M normN swapM P V Q G I L S W D1 D2 ef ZU)
+series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU)
 python3 -B "$u/export.py" "$run/all" "$run/custom" "${series[@]/#/$run/}"
 cpu retrieval.py /trial/all-slots.json /models /trial/diag "${series[@]/#/\/trial\/}"
 cpu hotpot_positions.py /trial/all-pos.json /models /trial/diag /qa

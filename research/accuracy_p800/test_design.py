@@ -65,6 +65,15 @@ class TestStudy(unittest.TestCase):
         with self.assertRaises(ValueError):
             select(4,rows.replace(" 0MiB"," 1MiB"),names,nodes,reserve=0)
 
+    def test_replica_kept_separate(self):
+        from auxiliary import check_cross
+        x=dict(task="lookup",input_sha256="input",page="one",slot=1,output_sha256="left",correct=1,aux=1.)
+        y=dict(x,output_sha256="right",page="two")
+        r=check_cross({"P":{5:x}},{"P":{5:y}},"P")["P"]
+        self.assertEqual(r["differences"],dict(page=[5],tokens=[5],grade=[],aux=[]))
+        with self.assertRaises(AssertionError):
+            check_cross({"P":{5:x}},{"P":{5:dict(y,slot=3)}},"P")
+
     def test_planning(self):
         from resolution import estimate, SIZES
         import math
