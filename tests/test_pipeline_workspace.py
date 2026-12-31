@@ -122,6 +122,25 @@ class StagingTest(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 ws.mapping("chip", self.config, dict(entry, workspace=options))
 
+    def test_strict_checkout_has_no_git_metadata_inside_source(self):
+        self.config["separate_git_dir"] = True
+        self.op.write_bytes(b"v = 2\n")
+        self.commit("candidate")
+        for baseline in (True, False):
+            dest = self.base / ("reference" if baseline else "candidate")
+            proof = ws.export(self.repo, "chip", "attention", self.config, self.entry,
+                              dest, baseline=baseline)
+            src = dest / "src"
+            self.assertTrue((src / ".git").is_file())
+            self.assertEqual(ws.run(src, "rev-parse", "HEAD"), proof["staged"])
+            self.assertEqual(ws.run(src, "status", "--porcelain"), "")
+            names = {p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()}
+            self.assertEqual(names - {".git"}, set(ws.run(src, "ls-files").splitlines()))
+            self.assertEqual(Path(ws.run(src, "rev-parse", "--absolute-git-dir")).resolve(),
+                             (dest / ".stage-git").resolve())
+            ws.run(src, "worktree", "add", "-q", "--detach", dest / "ref", self.pin)
+            self.assertEqual(ws.run(dest / "ref", "rev-parse", "HEAD"), self.pin)
+
     def test_unsafe_target_and_wrong_base_are_rejected(self):
         self.config["workspace"]["maps"][""] = "../shared"
         with self.assertRaises(ValueError):

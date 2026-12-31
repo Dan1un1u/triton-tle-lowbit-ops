@@ -47,6 +47,7 @@ class PipelineTests(unittest.TestCase):
     def test_bw1000_moe_and_attention_are_independent(self):
         chip = "hygon_bw1000"
         config = app.catalog()[chip]
+        self.assertTrue(config["separate_git_dir"])
         tracks = dict(app.profiles(config))
         for track, version, status, runtime, edit in (
             ("attention", "S296", "handoff", "bb1be271", "s296/pv_wave.hip"),

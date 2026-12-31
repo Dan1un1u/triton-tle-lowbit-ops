@@ -62,7 +62,7 @@ python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-B --baseline
 python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-C
 ~~~
 
-离线复算需要 NumPy。未改源码时，B、C 的 `receipt.json` 应指向同一实测提交 `857035f8`，C 还会列出映射文件。修改后要核对 C 的 `staged`、模型实际加载对象和图重放。按各自 GUIDE.md 先跑 16 道开发题，保留独立题组用于最终验收。
+离线复算需要 NumPy。未改源码时，B、C 的 `receipt.json` 应指向同一实测提交 `857035f8`，C 还会列出映射文件。海光的两个方向均将 Git 元数据放在各自导出目录下的 `.stage-git/`，请保留整个目录。这样原版校验器能逐文件检查 `src/`。修改后要核对 C 的 `staged`、模型实际加载对象和图重放。按各自 GUIDE.md 先跑 16 道开发题，保留独立题组用于最终验收。
 
 ### 维护和恢复
 

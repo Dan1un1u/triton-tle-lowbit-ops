@@ -2,6 +2,7 @@
   "family": "gpu",
   "tp": 1,
   "layer_chunk": 8192,
+  "separate_git_dir": true,
   "attention": {
     "version": "S296",
     "status": "handoff",

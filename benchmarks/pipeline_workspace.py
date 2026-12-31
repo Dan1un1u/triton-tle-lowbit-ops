@@ -180,6 +180,13 @@ def export(root, chip, track, config, entry, dest, *, baseline=False):
                 blob = b"blob " + str(len(data)).encode() + b"\0" + data
                 if hashlib.sha1(blob).hexdigest() != content.get(name):
                     raise ValueError(f"source did not enter Git tree: {name}")
+        if config.get("separate_git_dir"):
+            # The pinned checkout verifier expects a worktree with a .git file.
+            # Keep all metadata private to this export, even after out.rename().
+            (tree / ".git").rename(out / ".stage-git")
+            (tree / ".git").write_bytes(b"gitdir: ../.stage-git\n")
+            if run(tree, "rev-parse", "HEAD") != staged or run(tree, "status", "--porcelain"):
+                raise ValueError("separating Git metadata changed the staged checkout")
         guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
         (out / "GUIDE.md").write_bytes(guide)
         receipt = dict(chip=chip, track=track, mode="baseline" if baseline else "candidate",
