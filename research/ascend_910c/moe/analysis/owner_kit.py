@@ -95,7 +95,7 @@ def assemble(dest,*,candidate=False,orbit=None):
     if receipt.is_file():
         job=json.loads(receipt.read_bytes())
         if (job.get("chip"),job.get("track"))==("ascend_910c","moe") and candidate!=(job["mode"]=="candidate"):
-            raise ValueError("The kit must match the staged mode. Use python3 ../run.py OUTPUT.")
+            raise ValueError("The kit must match the staged mode. Use python3 ../run.py pack OUTPUT.")
     overlay=module()
     if dest.exists() or dest.is_symlink():
         raise FileExistsError("choose a fresh kit path")

@@ -63,6 +63,22 @@ class MemberTests(unittest.TestCase):
         job.update(chip="kunlun_p800", launcher="p800/replay.sh")
         self.assertEqual(member.command(job, ["tail", "timing", "/d"]), ["bash", "p800/tail.sh", "timing", "/d"])
 
+    def test_moe_stale_command_directs_member_to_pack(self):
+        rel = Path("research/ascend_910c/moe/analysis/owner_kit.py")
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            script = folder / "src" / rel
+            script.parent.mkdir(parents=True)
+            script.write_bytes((ROOT / rel).read_bytes())
+            receipt = dict(chip="ascend_910c", track="moe", mode="candidate")
+            (folder / "receipt.json").write_text(json.dumps(receipt), encoding="utf8")
+            target = folder / "kit.tgz"
+            proc = subprocess.run([sys.executable, "-B", str(script), str(target)],
+                                  capture_output=True, text=True)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("../run.py pack OUTPUT", proc.stderr)
+            self.assertFalse(target.exists())
+
     def test_p800_joins_by_physical_address(self):
         table = "| 7 P800 OAM N/A | 00000000:2A:00.0 N/A |\n| 0 P800 OAM N/A | 00000000:03:00.0 N/A |"
         listing = "XPU 0: P800 OAM (UUID: first)\nXPU 7: P800 OAM (UUID: selected)"
