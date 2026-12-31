@@ -167,6 +167,8 @@ def commands(a):
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError("Run with assertions for device and development checks")
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage",choices=STAGES)
     for key in ("ref-src","reference","workspace","cases"):

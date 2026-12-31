@@ -48,9 +48,13 @@ def contrast(ref, data):
     return result
 
 
-def control(folder, name):
-    raw = q.collect(folder)[0]
+def control(folder, name, paired=None):
+    raw, _, image, source = q.collect(folder)
     assert raw["arm"] == name
+    if paired:
+        assert image == paired[2]
+        for filename in ("pv_common.py", "pv_official.py"):
+            assert source[filename] == paired[3][filename]
     return keyed(list(q.development(raw).values()))
 
 
@@ -64,16 +68,19 @@ def summarize(native, pair, bf16=None):
     assert plan == verified
     baseline, method = runs
     assert baseline == "s296" and method not in ("native", "bf16", baseline)
+    paired = q.collect(pair)
     selected = {}
     for name, folder in (("native", native), ("bf16", bf16)):
         if folder is None:
             continue
-        selected[name] = control(folder, name)
+        selected[name] = control(folder, name, paired)
     for name, model in runs.items():
         devpanel.review(model)
         assert not model.get("independent")
         selected[name] = keyed(model["samples"])
     return dict(split="development16", timing_eligible=False, independent=False, candidate=method,
+                bf16_receipt=q.sha(bf16/"requests.json") if bf16 else None,
+                reader=paired[3]["pv_common.py"], image=paired[2],
                 source=plan["study"]["source"], pair_receipt=q.sha(pair/"requests.json"),
                 control_receipt=q.sha(native/"requests.json"), denominator=16,
                 compared_to_native={k: contrast(selected["native"], v) for k, v in selected.items()},
