@@ -70,14 +70,20 @@ def check_calls(p,protect):
 
 
 def points(rows,mask):
+    from pv_accuracy import protected_at, window
+
     errors=[]
     fp=[]
     for index,p in rows:
         check_calls(p,mask)
-        assert set(p['scan'])==set(CONTEXTS)
+        early = window(p["variant"])
+        assert set(p['scan']) == set(p['used']) == set(CONTEXTS)
+        assert set(p['fp_scan']) == set(p['fp_used']) == {'8192', *CONTEXTS}
         for c in ('8192',*CONTEXTS):
-            expected=list(range(48)) if c=='8192' else mask
-            assert p['fp_used'][c]==expected and len(p['fp_scan'][c])==len(expected)
+            # The request mask only describes the permanent guards. The 16K
+            # block can additionally delay layers 0–12 until the 24K block.
+            expected = protected_at(mask, int(c), early)
+            assert p['fp_used'][c] == expected and len(p['fp_scan'][c]) == len(expected)
             for layer,(e,n) in zip(expected,p['fp_scan'][c]):
                 assert math.isfinite(e) and math.isfinite(n) and e>=0 and n>0
                 fp.append((index,layer,int(c),e,n,math.sqrt(e/n)))

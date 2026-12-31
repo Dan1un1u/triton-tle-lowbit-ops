@@ -160,6 +160,62 @@ class BindingTests(unittest.TestCase):
         self.assertTrue(pv["matched"])
         self.assertEqual(Counter(e[0] for e in events), {"float": 192})
 
+    def scan_record(self, name):
+        record, _ = self.simulate(name)
+        row = json.loads(json.dumps(record))
+        # Encode the layer in the numerator to catch a misplaced FP16 value.
+        for prefix in ("", "fp_"):
+            row[prefix + "scan"] = {
+                ctx: [[layer + 1., 1.e6] for layer in layers]
+                for ctx, layers in row[prefix + "used"].items()
+            }
+        return row
+
+    def points(self, row):
+        # The runner normally supplies the archived input list and CLI helpers.
+        # Exercise the actual CPU reducer without staging or installing NumPy.
+        modules = {"audit": SimpleNamespace(read=None), "pv_accuracy": policy,
+                   "stats": SimpleNamespace(STRATA={}, DRAWS=0, SEED=0, interval=None, validate=None),
+                   "verify_stage": SimpleNamespace(check_graph_samples=None), "numpy": SimpleNamespace()}
+        with patch.dict(sys.modules, modules), patch.object(Path, "read_text", return_value=""):
+            analysis = load("scan_analysis", WORK / "adaptive_analysis.py")
+            return analysis.points([(7, row)], [4, 14, 45])
+
+    def test_scan_reduces_192_layer_chunks_with_their_actual_protection(self):
+        for name in (VARIANTS["crestfront"], VARIANTS["front"], VARIANTS["crest"], BASE):
+            with self.subTest(name=name):
+                row = self.scan_record(name)
+                early = name in (VARIANTS["front"], VARIANTS["crestfront"])
+                row["fp_scan"]["16384"][-1] = [100., 1.e6]
+                summary = self.points(row)
+                self.assertEqual(summary["full"]["n"], 192)
+                self.assertEqual(summary["active"]["n"], 123 if early else 135)
+                self.assertEqual(summary["floating"]["n"], 69 if early else 57)
+                self.assertEqual(summary["floating"]["worst"], [7, 45, 16384])
+                self.assertEqual(summary["layers"][12]["n"], 2 if early else 3)
+                self.assertEqual(summary["layers"][13]["n"], 3)
+                self.assertNotIn(4, summary["layers"])
+
+    def test_scan_rejects_swapped_16k_layers_and_malformed_norms(self):
+        row = self.scan_record(VARIANTS["crestfront"])
+        wrong = deepcopy(row)
+        wrong["fp_used"]["16384"][12] = 13
+        wrong["used"]["16384"][0] = 12
+        with self.assertRaises(AssertionError):
+            self.points(wrong)
+        for key in ("fp_scan", "scan"):
+            for defect in ("short", "extra", "nan"):
+                with self.subTest(key=key, defect=defect):
+                    wrong = deepcopy(row)
+                    if defect == "short":
+                        wrong[key]["16384"].pop()
+                    elif defect == "extra":
+                        wrong[key]["40960"] = []
+                    else:
+                        wrong[key]["16384"][0][0] = float("nan")
+                    with self.assertRaises(AssertionError):
+                        self.points(wrong)
+
     def test_wrong_layers_are_rejected_even_if_counts_match(self):
         pv, _ = self.simulate(VARIANTS["crestfront"])
         for key in ("used", "fp_used", "zero_center", "v_range16"):
