@@ -15,5 +15,12 @@
   },
   "moe": {
     "status": "in_progress"
+  },
+  "workspace": {
+    "runtime": "ed05bdd3b48c59645df1b6617b08fba667395278",
+    "directory": "r44",
+    "maps": {
+      "": "research/s5000_pv"
+    }
   }
 }

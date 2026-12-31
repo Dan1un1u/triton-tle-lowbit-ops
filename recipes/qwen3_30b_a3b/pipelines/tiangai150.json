@@ -24,5 +24,15 @@
   "moe": {
     "use": "attention",
     "edit": "research/mlp_t150/mlp_kernels.py"
+  },
+  "workspace": {
+    "runtime": "6599299fcdacbd896ddabbf7947c4d694e25f666",
+    "directory": "cols3x4",
+    "maps": {
+      "moe": "research/mlp_t150",
+      "attention": "research/pv_quant",
+      "qwen3_int8": "qwen3_int8",
+      "portable": "portable"
+    }
   }
 }

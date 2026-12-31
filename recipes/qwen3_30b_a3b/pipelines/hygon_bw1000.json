@@ -20,5 +20,12 @@
   },
   "moe": {
     "status": "in_progress"
+  },
+  "workspace": {
+    "runtime": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+    "directory": "s296",
+    "maps": {
+      "": "research/bw1000_pv"
+    }
   }
 }
