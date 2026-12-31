@@ -8,7 +8,14 @@ root=$(realpath -e "$1")
 slot=$2
 index=$3
 completed_root=''
-if [[ $# == 4 ]]; then completed_root=$(realpath -e "$4"); fi
+resume=0
+if [[ $# == 4 ]]; then
+    if [[ "$4" == --resume ]]; then
+        resume=1
+    else
+        completed_root=$(realpath -e "$4")
+    fi
+fi
 python3 -B "$u/dev_panel.py"
 case "$slot" in
     a1) arms=(P V Q G I L S W); ids=("$u/dev24a.json") ;;
@@ -18,7 +25,12 @@ case "$slot" in
 esac
 mkdir -p "$root/light"
 target="$root/light/$slot"
-mkdir "$target"
+if ((resume)); then
+    test -d "$target/anchor"
+    test ! -e "$target/export"
+else
+    mkdir "$target"
+fi
 export P800_TIMEOUT_SECONDS=22000
 primary=$P800_UUID
 bind_aux() {
@@ -34,7 +46,36 @@ bind_aux() {
 expected=
 bind_aux
 echo STEP-prepare-"$slot"
-if [[ -z "$completed_root" ]]; then
+if ((resume)); then
+    # Resume only at trial boundaries, on the original card. Partial results,
+    # stale logs and an unverified anchor must never turn into valid evidence.
+    python3 -B - "$u" "$target" "$slot" "$root/diag" "${arms[@]}" <<'PY'
+from hashlib import sha256
+import os,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from auxiliary_cards import check,load
+from dev_panel import ids
+dest,slot,panel=Path(sys.argv[2]),sys.argv[3],Path(sys.argv[4])
+uuid=check(dest/"anchor")
+assert __debug__ and uuid==os.environ["P800_UUID"]
+for arm in sys.argv[5:]:
+    path=dest/(slot+arm)
+    log=path.with_suffix(".log")
+    if not os.path.lexists(path):
+        assert not os.path.lexists(log),arm
+        continue
+    d=load(path/"results/study.json")
+    c=d["config"]
+    assert d["completed"] and d["device_uuid"]==uuid and log.is_file(),arm
+    assert c["arms"]==arm and c["panel"]=="diagnostic" and c["pages"]
+    assert c["dataset"]==sha256((panel/"manifest.json").read_bytes()).hexdigest()
+    allowed=set(ids(slot))
+    assert not (c["repeat"] or c["rotate"])
+    assert len(d["samples"])==len(c["indices"]) and len(d["preheat"])==8
+    assert allowed<=set(c["indices"]) if path.is_symlink() else ids(slot)==c["indices"]
+PY
+elif [[ -z "$completed_root" ]]; then
     bash "$b/replay.sh" prepare "$target/anchor" >"$target/build.log" 2>&1
     bash "$b/tail.sh" timing "$target/anchor" >"$target/check.log" 2>&1
 else
@@ -66,7 +107,7 @@ fi
 echo STEP-verified-"$slot"
 paths=()
 for arm in "${arms[@]}"; do
-    if [[ -L "$target/$slot$arm" ]]; then
+    if [[ -L "$target/$slot$arm" || ( "$resume" == 1 && -d "$target/$slot$arm" ) ]]; then
         paths+=("$target/$slot$arm")
         continue
     fi
