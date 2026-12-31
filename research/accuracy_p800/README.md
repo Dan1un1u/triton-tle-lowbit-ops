@@ -293,11 +293,14 @@ python3 -B "$u/package_results.py" "$run/confirm" "$run/fresh-slots.json" "$expo
     --support "$run/fresh-pos.json" --diagnosis "$export_dir/diagnosis"
 ~~~
 
-仓库内记录可在装有 NumPy 的普通 CPU 上复核，无需私有权重。建议在仓库根目录执行以下两条命令。
+仓库内记录可在装有 NumPy 的普通 CPU 上复核，无需私有权重。在仓库根目录执行以下命令。最后一条生成离线逐题报告，输出路径可改成任意现有个人目录下的文件名。
 
 ~~~bash
 python3 -B -m unittest discover -s research/accuracy_p800 -p 'test*.py'
 python3 -B research/accuracy_p800/audit.py
+python3 -B research/accuracy_p800/explore.py "$run/accuracy-p800.html"
 ~~~
+
+报告默认展示 F → E，即关闭整数 PV。相反方向的结果见明细。报告里的首处分叉按第一个 token 为 1 编号，CSV 的 first 列从 0 开始。诊断组可同时查看换页后得失和原页重跑。换页与跨卡复核均不提供正式速度。
 
 离线脚本重算逐题翻转、分层置信区间、各组等权贡献、成对时钟差、任务分项和完整表格。它能发现归档内部矛盾，不能替代真实设备复跑。试验会用到的输入与生成输出只保存在个人目录。受控重放产生的中间张量不应放入 Git。

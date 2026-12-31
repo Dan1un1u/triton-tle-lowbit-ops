@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>昆仑芯 P800 · 精度归因</title>
+<style>
+:root{color-scheme:light dark;--paper:Canvas;--ink:CanvasText;--rule:color-mix(in srgb,var(--ink) 16%,transparent);--muted:color-mix(in srgb,var(--ink) 69%,var(--paper));--soft:color-mix(in srgb,var(--ink) 4%,var(--paper));--gain:light-dark(#006648,#74deb2);--loss:light-dark(#a33724,#ffac98);--blue:light-dark(#245496,#9cc2ff);--tint:color-mix(in srgb,var(--blue) 7%,var(--paper))}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1050px;margin:auto;padding:28px clamp(14px,4vw,42px)}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,3.4vw,31px);letter-spacing:.03em;font-weight:650}h2{font-size:18px;margin:24px 0 7px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.minor,small{font-size:13px;color:var(--muted)}
+strong{font-weight:650}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin:20px 0 16px}
+label{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:14px}
+select{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px;max-width:100%}
+#focus{border-top:2px solid var(--blue);padding:14px 0 0}
+#main-delta{font-size:27px;font-weight:650;letter-spacing:-.02em}#main-note{color:var(--muted)}
+.up{color:var(--gain)}.down{color:var(--loss)}
+.pair{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 14px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0 9px}
+th,td{padding:8px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--rule)}
+th{text-align:right;font-weight:500;color:var(--muted);font-size:13px}
+th:first-child,td:first-child{text-align:left;padding-left:3px}
+th:last-child,td:last-child{padding-right:3px}
+tbody tr:hover{background:var(--soft)}
+.key{background:var(--tint)}
+.num{text-align:right}
+.emfield{min-width:166px;width:28%}
+.track{position:relative;height:18px;width:100%}
+.track::before{content:"";position:absolute;left:50%;height:100%;border-left:1px dashed var(--muted)}
+.interval{position:absolute;top:8px;height:2px;background:currentColor}
+.estimate{position:absolute;top:4px;width:10px;height:10px;border-radius:50%;transform:translateX(-50%);background:currentColor}
+.axis{display:flex;justify-content:space-between;font-size:11px;font-weight:400}
+#counts{font-weight:500}#rows td:nth-child(n+3),#rows th:nth-child(n+3){text-align:center}
+.legend{display:flex;gap:3px 16px;flex-wrap:wrap;margin-top:7px}
+footer{border-top:1px solid var(--rule);padding:14px 0;margin-top:20px}
+details{margin:12px 0}summary{color:var(--blue);font-weight:500;font-size:14px}
+@media(max-width:640px){main{padding-top:16px}body{font-size:14px}th,td{font-size:13px;padding:7px 6px}select{min-height:44px}h2{font-size:16px}.emfield{display:none}.controls{gap:6px}}
+@media(max-width:640px){
+ #effect,#effect tbody,#effect thead{display:block}
+ #effect tr{display:grid;grid-template-columns:1.45fr 1.04fr 1.04fr .45fr .45fr 1fr;border-bottom:1px solid var(--rule)}
+ #effect th,#effect td{padding:6px 0;border:0;font-size:12px}
+ #effect th:last-child{display:none}
+ #effect td:last-child{grid-column:1/-1;padding:0 0 6px 0;color:var(--muted)}
+ #effect td:last-child::before{content:"95% 区间　"}
+}
+@media print{main{max-width:none;padding:0}.scroll{overflow:visible}tr{break-inside:avoid}h2{break-after:avoid}table,td,th{font-size:11px}}
+</style>
+</head>
+<body>
+<main id="p800-accuracy">
+<header><div><h1>昆仑芯 P800 · 精度归因</h1><p class="minor">Qwen3-30B-A3B-Instruct-2507</p></div>
+<p class="minor">单卡 TP=1　32K 输入　8K 分块　128 输出<br>vLLM　FULL_DECODE_ONLY　并发 1</p></header>
+<div class="controls">
+<label>样本<select id="split"></select></label>
+<label>对照<select id="pair"></select></label>
+</div>
+<div id="focus" aria-live="polite">
+<div class="pair"><span id="main-delta"></span><span id="main-note"></span></div>
+<p id="meaning"></p>
+</div>
+<div class="scroll">
+<table id="effect" aria-label="精度变化和不确定性"></table>
+</div>
+<p class="minor">宏平均 EM 给三个任务各三分之一权重。变化按右侧减左侧计算，单位为百分点。区间按任务分层、同题配对重采样 20,000 次。</p>
+<section id="perf">
+<h2>同卡自然生成时延</h2>
+<div class="scroll"><table id="speed" aria-label="各方案整模性能"></table></div>
+<p id="cost"></p>
+<p class="minor">时延为新题组的逐题算术平均。E/F 和 Z/U 各自在同一进程交替，其他方案在同卡分时运行。</p>
+</section>
+<section>
+<h2>逐题看得失</h2>
+<div class="controls">
+<label>变化<select id="outcome"></select></label>
+<label>任务<select id="task"><option value="-1">全部任务</option><option value="0">HotpotQA</option><option value="1">SQuAD</option><option value="2">检索</option></select></label>
+<span id="counts" aria-live="polite"></span>
+</div>
+<p id="page-note" class="minor"></p>
+<div class="scroll"><table id="rows" aria-label="匿名题目翻转"></table></div>
+<p class="minor">题号沿用各自题组的 0 起始索引。首处分叉指两条轨迹首个不同的生成 token，位置从 1 开始。换页列仅用于开发集 E、F 的对照。</p>
+<div class="legend minor"><span>A　官方 BF16</span><span>B　原生 W8A8</span><span>E　自研 FP16 PV</span><span>F　自研混合 PV</span><span>Z / U　分别在 E / F 上调整归一化</span></div>
+</section>
+<footer class="minor">同一题在不同配置、不同页位置重复运行，仍只算一道独立题。额外干预用于解释误差。这里的 EM 不代表算子同合同相对 L2。</footer>
+</main>
+<script id="dataset" type="application/json">__PANEL_DATA__</script>
+<script>
+(() => {
+"use strict";
+const by=id=>document.getElementById(id);
+const data=JSON.parse(by("dataset").textContent);
+const groups=["HotpotQA","SQuAD","检索"];
+const names={
+ FE:["F → E　关闭 INT8 PV","只将允许 P127 的区域表清零。其余 QK、指数、物理页、归并及保护规则保持一致。"],
+ BF:["B → F　接入自研路径","替换自研投影、专家、归一化、分页 Attention 与 Decode。"],
+ AB:["A → B　官方 W8A8","从官方浮点切换到原生 W8A8。两边都使用厂商浮点 Attention。"],
+ AF:["A → F　从浮点到自研","官方 BF16 与当前自研混合 PV 的总变化。"],
+ BE:["B → E　接入全浮点 PV 版","原生 W8A8 切到自研，保留 INT8 QK，PV 全部使用 FP16。"],
+ AE:["A → E　从浮点到全浮点 PV 版","从官方 BF16 到自研 INT8 QK 及 FP16 PV。"],
+ FU:["F → U　调整残差归一化","保持混合 PV，只对齐 Prefill 带残差 RMSNorm 的舍入和归一化。"],
+ EZ:["E → Z　调整残差归一化","保持全 FP16 PV，只对齐 Prefill 带残差 RMSNorm 的舍入和归一化。"],
+ UZ:["U → Z　调整归一化后关闭 INT8 PV","两边都启用残差归一化调整，只关闭整数 PV 区域。"],
+ BC:["B → C　替换 Attention 以外的路径","两边保留官方浮点 Attention，观察其他模块的合计变化。"],
+ CP:["C → P　替换 Decode","保持厂商浮点 Prefill，改用自研 Decode 及其缓存。"],
+ PV:["P → V　写入和恢复 V","厂商浮点 Prefill 只把 V 换为自研缓存的恢复值。"],
+ VQ:["V → Q　再量化 Q/K 输入","量化再恢复 Q/K，厂商仍用浮点矩阵乘。这一组只用来观察输入表示。"],
+ QD:["Q → D　分段稳定浮点计算","切到实际整数 QK 和分段稳定指数，PV 改用 FP16。分块及计算精度也改变。"],
+ DE:["D → E　恢复生产 Softmax","同时改变写回、分块、定标、指数、归一化及保护。该差异不能全归给 exp。"],
+ FT:["F → T　平移指数表","保留相同的 INT8 QK 和混合 PV，平移正向查表坐标。"],
+ BN:["B → N　替换外围路径","保留官方投影、专家及 Attention，替换其余逻辑。"],
+ Nn:["N → n　仅调整残差归一化","保留官方投影、专家和 Attention，切换自研 Prefill 归一化的舍入。"],
+ MC:["M → C　替换专家","保留自研投影和厂商浮点 Attention，切到自研专家。"]
+};
+const labels={A:"官方 BF16",B:"原生 W8A8",E:"全 FP16 PV",F:"混合 PV",Z:"E 加归一化调整",U:"F 加归一化调整"};
+const pct=x=>(x*100).toFixed(2)+"%";
+const pp=x=>(x>1e-9?"+":"")+(Math.abs(x)<1e-9?"0.00":(100*x).toFixed(2));
+const ci=range=>"["+range.map(pp).join(", ")+"]";
+const kind=x=>x>1e-9?"up":x<-1e-9?"down":"";
+function putOptions(menu,options){
+ const last=menu.value;
+ menu.replaceChildren(...options.map(([k,label])=>new Option(label,k)));
+ if(options.some(r=>r[0]===last)) menu.value=last;
+}
+function table(element,col,lines){
+ const hdr=document.createElement("thead"),body=document.createElement("tbody");
+ const tr=hdr.insertRow();
+ for(const label of col){
+   const th=document.createElement("th");th.scope="col";
+   if(label instanceof Node){th.className="emfield";th.append(label)}else th.textContent=label;
+   tr.append(th);
+ }
+ lines.forEach(({row,mark=false},n)=>{
+   const r=body.insertRow();if(mark)r.className="key";
+   row.forEach(z=>{
+     const td=r.insertCell();
+     if(z instanceof Node){td.className="emfield";td.append(z)}
+     else if(Array.isArray(z)){td.className=z[1];td.textContent=z[0]}
+     else td.textContent=z;
+   });
+ });
+ element.replaceChildren(hdr,body);
+}
+function interval(d,lo,hi,cap){
+ const pos=x=>(x/cap+1)*50+"%";
+ const p=document.createElement("div");p.className="track "+kind(d);
+ p.setAttribute("aria-hidden","true");
+ const l=document.createElement("i");l.className="interval";l.style.left=pos(lo);
+ l.style.width=((hi-lo)*50/cap)+"%";
+ const dot=document.createElement("i");dot.className="estimate";dot.style.left=pos(d);
+ p.append(l,dot);return p;
+}
+function draw(){
+ const select=by("split").value, block=data[select],edge=by("pair").value;
+ const [a,b]=edge,r=block.arms[edge], [l,h,d,c]=r.main;
+ by("main-delta").textContent=pp(d)+" 个百分点";
+ by("main-delta").className=kind(d);
+ by("main-note").textContent="宏平均 EM　"+pct(l)+" → "+pct(h)+"　95% 区间 "+ci(c);
+ by("meaning").textContent=names[edge][1];
+ const cap=Math.max(.01,Math.ceil(100*Math.max(...[...c,...r.tasks.flatMap(q=>q[6])].map(Math.abs)))/100);
+ const axis=document.createElement("span");axis.className="axis";
+ for(const label of [pp(-cap),"0",pp(cap)]){const x=document.createElement("span");x.textContent=label;axis.append(x)}
+ let won=0,lost=0;
+ const taskrows=r.tasks.map(([x,y,loss,gain,n,delta,span],j)=>{
+   won+=gain;lost+=loss;
+   return {row:[groups[j],x+"/"+n,y+"/"+n,gain,loss,[pp(delta),kind(delta)],interval(delta,...span,cap),ci(span)]};
+ });
+ taskrows.unshift({mark:true,row:["宏平均",pct(l),pct(h),won,lost,[pp(d),kind(d)],interval(d,...c,cap),ci(c)]});
+ table(by("effect"),["任务",a,b,"得","失","变化",axis,"95% 区间"],taskrows);
+ by("perf").hidden=select!=="fresh";
+ if(select==="fresh"){
+   const means=block.means;
+   table(by("speed"),["方案","EM","Prefill ms","Decode ms","整请求 ms","相对 A"],Object.entries(means).map(([code,x])=>
+     ({mark:edge.includes(code),row:[code+"　"+labels[code],pct(x.em),...x.time.map(v=>v.toFixed(2)),(means.A.time[2]/x.time[2]).toFixed(3)+"×"]})));
+   const [ms,frac,band]=block.cost;
+   by("cost").textContent="关闭整数 PV，整请求变化 "+(ms>0?"+":"")+ms.toFixed(2)+" ms（"+pp(frac)+"%），配对 95% 区间 "+ci(band)+"%。";
+ }
+ const choices=[["flip","正误改变"],["gain","新答对"],["loss","新答错"]];
+ const show=select==="diag" && edge==="FE" && "shifted" in block;
+ if(show)choices.push(["rot","换页后正误不同"],["interact","开关效果受页序影响"]);
+ putOptions(by("outcome"),choices);
+ by("page-note").textContent=show?"重新启动并将题目平移一个物理页相位后，关闭整数 PV 的宏平均变化为 "+pp(block.shifted)+" 个百分点。两种页序都保持同题同页对照。":"";
+ showCases();
+}
+function showCases(){
+ const edge=by("pair").value, block=data[by("split").value], [a,b]=edge;
+ const phase=by("split").value==="diag" && edge==="FE" && "shifted" in block;
+ const condition=by("outcome").value,t=Number(by("task").value);
+ function effect(label){return label[1]-label[0]}
+ function result(v){return v==="1"?"对":"错"}
+ function state(v){return [result(v[0])+" → "+result(v[1]),kind(effect(v))]}
+ const changes=block.arms[edge].cases.filter(([i,task,bits,ab,fork,live,p])=>{
+   if(t!==-1 && task!==t)return false;
+   const e=effect(ab);
+   if(condition==="rot")return p[2]!==p[3];
+   if(condition==="interact")return effect(p.slice(2))!==effect(p);
+   return condition==="gain"?e>0:condition==="loss"?e<0:e!==0;
+ });
+ const header=["题号","任务",a+" → "+b,"首处分叉","A","B","E","F"];
+ if(phase)header.push("重复原页","换页 F → E");
+ by("counts").textContent=changes.length+" 题";
+ table(by("rows"),header,changes.map(([i,d,bits,ab,fork,live,p])=>{
+   const row=[i,groups[d],state(ab),fork<0?"相同":live?fork+1:"仅 EOS 后",...Array.from(bits,result)];
+   if(phase)row.push(state(p),state(p.slice(2)));
+   return {row};
+ }));
+}
+function selectGroup(){
+ const block=data[by("split").value];
+ putOptions(by("pair"),Object.keys(block.arms).map(k=>[k,names[k][0]]));
+ draw();
+}
+putOptions(by("split"),Object.entries(data).map(([id,block])=>[id,(id==="fresh"?"独立验收":"开发诊断")+" · "+block.n+" 题"]));
+by("split").addEventListener("change",selectGroup);
+by("pair").addEventListener("change",draw);
+by("task").addEventListener("change",showCases);
+by("outcome").addEventListener("change",showCases);
+selectGroup();
+})();
+</script>
+</body>
+</html>
