@@ -68,7 +68,7 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 **进入主线与成为默认版本分开判断。** 可复验且关闭时不影响既有流程的工具、参考和候选可分别合入。默认晋级要由第二人在干净目录复跑，确认收益稳定、未破坏已有正确性和性能边界、可退回上一版本。明确的速度、质量或显存取舍先列两端代价、保留开关，由 Leader 记录决定。只有固定轨迹数据、实际命中不明或精度失败时，不能晋级。不能将候选耗时填作正式验收结果。
 
-[自动检查](../.github/workflows/pipeline-contracts.yml)核对目录、入口、提交和恢复行为。设备和模型证据由评审人核对。[PR 模板](../.github/pull_request_template.md)随变更提交。遇到回归时先回到前一已验证版本，记录触发条件，另提修复或 revert PR，保留旧证据。
+[自动检查](../.github/workflows/pipeline-contracts.yml)核对目录、入口、提交和恢复行为，检查 PR 是否意外带入已登记的独立交接历史。设备和模型证据由评审人核对。[PR 模板](../.github/pull_request_template.md)随变更提交。遇到回归时先回到前一已验证版本，记录触发条件，另提修复或 revert PR，保留旧证据。
 
 ### 公共算子优化的五芯 A/B
 
@@ -108,4 +108,4 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 ## 机动成员的工作
 
-机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。新芯片到位后，先用当前 Qwen3 W8A8 的小输入检查走通编译和对拍，再按 [分平台运行说明](../src/lowbit_ops/integrations/vllm/README.md) 复跑模型。
+机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。新芯片到位后，先用当前 Qwen3 W8A8 的小输入检查走通编译和对拍，再按[五芯整模入口](integration-start.md)复跑模型。

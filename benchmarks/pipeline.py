@@ -132,10 +132,48 @@ def prepare(entry, dest, branch):
     print(f"guide     {dest / entry['guide']}")
 
 
+def is_ancestor(older, newer):
+    proc = subprocess.run(["git", "merge-base", "--is-ancestor", older, newer], cwd=ROOT,
+                          stderr=subprocess.PIPE, text=True)
+    if proc.returncode not in (0, 1):
+        raise ValueError(proc.stderr.strip())
+    return proc.returncode == 0
+
+
+def review_range(base, head, configs):
+    """Check provenance, not an arbitrary line-count threshold or forced daily sync."""
+    base, head = (git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
+                  for ref in (base, head))
+    fork = git("merge-base", base, head)
+    print(f"base={base[:12]} candidate={head[:12]} common={fork[:12]}")
+    print(git("diff", "--shortstat", fork, head))
+    seen = set()
+    for chip, config in configs.items():
+        for track, profile in profiles(config):
+            commit = profile.get("commit")
+            if not commit or commit in seen or profile["status"] == "main":
+                continue
+            seen.add(commit)
+            if profile["status"] == "local":
+                # A fork without the private experiment still checks all published releases.
+                if subprocess.run(["git", "cat-file", "-e", commit+"^{commit}"], cwd=ROOT,
+                                  stderr=subprocess.DEVNULL).returncode:
+                    continue
+            if not is_ancestor(commit, base) and is_ancestor(commit, head):
+                raise ValueError(
+                    f"proposed history includes the {chip}/{track} snapshot {commit[:12]}. "
+                    "Keep the original branch, port the delta to a branch from main. "
+                    "See CONTRIBUTING.md."
+                )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("list")
+    pr = sub.add_parser("pr", help="detect accidental merges of standalone research histories")
+    pr.add_argument("--base", required=True, help="target branch or SHA")
+    pr.add_argument("--head", default="HEAD", help="candidate branch or SHA")
     check = sub.add_parser("check")
     check.add_argument("--git", action="store_true", help="verify tracked releases in full history")
     check.add_argument("--local", action="store_true", help="also verify leader-only experiments")
@@ -148,6 +186,9 @@ def main():
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()
     configs = catalog()
+    if args.action == "pr":
+        review_range(args.base, args.head, configs)
+        return
     if args.action in ("list", "check"):
         for chip, config in configs.items():
             for track, entry in profiles(config):

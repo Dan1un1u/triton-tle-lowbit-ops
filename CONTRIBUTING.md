@@ -43,6 +43,8 @@ git fetch upstream
 git status -sb
 git log --oneline HEAD..upstream/main
 git diff --name-status HEAD...upstream/main
+# 从带有新入口的主线工作树运行，可用 --head 指定另一条已取回的候选分支
+python benchmarks/pipeline.py pr --base upstream/main --head HEAD
 # 确实需要同步时，在干净的个人短分支执行
 git merge upstream/main
 ~~~
@@ -82,4 +84,5 @@ cd "../$me-moe-pr"
 - 如果主线已有对应实现，按依赖顺序只挑必要提交，例如 `git cherry-pick -x "$one_commit"`。确认 diff 只包含预期文件。
 - 如果主线尚缺上游实现，先交基线适配或入口登记 PR，再移植候选。旧路径与主线分歧很大时，按模块迁移并在 PR 中标注原提交，禁止把旧目录整体覆盖到主线。
 - 迁移后从新目录复跑。至少区分原交接 A、原研究 B 和待合入 C。B 与 C 对齐后，再用 C 对 A 报收益。若 C 另有依赖改动，单列差异。主线仅收录外部复现点时，先确保提交及依赖能从**主仓库**取得。
+- 在主线目录用 `python benchmarks/pipeline.py pr --base upstream/main --head 候选分支` 检查 Git 历史。命中尚未进入主线的独立交接提交时，保持原分支不动，按上述步骤只迁移增量。检查只识别登记过的提交，仍须人工核对实际文件和运行路径。
 - 旧 handoff 不随版本晋级移动。需要改默认实现时，独立提交切换和回退方法。在新的检出上验证后由 Leader 发布新标签；修复历史记录时保留旧标签和失效原因。

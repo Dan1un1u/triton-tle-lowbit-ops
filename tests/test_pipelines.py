@@ -90,6 +90,28 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual((root / "entry").read_bytes(), b"my changes")
             self.assertEqual(app.git("rev-parse", "HEAD"), before)
 
+    def test_release_history_and_ported_delta(self):
+        with self.fixture() as (root, entry):
+            # The same file can be ported without making a release commit an ancestor.
+            def commit(text, message):
+                (root / "entry").write_bytes(text)
+                app.git("add", "entry")
+                app.git("-c", "user.email=test@example.invalid", "-c", "user.name=test",
+                        "-c", "commit.gpgsign=false", "commit", "-qm", message)
+                return app.git("rev-parse", "HEAD")
+
+            base = entry["commit"]
+            pin = commit(b"version\n", "old release")
+            config = dict(family="gpu", tp=1, layer_chunk=8192,
+                          attention=dict(entry, commit=pin), moe={"status": "in_progress"})
+            head = commit(b"candidate\n", "trial")
+            with self.assertRaisesRegex(ValueError, "port the delta"):
+                app.review_range(base, head, {"test": config})
+            app.git("switch", "--detach", base)
+            ported = commit(b"candidate\n", "port only")
+            app.review_range(base, ported, {"test": config})
+            app.review_range(pin, head, {"test": config})
+
     def test_missing_or_unsafe_checkout(self):
         with self.fixture() as (root, entry):
             dest = root.parent / "unused"
