@@ -7,12 +7,24 @@ from uninstrumented graphs, not the sum of profiling passes.
 """
 import argparse
 import json
+from math import fsum
 from pathlib import Path
 from statistics import fmean
 
 from flow import R,D,H,MIB,tensor
 
 SELECTION=("p_u1","p_top8","p_issue","p_duet")
+
+# These four archived ledgers were reduced on the analysis host with
+# compensated summation. New ledgers are reduced on the worker. Distinguish
+# the aggregation provenance using its pinned revision, never a comparison
+# against the value to be verified.
+COMPENSATED_STUDIES = frozenset({
+    "117faadb6333591aef5cc00f4707bd315e92bd8e",  # M118
+    "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",  # M140
+    "ea4b216dd7e26e90bc12cfb0018094a854e74032",  # M183
+    "707a3b8d58ee7b8eccfae081f4ad2b1665376da1",  # M183r
+})
 
 
 def trace_sum(values):
@@ -29,6 +41,7 @@ def trace_sum(values):
 
 def timings(pair,trace):
     assert pair["commit"]==trace["study"] and pair["source"]==trace["requests"]
+    reduce_ms = fsum if trace["study"] in COMPENSATED_STUDIES else trace_sum
     assert not pair["natural"] and pair["graph_replays"]==127
     assert list(trace["arms"])==list(pair["summary"]) and len(trace["arms"])==2
     left,right=pair["summary"]
@@ -43,12 +56,12 @@ def timings(pair,trace):
         for n in ("router_norm","gate","tail"):
             assert d["components"][n]["count"]==48*127
         assert d["components"]["hidden"]["count"]==47*127
-        dc["other_graph_nodes"]=d["intervals"]["union"]["sum_ms"]-trace_sum(dc.values())
+        dc["other_graph_nodes"]=d["intervals"]["union"]["sum_ms"]-reduce_ms(dc.values())
         # No addition across concurrent counters. Components below are disjoint
         # kernel launches on the same stream. Check overlap separately.
         span=d["intervals"]["span"]["sum_ms"]
         assert 0<=d["intervals"]["idle"]["sum_ms"]<.01*span and dc["other_graph_nodes"]>0
-        gates=trace_sum(dc[n] for n in ("gate","tail","router_norm"))
+        gates=reduce_ms(dc[n] for n in ("gate","tail","router_norm"))
         wall={k[:-2]:v*1000 for k,v in pair["summary"][key]["mean"].items()}
         result[key]=dict(
             fixed_mean_ms=wall,prefill_ms=pf,decode_ms=dc,decode_device_span_ms=span,

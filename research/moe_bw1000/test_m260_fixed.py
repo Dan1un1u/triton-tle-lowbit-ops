@@ -40,6 +40,15 @@ class Current(unittest.TestCase):
         self.assertEqual(milestone.combine(*map(data,keys)),data("-accounting"))
         self.assertEqual(milestone.trace_sum([1e18,1.,-1e18]),0.)
 
+    def test_previous_trace_records_remain_exact(self):
+        for tag in ("m118", "m140", "m183", "m183r", "m260"):
+            with self.subTest(tag=tag):
+                def get(suffix):
+                    return json.loads((EV/(tag+suffix+".json")).read_bytes())
+                old = get("-accounting")
+                fresh = milestone.timings(get("ab"),get("ab-timing"))
+                self.assertEqual(fresh,{key:old[key] for key in fresh})
+
     def test_traffic_and_rates(self):
         a = traffic_budget.audited(EV,"m260")
         self.assertEqual(a["prefill"]["sites"],192)
