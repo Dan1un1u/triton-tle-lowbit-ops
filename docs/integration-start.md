@@ -49,7 +49,7 @@ python3 -B ../B/run.py --check
 | [910C Attention](workspaces/ascend_910c.md) | 改 [candidate](../research/ascend_910c/c8_orbit/candidate/)，用 run.py pack，分别跑 reproduce / develop。对照以 6592cdc84f13 开头 |
 | [910C MoE](workspaces/ascend_910c.md) | 改 [240](../research/ascend_910c/moe/)，run.py pack 自动区分 A 与 B。共用同板 A 的 Orbit 复跑，验证两端各 48 层 |
 | [天垓两条流水](workspaces/tiangai150.md) | 改 [cols3x4](../src/lowbit_ops/backends/tiangai150/cols3x4/)，用 run.py test 同时检查双端模块和编译对象。新增扩展须登记并导入 |
-| [S5000 Attention](workspaces/mthreads_s5000.md) | 改 [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)，B 用 `--develop --variant crestfront`。独立目录编译、对拍、封存、核对整模派发。开发时用 `run.py dev64` |
+| [S5000 Attention](workspaces/mthreads_s5000.md) | 改 [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)，B 用 `--develop --variant crestfront`。独立目录编译、对拍、封存、核对整模派发。开发时用 `run.py dev64`，参见[同卡迁移证据](validation/s5000-pv-accuracy.json) |
 | BW1000 Attention | [S296](../src/lowbit_ops/backends/hygon_bw1000/s296/)。交接 a0d5d0cb 内含后续实验，A、B 的运行底座均取 bb1be271。按 GUIDE.md 中的参数从已生成的 `src/research/bw1000_pv/next_run.py` 启动。可加 `--plan` 先看命令。不能再次检出 bb1be271 覆盖 B。promotion 和独立统计脚本在交接树中 |
 | BW1000 MoE | [M260](../src/lowbit_ops/backends/hygon_bw1000/m260/) 中的 Gate/Down 写回和 TopK。用 `moe` 导出后按 GUIDE.md 在各自的 src 中运行 `research/moe_bw1000/moe_runs.py`。完整整模对照保留 S296 的三项 Decode 融合 |
 | [P800 Attention](workspaces/kunlun_p800.md) | 改[后端](../src/lowbit_ops/backends/kunlun_p800/)，用 run.py prepare、tail 和 custom。按 PCI 地址核卡，核对尾块和整模的实际二进制 |

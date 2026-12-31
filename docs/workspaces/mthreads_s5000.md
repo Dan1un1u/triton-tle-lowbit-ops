@@ -72,4 +72,52 @@ run suite-all
 run suite-all-cpu
 ```
 
-检查 `suite-all/reference-suite.json` 的每个层块。相对同合同 PyTorch 的 L2 必须低于 1%，与匹配 FP16 PV 的算法偏差另报。旧版额外实验如 R51 不与前段保护组合使用。需要回退时，重用已验证的 A 目录和它自己的环境。纯浮点 PV 的独立引擎入口为 `run fp16-pv`，会跑完整 384 道旧题，日常无需执行。发现非有限值或驱动告警，先停个人实验并保留日志，不复位共享设备。
+本次实机对拍将 `run suite-all-cpu` 拆成四组。等价做法是在 `run suite-all` 完成后，分别运行 `run suite-stripe 0` 至 `run suite-stripe 3`。四组均成功后在同一个工作目录执行 `run suite-merge`，无需再跑 `suite-all-cpu`。
+
+检查 `$PV_SCRATCH/suite-all/reference-suite.json` 的每个层块。相对同合同 PyTorch 的 L2 必须低于 1%，与匹配 FP16 PV 的算法偏差另报。旧版额外实验如 R51 不与前段保护组合使用。需要回退时，重用已验证的 A 目录和它自己的环境。纯浮点 PV 的独立引擎入口为 `run fp16-pv`，会跑完整 384 道旧题，日常无需执行。发现非有限值或驱动告警，先停个人实验并保留日志，不复位共享设备。
+
+### 检查前段保护的扫描统计
+
+如需检查 `front` 或 `crestfront` 的扫描统计，使用已完成 `op` 的该候选环境运行一次 `run capture-all`。如已执行该步，直接复用本次输出。此步额外保存 192 份投影输入，日常开发不必重复采集。
+
+```bash
+python3 -B - "$J/src/research/s5000_pv" "$FLAGOS_S5000_ROOT/reports/$PV_RUN-capture-all/requests.jsonl" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from audit import read
+from adaptive_analysis import points
+header, rows = read(Path(sys.argv[2]))
+assert len(rows) == 1 and rows[0]['mode'] == 'compare'
+stats = points([(rows[0]['index'], rows[0]['worker']['pv'])], header['protected'])
+print({k: stats[k]['n'] for k in ('full', 'floating', 'active')})
+PY
+```
+
+开启前段保护应得到 192 / 69 / 123，原版和 `crest` 为 192 / 57 / 135。以上按整层整块的调用路径计数。扫描保留了原始隐藏状态，和 `suite-all-cpu` 的同合同 PyTorch 对拍分别验证。
+
+## 复核本次迁移
+
+主仓库的 `docs/validation/s5000-pv-accuracy.json` 给出原版、研究版和迁移版的代码来源、导出回执摘要和实机结果。此处的两个工作目录是原版与待评审版，对应记录中的 A 和 C。研究版 B 只用于迁移对照，复跑不依赖该工作树。
+
+- 在 `full_layer_replay` 的 A 和 C 下分别查看 `by_kv_tokens`。每个长度列出 48 个同合同相对 L2，数组下标即从 0 起算的层号。示例中 `C → by_kv_tokens → 16384` 有 15 个 `fp16_layers`。这里和 `merged_algorithm_l2` 都使用比值，1% 对应 0.01。
+- 在 `dev64` 核对三组的 `board_pci_sha256` 和 `ordered_input_hashes_sha256`。前者用于确认同组测试用同一张板，复跑时可换空闲板。后者按 64 题的输入摘要列表计算，JSON 编码同下方清单。B 的 `ResearchWorker` 与迁移后的 `NaturalWorker` 使用同一套候选库和派发规则。
+
+在仓库根目录用本次 PR 的 `--baseline` 和 `--develop --variant crestfront` 导出结果验证两份清单。每次导出都会产生带时间戳的临时 Git 提交，比较归档内容和运行版本。下面的检查也适用于此后仅修改文档的提交。
+
+```bash
+python3 -B - ../A ../B <<'PY'
+from pathlib import Path
+import hashlib, json, sys
+proof = json.loads(Path('docs/validation/s5000-pv-accuracy.json').read_bytes())
+for key, folder in zip(('A', 'C'), sys.argv[1:]):
+    receipt = json.loads((Path(folder) / 'receipt.json').read_bytes())
+    ref = proof['receipts'][key]
+    for field in ('mode', 'runtime', 'snapshot', 'variant'):
+        assert receipt.get(field) == ref.get(field), field
+    for name in ('archive', 'files'):
+        raw = json.dumps(receipt[name], sort_keys=True, separators=(',', ':')).encode()
+        assert hashlib.sha256(raw).hexdigest() == ref[name + '_map_sha256'], name
+    print(key, 'ok')
+PY
+```
