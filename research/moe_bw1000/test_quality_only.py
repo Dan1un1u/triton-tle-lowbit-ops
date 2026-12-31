@@ -29,6 +29,36 @@ def make_panel():
 
 
 class SavedDevelopmentAnswers(unittest.TestCase):
+    def test_two_workers_agree_with_the_cached_native_control(self):
+        from pathlib import Path
+        import hashlib
+        folder=Path(__file__).with_name("evidence")
+        summary=q.read(folder/"m265-development.json")
+        spare=q.read(folder/"m265-spare.json")
+        costs=q.read(folder/"m265-cost.json")
+        self.assertTrue(spare["quality_only"])
+        self.assertFalse(spare["timing_eligible"] or spare["independent"])
+        self.assertEqual(spare["split"],"development16")
+        self.assertEqual(spare["selector"],hashlib.sha256(
+            Path(q.__file__).with_name("quality_slice.py").read_bytes().replace(b"\r\n",b"\n")).hexdigest())
+        self.assertEqual((spare["prompts"],spare["graph_replays_per_prompt"]),(16,127))
+        self.assertEqual(spare["boards"],[dict(count=8,shards=[0],slot=i) for i in range(2)])
+        self.assertGreaterEqual(spare["idle_before"]-len(spare["boards"]),2)
+        self.assertEqual(spare["frozen_digest"],summary["control_receipt"])
+        self.assertEqual(spare["image"],summary["image"])
+        self.assertEqual(len(set(spare["receipts"])),2)
+        self.assertEqual(spare["receipts"],costs["receipts"])
+        self.assertEqual(spare["frozen_digest"],costs["control"])
+        self.assertFalse(costs["timing_eligible"] or costs["paired_timing"])
+        self.assertLessEqual(costs["parallel_to_saved_s"],costs["pool_elapsed_s"])
+        self.assertEqual(costs["pool_elapsed_s"],spare["batch_elapsed_s"])
+        for task,n in q.SMALL.items():
+            saved=spare["scores"][task]
+            self.assertEqual(saved["reference_hits"],summary["compared_to_native"]["native"]["domains"][task]["hits"])
+            self.assertEqual(saved["n"],n)
+            self.assertEqual(saved["pooled_hits"],saved["reference_hits"])
+            self.assertEqual((saved["output_changed"],saved["score_changed"]),(0,0))
+
     def test_paired_screen_only(self):
         from pathlib import Path
         folder=Path(__file__).with_name("evidence")
@@ -57,6 +87,18 @@ class SavedDevelopmentAnswers(unittest.TestCase):
 
 
 class Checks(unittest.TestCase):
+    def test_shared_startup_window(self):
+        from datetime import datetime, timezone
+        from quality_cost import bracket
+        begin=datetime(2026,12,31,23,59,55,500000,tzinfo=timezone.utc)
+        lines=[f"native {i} details" for i in range(-1,15)]
+        lines+=["INFO 01-01 00:04:20 active","native 15 sample","INFO 01-01 00:04:29 idle"]
+        self.assertEqual(bracket(lines,begin),[264,275])
+        with self.assertRaises(AssertionError):
+            bracket(lines[1:],begin)
+        with self.assertRaises(ValueError):
+            bracket(lines[:-1],begin)
+
     def setUp(self):
         self.original=make_panel()
         self.parts=[]

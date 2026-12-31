@@ -1,0 +1,59 @@
+{
+ "arm": "native",
+ "batch_elapsed_s": 352.43,
+ "boards": [
+  {
+   "count": 8,
+   "shards": [
+    0
+   ],
+   "slot": 0
+  },
+  {
+   "count": 8,
+   "shards": [
+    0
+   ],
+   "slot": 1
+  }
+ ],
+ "case_set": "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+ "frozen_digest": "e0d8146d5a0b291b9472ea1cd9f564e56d1a8b1ddfdbb9d62f9393595aac2e32",
+ "graph_replays_per_prompt": 127,
+ "idle_before": 8,
+ "image": "sha256:7a9c7c53e77174512f31f38c9bce835fb5f94606d940e12733d0dafe0e68b9a3",
+ "independent": false,
+ "prompts": 16,
+ "quality_only": true,
+ "receipts": [
+  "220fb754f139cafa6233906ac16dd102cb42c1591119633333cebb70d5b2a688",
+  "c3d21f4e6920e3c3236bead493e3cd8bd1b5910b4a196706c7c9307ae4d87130"
+ ],
+ "reference": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+ "scores": {
+  "hotpot": {
+   "n": 6,
+   "output_changed": 0,
+   "pooled_hits": 3,
+   "reference_hits": 3,
+   "score_changed": 0
+  },
+  "lookup": {
+   "n": 4,
+   "output_changed": 0,
+   "pooled_hits": 3,
+   "reference_hits": 3,
+   "score_changed": 0
+  },
+  "squad": {
+   "n": 6,
+   "output_changed": 0,
+   "pooled_hits": 5,
+   "reference_hits": 5,
+   "score_changed": 0
+  }
+ },
+ "selector": "3aaba728930a1791f8c146dd6fa4d9f747e9d9ea73cf41643b0a03438c6330a5",
+ "split": "development16",
+ "timing_eligible": false
+}

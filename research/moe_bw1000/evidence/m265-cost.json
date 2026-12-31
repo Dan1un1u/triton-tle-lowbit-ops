@@ -1,0 +1,22 @@
+{
+ "development_only": true,
+ "timing_eligible": false,
+ "paired_timing": false,
+ "prompts": 16,
+ "control": "e0d8146d5a0b291b9472ea1cd9f564e56d1a8b1ddfdbb9d62f9393595aac2e32",
+ "receipts": [
+  "220fb754f139cafa6233906ac16dd102cb42c1591119633333cebb70d5b2a688",
+  "c3d21f4e6920e3c3236bead493e3cd8bd1b5910b4a196706c7c9307ae4d87130"
+ ],
+ "single_load_s": 82.89,
+ "parallel_load_s": [
+  142.14,
+  144.16
+ ],
+ "single_first_16_interval_s": [
+  329,
+  342
+ ],
+ "parallel_to_saved_s": 333.94,
+ "pool_elapsed_s": 352.43
+}

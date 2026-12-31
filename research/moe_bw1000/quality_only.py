@@ -244,6 +244,7 @@ if __name__ == "__main__":
     p.add_argument("--full-regression",action="store_true",
                    help="Explicit original-panel regression only. This never unlocks a holdout.")
     p.add_argument("--devices", nargs="+", type=Path, help="Restrict to specific idle render nodes")
-    p.add_argument("--cards", type=int, choices=(1,2,3), default=2)
+    p.add_argument("--cards", type=int, choices=(1,2,3), default=1,
+                   help="One by default. Request two to check a sharded screen or up to three for full regression.")
     p.add_argument("--preview", action="store_true")
     run(p.parse_args())
