@@ -44,7 +44,16 @@ def attach(plan,td,r,mirror):
     path=td/"ffn-handoff.json"
     q=json.loads(path.read_bytes())
     assert plan["decode_pair"]=="rgt"
-    c=bind_product(q,r,mode,60,plan["study"]["source"])
+    proof_source=plan["study"]["source"]
+    if plan.get("dev_crossover"):
+        # The host-side diagnostic driver has a new commit. Validate the two
+        # proofs against the already verified locked checkout that produced
+        # BOTH objects. Keep the real driver commit in the run receipt.
+        assert not (plan.get("issue_serving") or plan.get("panel") or mirror)
+        assert plan["audit_dev"] and mode==164 and plan["arms"]==["s296","p_duet+cross"]
+        proof_source=plan["dev_crossover"]["commit"]
+        assert plan["overlay"]==r["contracts"]
+    c=bind_product(q,r,mode,60,proof_source)
     c["sha256"]=digest(path)
     plan["decode_checked"]["compact"]=c
     plan["proof"]["libraries"]["ffn_product"]=c["library"]

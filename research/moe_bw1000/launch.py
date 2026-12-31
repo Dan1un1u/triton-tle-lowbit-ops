@@ -362,6 +362,9 @@ class Study:
                 assert old["gate_issue"]["schedule"]["cache_policy"]=="slc"
                 assert old["down_issue"]["schedule"]["cache_policy"]=="slc"
                 assert old["study"]["source"]==identity["source"]
+                assert old["proof"]["sha256"]==digest(a.op_proof/"ffn-lab.json")
+                assert old["decode_checked"]["sha256"]==digest(a.decode_proof/"ffn-dec-pair.json")
+                assert old["decode_checked"]["compact"]["sha256"]==digest(a.compact_proof/"ffn-handoff.json")
             else:
                 assert a.packed_decode==64
             assert prior["comparisons"][a.arms[1]]["identical_sequences"]==16
