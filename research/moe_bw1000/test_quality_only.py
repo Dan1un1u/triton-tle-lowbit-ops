@@ -21,7 +21,8 @@ def make_panel():
              domain=["hotpot","squad","hotpot","lookup"][i%4],wall_s=123,
              audit=dict(rank=0,graph_replays=127,frozen_output_steps=0,
                         scheduled_items=[8192]*4+[1]*127+[0]),
-             score=dict(correct=True,response_tokens=50,answer_sha="f"*64))
+             score=dict(correct=True,response_tokens=50,
+                        **(dict(fields=1.) if i%4==3 else dict(answer_sha="f"*64,token_f1=1.))))
         for i in range(384)]
     return data
 
@@ -82,6 +83,18 @@ class Checks(unittest.TestCase):
             q.merge(self.original,self.parts)
         row["audit"]["graph_replays"]=127
         row["input_hash"]="1"*64
+        with self.assertRaises(AssertionError):
+            q.merge(self.original,self.parts)
+
+    def test_lookup_and_qa_use_different_fields(self):
+        r=self.parts[0][0]["samples"]
+        self.assertEqual(r[0]["domain"],"lookup")
+        self.assertNotIn("answer_sha",r[0]["score"])
+        r[0]["score"]["fields"]=2.0
+        with self.assertRaises(AssertionError):
+            q.merge(self.original,self.parts)
+        r[0]["score"]["fields"]=1.
+        del r[1]["score"]["answer_sha"]
         with self.assertRaises(AssertionError):
             q.merge(self.original,self.parts)
 

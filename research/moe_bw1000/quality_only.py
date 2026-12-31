@@ -92,7 +92,14 @@ def checked(raw, shards):
         assert a["scheduled_items"] == [8192] * 4 + [1] * 127 + [0]
         score = row["score"]
         assert isinstance(score["correct"], bool) and 0 <= score["response_tokens"] <= 128
-        for h in (row["output_hash"],row["input_hash"],score["answer_sha"]):
+        if row["domain"] == "lookup":
+            assert set(score) == {"correct","response_tokens","fields"}
+            assert 0.0 <= score["fields"] <= 1.0
+        else:
+            assert set(score) == {"correct","response_tokens","token_f1","answer_sha"}
+            assert 0.0 <= score["token_f1"] <= 1.0
+            assert re.fullmatch(r"[0-9a-f]{64}", score["answer_sha"])
+        for h in (row["output_hash"], row["input_hash"]):
             assert re.fullmatch(r"[0-9a-f]{64}", h)
         records[key] = row
     assert set(records) == {(s,i) for s in shards for i in range(64)}

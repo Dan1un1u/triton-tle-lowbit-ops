@@ -12,7 +12,7 @@
 
 ~~~bash
 test "$(git -C "$study" rev-parse HEAD)" = 857035f842b27018fa41a98dc591e60a0f6a47df
-test -z "$(git -C "$study" status --porcelain)"
+python3 -B "$study/$p/checkout_receipt.py" "$study" 857035f842b27018fa41a98dc591e60a0f6a47df
 base=(--workspace "$root" --gpu "$gpu" --cases "$cases"
       --ref-src "$src" --reference "$job"
       --candidate p_duet --tail 164 --external-restore direct_four
@@ -101,7 +101,7 @@ python3 -B "$clean/$m/rebuild_check.py" "$root/jobs/m260" "$root/jobs/m260c" \
     "$root/jobs/m260capture/moe-input" "$root/jobs/m260ccapture/moe-input" \
     "$root/m260rebuild.json" --name p_duet --mode 164
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["verified"]' "$root/m260rebuild.json"
-test -z "$(git -C "$clean" status --porcelain)"
+python3 -B "$clean/$p/checkout_receipt.py" "$clean" 857035f842b27018fa41a98dc591e60a0f6a47df
 python3 -B "$clean/$m/launch.py" --ref-src "$src" --root "$job" \
     --gpu "$gpu" --cases "$cases" --out "$root/jobs/m260deploy" \
     --telemetry --issue-serving --arms p_duet+cross --solo-decode rgt \
@@ -114,10 +114,25 @@ python3 -B "$clean/$m/devpanel.py" "$root/jobs/m260dpair" "$root/m260deploy.json
 collect rebuild
 ~~~
 
-若第二步复用了旧输入，把第一处 `m260capture/moe-input` 换成当时实际使用的目录。脚本会检查抓取来源、数值与二进制身份。干净检出按 Git 工作树隔离，仍复用原官方镜像、驱动和检查点。
+若第二步复用了旧输入，把第一处 `m260capture/moe-input` 换成当时实际使用的目录。脚本会检查抓取来源、数值与二进制身份。干净检出按 Git 工作树隔离，仍复用原官方镜像、驱动和检查点。历史源码有混合换行。检出检查逐项比对 Git 树内的实际字节、暂存区和额外文件，避免仅按换行过滤后的状态判断。
 
 ## 5　继续开发
 
 从上述研究提交另建个人分支，先只改变一个参数或实现，使用新的私有工作目录和新的运行前缀。改动放在 `ffn_*` 研究文件，通过 `launch.py` 装载。先用 `proof` 在同一组实机路由上验值，随后用 `fixed` 查看派发和完整子图。开发命令可用 `--print-only` 检查。若要切换 `--wave-budget`，即使二进制完全相同也要检查实际动态 LDS 和调用次数。改变调度、布局或整行量化规则都应先建立新的预期身份和独立数值参考，不能取消原有断言。
 
 正式验收前需要另选未参与调参的题目并预先登记。复跑本报告的原题和第五组适合回归检查。两份旧题均不能再给后续新方法充当全新的留出集。
+
+## 6　只核对答案时按题分卡
+
+用于原生 W8A8 或 BF16 的跨卡回归检查。需先有完整单卡原题对照。取当前研究分支的 `quality_only.py`，准备步骤里的 `src` 仍指向干净的 S296。另设 `tools` 为当前研究分支完整检出目录，确保没有同场计时正在进行。
+
+~~~bash
+args=(--cases "$cases" --ref-src "$src" --full "$root/jobs/m260dnative"
+      --out "$root/jobs/quality-native" --cards 3)
+python3 -B "$tools/$m/quality_only.py" "${args[@]}" --preview
+python3 -B "$tools/$m/quality_only.py" "${args[@]}"
+~~~
+
+预览不会占卡。正式启动重新检查，选取最多三张空闲卡，至少保留两张空闲。可通过 `--devices` 指定允许使用的 render 节点。每张卡跑一个单卡 TP=1 实例，继续用原封装的设备锁及忙碌检查。原题分六片，三卡时每卡两片。合并要求 384 个唯一输入齐全，逐题检查题号、输入、答案摘要、评分、四次 8K 调度及 127 次图重放。摘要仅保留任务分数、变化数和整批墙钟。每卡原始日志不合成单请求性能数据。
+
+M260 的算子、Attention、图捕获证明绑定实际卡，不能把其记录复制成其它卡的证明。这里不打开任何留出集，也不允许将跨卡结果送入正式验收。正式 A/B、单份部署及 profiler 实验继续独占同轮所选的一张卡。
