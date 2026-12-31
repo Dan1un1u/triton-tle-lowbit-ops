@@ -100,6 +100,10 @@ def registered_sources(root, paths, options):
     if missing or extra:
         raise ValueError(f"missing mapped entry: {missing}, unregistered files: {extra}. "
                          "Update the inventory and runtime imports together.")
+    optional = options.get("develop_only", [])
+    if (not isinstance(optional, list) or not all(isinstance(k, str) for k in optional)
+            or len(set(optional)) != len(optional) or not set(optional) <= required):
+        raise ValueError("develop_only must list unique mapped targets")
     return files
 
 
@@ -114,6 +118,8 @@ def validate_pins(root, config, paths, entry=None):
     original = {line.split("\t")[1]: line.split()[2] for line in tree.splitlines()}
     changed = []
     for name, (src, data) in files.items():
+        if name in options.get("develop_only", []):
+            continue
         blob = b"blob " + str(len(data)).encode() + b"\0" + data
         if hashlib.sha1(blob).hexdigest() != original.get(name):
             changed.append(src)
@@ -143,7 +149,7 @@ def protect_mixed_eols(tree):
     return len(rules)
 
 
-def export(root, chip, track, config, entry, dest, *, baseline=False):
+def export(root, chip, track, config, entry, dest, *, baseline=False, develop=False):
     """Only committed code. Atomic publication, independent .git, no upstream ref updates."""
     # absolute() preserves ".." on Python 3.10. Canonicalize the parent only:
     # a dangling symlink at the leaf must still count as an occupied path.
@@ -156,6 +162,12 @@ def export(root, chip, track, config, entry, dest, *, baseline=False):
     paths = mapping(chip, config, entry)
     options = layout(config, entry)
     files = registered_sources(root, paths, options) if paths and not baseline else {}
+    dev_files = (options or {}).get("develop_only", [])
+    if develop and (baseline or not dev_files):
+        raise ValueError("select a supported development workspace without --baseline")
+    if not baseline and not develop:
+        for name in dev_files:
+            del files[name]
     start = options["runtime"] if paths else (entry["commit"] if baseline else rev)
     edit = editable(chip, config, entry)
     if paths and not baseline and entry["edit"] not in files:
@@ -212,11 +224,17 @@ def export(root, chip, track, config, entry, dest, *, baseline=False):
             if run(tree, "rev-parse", "HEAD") != staged or run(tree, "status", "--porcelain"):
                 raise ValueError("separating Git metadata changed the staged checkout")
         guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
+        if develop:
+            dev_guide = run(root, "show", rev + ":" + options["develop_guide"], binary=True)
+            guide = dev_guide + b"\n---\n\n" + guide
         (out / "GUIDE.md").write_bytes(guide)
-        receipt = dict(chip=chip, track=track, mode="baseline" if baseline else "candidate",
+        mode = "baseline" if baseline else "candidate"
+        receipt = dict(chip=chip, track=track, mode=mode,
                        source=rev, snapshot=entry["commit"],
                        runtime=start, staged=staged, launcher=entry["launcher"],
                        edit=str(edit), preserved_mixed_eols=eols, files=records)
+        if develop:
+            receipt["development"] = True
         (out / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n",
                                          encoding="utf8")
         out.rename(dest)

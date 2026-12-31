@@ -37,9 +37,16 @@
     "workspace": {
       "runtime": "857035f842b27018fa41a98dc591e60a0f6a47df",
       "directory": "m260",
+      "develop_only": [
+        "research/moe_bw1000/ffn_issue_live.py",
+        "research/moe_bw1000/ffn_duet_live.py",
+        "research/moe_bw1000/ffn_dev_policy.py"
+      ],
+      "develop_guide": "docs/bw1000-m260-develop.md",
       "files": {
         "": [
-          "ffn_hcu_hints.py", "ffn_top8.hip"
+          "ffn_hcu_hints.py", "ffn_top8.hip",
+          "ffn_issue_live.py", "ffn_duet_live.py", "ffn_dev_policy.py"
         ]
       },
       "maps": {
