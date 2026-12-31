@@ -1,0 +1,244 @@
+{
+  "use": "development only",
+  "count": 48,
+  "scores": {
+    "E": {
+      "tasks": {
+        "hotpot": {
+          "n": 16,
+          "correct": 8,
+          "aux": 0.6368055555555556
+        },
+        "squad": {
+          "n": 16,
+          "correct": 15,
+          "aux": 0.950657894736842
+        },
+        "lookup": {
+          "n": 16,
+          "correct": 7,
+          "aux": 0.8984375
+        }
+      },
+      "macro": 0.625
+    },
+    "F": {
+      "tasks": {
+        "hotpot": {
+          "n": 16,
+          "correct": 8,
+          "aux": 0.6368055555555556
+        },
+        "squad": {
+          "n": 16,
+          "correct": 14,
+          "aux": 0.9384615384615385
+        },
+        "lookup": {
+          "n": 16,
+          "correct": 8,
+          "aux": 0.859375
+        }
+      },
+      "macro": 0.625
+    },
+    "T": {
+      "tasks": {
+        "hotpot": {
+          "n": 16,
+          "correct": 8,
+          "aux": 0.5763888888888888
+        },
+        "squad": {
+          "n": 16,
+          "correct": 14,
+          "aux": 0.9412393162393162
+        },
+        "lookup": {
+          "n": 16,
+          "correct": 7,
+          "aux": 0.890625
+        }
+      },
+      "macro": 0.6041666666666666
+    }
+  },
+  "contrasts": {
+    "EF": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 14,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 8,
+          "lost": 0,
+          "gained": 1,
+          "change": 0.0625,
+          "ci": [
+            0.0,
+            0.1875
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        -0.0625,
+        0.0625
+      ],
+      "n": 48,
+      "losses": [
+        32
+      ],
+      "gains": [
+        230
+      ],
+      "differing_outputs": 33,
+      "matched_pages": 48,
+      "first_token_changes": 4
+    },
+    "ET": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 14,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 7,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.6041666666666666,
+      "change": -0.02083333333333337,
+      "ci": [
+        -0.0625,
+        0.0
+      ],
+      "n": 48,
+      "losses": [
+        32
+      ],
+      "gains": [],
+      "differing_outputs": 37,
+      "matched_pages": 48,
+      "first_token_changes": 4
+    },
+    "FT": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 14,
+          "right": 14,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 8,
+          "right": 7,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.6041666666666666,
+      "change": -0.02083333333333337,
+      "ci": [
+        -0.0625,
+        0.0
+      ],
+      "n": 48,
+      "losses": [
+        230
+      ],
+      "gains": [],
+      "differing_outputs": 37,
+      "matched_pages": 48,
+      "first_token_changes": 2
+    }
+  }
+}
