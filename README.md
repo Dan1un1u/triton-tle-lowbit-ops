@@ -1,4 +1,10 @@
-# 海光 BW1000 · Qwen3-30B-A3B · 混合 PV 交接
+# 海光 BW1000 · Qwen3-30B-A3B · M260 MoE 研究
+
+**本分支保留 M260 的源码、实验与脱敏证据。** [整合版复跑](research/moe_bw1000/M260_STAGE.md) · [结果](research/moe_bw1000/M260_RESULTS.md) · [同卡复测](research/moe_bw1000/M260_REPLAY.md) · [数据流](research/moe_bw1000/DATAFLOW.md) · [开发和负例](research/moe_bw1000/EXPERIMENTS.md)。
+
+M260 在 S296 的 Attention 上改进 MoE。实测运行提交为 `857035f842b27018fa41a98dc591e60a0f6a47df`，完整 S296 对照使用 `bb1be271d6321ded5dea8f1c070b77fc6a4bc05d`。分支末端含后续复核工具，不能用于替换实测提交。离线验证请从本分支根目录执行 `python3 -B research/moe_bw1000/research_check.py --prefix m260`。
+
+## S296 交接与回退
 
 **正式版为 [S296](research/bw1000_pv/S296_HANDOFF.md)**，标签 `bw1000-s296-qualified-20261228`。回退到 S241 使用 `bw1000-s241-qualified-20261228`。完整克隆以保留固定推理源码，个人开发请另开分支。
 
