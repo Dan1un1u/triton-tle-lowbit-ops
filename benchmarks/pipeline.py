@@ -1,4 +1,4 @@
-"""Select the verified W8A8 checkout for a pipeline. Never runs model code or fetches."""
+"""Select and stage Qwen3 W8A8 pipelines from local Git objects. No accelerator or network."""
 import argparse
 import json
 from pathlib import Path, PurePosixPath
@@ -118,7 +118,6 @@ def verify(entry):
                         f"tag {tag} does not match {obj}")
         except subprocess.CalledProcessError:
             hint = "fetch full history of refs/"+entry["ref"]+" from upstream"
-
             if tag:
                 hint = "fetch tag "+tag+" from upstream"
             raise ValueError(f"missing {obj}, {hint}") from None
@@ -189,13 +188,14 @@ def main():
     pr.add_argument("--head", default="HEAD", help="candidate branch or SHA")
     check = sub.add_parser("check")
     check.add_argument("--git", action="store_true", help="verify tracked releases in full history")
-    check.add_argument("--local", action="store_true", help=argparse.SUPPRESS)
     for action in ("show", "prepare", "stage"):
         cmd = sub.add_parser(action)
         cmd.add_argument("chip")
         cmd.add_argument("track", choices=TRACKS)
         if action in {"prepare", "stage"}:
             cmd.add_argument("dest", type=Path)
+        if action == "stage":
+            cmd.add_argument("--baseline", action="store_true", help="restore measured code without edits")
         if action == "prepare":
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()
@@ -209,9 +209,9 @@ def main():
                 status = entry["status"]
                 line = f"{chip:16} {config['family']} {track:10} {status:12}"
                 print(line, entry.get("version", "-"), entry.get("commit", "")[:12])
-                if args.action == "check" and (args.git or args.local) and status != "in_progress":
+                if args.action == "check" and args.git and status != "in_progress":
                     verify(entry)
-            if args.action == "check" and (args.git or args.local):
+            if args.action == "check" and args.git:
                 paths = workspace.mapping(chip, config)
                 changes = workspace.validate_pins(ROOT, config, paths)
                 if paths:
@@ -223,8 +223,9 @@ def main():
     require(entry["status"] != "in_progress", "no promoted MoE yet, keep your current branch")
     if args.action == "stage":
         verify(entry)
-        proof = workspace.export(ROOT, args.chip, args.track, config, entry, args.dest)
-        print("source", proof["source"], "staged", proof["staged"])
+        proof = workspace.export(ROOT, args.chip, args.track, config, entry, args.dest,
+                                 baseline=args.baseline)
+        print(proof["mode"], "source", proof["source"], "staged", proof["staged"])
         print(args.dest.resolve() / "receipt.json")
         print(args.dest.resolve() / "src" / proof["launcher"])
         return

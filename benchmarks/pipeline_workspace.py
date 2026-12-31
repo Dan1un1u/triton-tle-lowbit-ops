@@ -88,7 +88,30 @@ def validate_pins(root, config, paths):
     return changed
 
 
-def export(root, chip, track, config, entry, dest):
+def protect_mixed_eols(tree):
+    """Preserve historical bytes only in the newly initialized standalone checkout."""
+    if not (tree / ".git").is_dir():
+        raise ValueError("refusing to touch a shared Git directory")
+    rules = []
+    for line in run(tree, "ls-files", "--eol").splitlines():
+        attr, _, name = line.partition("\t")
+        if not attr.startswith("i/mixed ") or "attr/text" not in attr:
+            continue
+        if not re.fullmatch(r"[a-zA-Z0-9_./-]+", name):
+            raise ValueError(f"ambiguous historical path {name}")
+        blob = run(tree, "hash-object", "--no-filters", "--", name)
+        if blob != run(tree, "rev-parse", "HEAD:" + name):
+            raise ValueError(f"historical bytes changed: {name}")
+        rules.append("/" + name + " -text")
+    if rules:
+        path = tree / ".git/info/attributes"
+        path.parent.mkdir(exist_ok=True)
+        with path.open("x", encoding="utf8", newline="\n") as f:
+            f.write("\n".join(rules) + "\n")
+    return len(rules)
+
+
+def export(root, chip, track, config, entry, dest, *, baseline=False):
     """Only committed code. Atomic publication, independent .git, no upstream ref updates."""
     dest = dest.absolute()
     if dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(root):
@@ -97,10 +120,10 @@ def export(root, chip, track, config, entry, dest):
         raise ValueError("commit your changes or stage from a clean worktree")
     rev = run(root, "rev-parse", "HEAD")
     paths = mapping(chip, config)
-    files = sources(root, rev, paths)
-    start = config["workspace"]["runtime"] if paths else rev
+    files = {} if baseline else sources(root, rev, paths)
+    start = config["workspace"]["runtime"] if paths else (entry["commit"] if baseline else rev)
     edit = editable(chip, config, entry)
-    if paths and entry["edit"] not in files:
+    if paths and not baseline and entry["edit"] not in files:
         raise ValueError(f"missing mapped entry {edit}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -119,6 +142,7 @@ def export(root, chip, track, config, entry, dest):
         run(tree, "-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags",
             str(root), *dict.fromkeys(refs))
         run(tree, "checkout", "--detach", "-q", start)
+        eols = protect_mixed_eols(tree)
         records = {}
         for name, (source, data) in files.items():
             target = tree / name
@@ -147,9 +171,10 @@ def export(root, chip, track, config, entry, dest):
                     raise ValueError(f"source did not enter Git tree: {name}")
         guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
         (out / "GUIDE.md").write_bytes(guide)
-        receipt = dict(chip=chip, track=track, source=rev, snapshot=entry["commit"],
+        receipt = dict(chip=chip, track=track, mode="baseline" if baseline else "candidate",
+                       source=rev, snapshot=entry["commit"],
                        runtime=start, staged=staged, launcher=entry["launcher"],
-                       edit=str(edit), files=records)
+                       edit=str(edit), preserved_mixed_eols=eols, files=records)
         (out / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n",
                                          encoding="utf8")
         out.rename(dest)
