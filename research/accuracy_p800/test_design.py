@@ -53,6 +53,18 @@ class TestStudy(unittest.TestCase):
         import math
         self.assertLess(math.exp(-18.8125),2**-25)
 
+    def test_device_pci_not_ordinal(self):
+        from accuracy_device import select
+        rows="".join(f"|  {i}  P800 OAM N/A | 00000000:0{i}:00.0 N/A | 0 |\n"
+                     f"| N/A 35C N/A |   0MiB / 98304MiB | 0% |\n" for i in range(6))
+        names="XPU 4: P800 OAM (UUID: test-sample-004)"
+        nodes={"/dev/xpu7":"0000:04:00.0"}
+        self.assertEqual(select(4,rows,names,nodes)["P800_DEVICE"],"/dev/xpu7")
+        with self.assertRaises(ValueError):
+            select(4,rows,names,nodes,reserve=6)
+        with self.assertRaises(ValueError):
+            select(4,rows.replace(" 0MiB"," 1MiB"),names,nodes,reserve=0)
+
     def test_planning(self):
         from resolution import estimate, SIZES
         import math
