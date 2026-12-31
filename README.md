@@ -7,10 +7,12 @@
 ~~~bash
 python benchmarks/pipeline.py list
 python benchmarks/pipeline.py show ascend_910c attention
-python benchmarks/pipeline.py prepare tiangai150 moe ../t150-reference
+python benchmarks/pipeline.py stage tiangai150 moe ../t150-A --baseline
+# 修改 working_source 对应的代码并提交后，在本仓库执行
+python benchmarks/pipeline.py stage tiangai150 moe ../t150-B
 ~~~
 
-查询方向为 `attention` 或 `moe`。昇腾 Attention 从 [Orbit](research/ascend_910c/c8_orbit/README.md) 开始，MoE 240 另需本地交付包。天垓两条流水共用 cols3x4。海光 S296、摩尔 R44 和[昆仑新版](docs/p800-owner-quickstart.md)是各自 Attention 的接续点；三款在研 MoE 保留原实验分支。查到的版本不代表所有源码已迁入主线或默认启用。
+查询方向为 `attention` 或 `moe`。昇腾 Attention 从 [Orbit](research/ascend_910c/c8_orbit/README.md) 开始，[MoE 240](research/ascend_910c/moe/HANDOFF.md) 可直接打包。天垓两条流水共用 cols3x4。海光 S296、摩尔 R44 和[昆仑新版](docs/p800-owner-quickstart.md)是各自 Attention 的接续点；三款在研 MoE 保留原实验分支。[五芯对应的运行源码和命令](docs/integration-start.md#从哪改怎么跑)随本项目维护。stage 在干净目录组装候选，依赖原交接的运行脚手架。未更改默认设备派发。
 
 ## Qwen3 开发入口
 

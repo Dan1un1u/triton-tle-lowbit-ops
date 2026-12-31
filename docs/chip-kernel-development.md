@@ -58,12 +58,12 @@ docker run --rm -it --pull=never \
 2. 复跑小输入、边界和目标形状。默认在容器内用 CPU 计算独立 PyTorch 参考，用目标卡跑 kernel，比较完整输出，确认相对 L2 < 1%。编译或对拍失败时，记录首个失败形状、实际类型、版本和复现命令。
 3. 找到本芯片的厂商 FP16 算子入口。对齐输入形状、输出语义和输出精度，使用可比的计时边界，记录调用的库和 API。不同接口的布局准备或元数据工作写在测量记录中。
 
-从[整合清单](integration-start.md)选本芯片的 Attention 或 MoE 版本。先在对照目录复现，再在另一份个人目录开发。芯片负责人维护本端配方和对应的源码映射。独立历史分支最终交付时，只向主线迁移需要的改动。
+从[整合清单](integration-start.md)选本芯片的 Attention 或 MoE 版本。先在对照目录复现，再在主线派生的个人分支开发。stage 目录仅用于运行。芯片负责人维护本端配方和对应的源码映射。独立历史分支最终交付时，只向主线迁移需要的改动。
 
 ~~~bash
 python benchmarks/pipeline.py list
 python benchmarks/pipeline.py show ascend_910c attention
-python benchmarks/pipeline.py prepare ascend_910c attention ../orbit-A
+python benchmarks/pipeline.py stage ascend_910c attention ../orbit-A --baseline
 ~~~
 
 ## 计时与性能优化
