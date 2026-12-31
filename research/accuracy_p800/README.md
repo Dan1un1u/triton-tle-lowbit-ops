@@ -91,13 +91,22 @@ python3 -B "$u/variant.py" "$run/mirror" reverse
     bash "$b/replay.sh" prepare "$run/r0base"
     bash "$u/assembly.sh" "$run/r0base" "$run/r0asm"
     bash "$b/tail.sh" timing "$run/r0base"
+    # 这一步在 8K 失败。保留退出状态，不进入整模
     bash "$b/tail.sh" boundary "$run/r0base"
-    P800_MOE_SCALE_AUDIT=1 bash "$b/replay.sh" custom "$run/r0base" 9 --bf16-json "$run/bf16/results/official-hot-bf16.json"
-    trial R r0base R --preheat "$run/diag"
 )
 ~~~
 
-正式标签的固定哈希校验只用于生产包，变体由研究目录的 export.py 校验。对比时使用同一次自然生成的 F 和 R。固定轨迹的候选是各目录的 device-route-verified-summary.json 中的 medians_s.candidate。不要用同目录的 stock 当作另一种 Attention。
+[反向查表 R](evidence/reverse_gate.json) 未通过首块的全量 PyTorch 同合同门槛。此项实验在此停止。后续在全新目录用下列命令读取该变体的输出和未归一化分母。取数和分析不计入正式时延。
+
+~~~bash
+bash "$u/capture_early.sh" "$run/mirror" "$run/r0base" "$run/earlyR"
+bash "$u/capture_early.sh" "$PWD" "$run/custom" "$run/earlyF"
+# 用下节 cpu 函数运行
+cpu early_rows.py /trial/earlyR /trial/rowsR.json --reverse
+cpu early_rows.py /trial/earlyF /trial/rowsF.json
+~~~
+
+固定轨迹如需比较两个 Attention 版本，应读取两个独立目录的 device-route-verified-summary.json 中的 medians_s.candidate。同目录的 stock 是专家路由对照。
 
 ## 强制轨迹与逐层回放
 
