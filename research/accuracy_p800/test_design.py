@@ -38,6 +38,16 @@ class TestStudy(unittest.TestCase):
                 domains=json.loads(OLD.read_bytes())["domain_order"]
                 self.assertCountEqual([domains[k] for k in half if k%4==slot],"HHSSLL")
 
+    def test_quick_baselines_from_the_published_rows(self):
+        import dev_panel
+        from decompose import load
+        from stats import DOMAINS
+        rows=load(HERE/"evidence/diagnosis")
+        for a,ref in {"A":[8,14,9],"B":[8,14,9],"E":[8,15,7],"F":[8,14,8]}.items():
+            assert len(rows[a])==384
+            self.assertEqual([sum(int(rows[a][i]["correct"]) for i in dev_panel.ids()
+                                  if rows[a][i]["task"]==d) for d in DOMAINS],ref)
+
     def test_reverse_lut_cannot_be_staged_for_generation(self):
         import stage
         for name in ("R","r"):
