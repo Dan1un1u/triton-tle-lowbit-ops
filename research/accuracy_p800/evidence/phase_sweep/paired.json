@@ -1,0 +1,429 @@
+{
+  "cross_run": {
+    "E": {
+      "n": 48,
+      "token_changes": [],
+      "em_changes": []
+    },
+    "F": {
+      "n": 48,
+      "token_changes": [],
+      "em_changes": []
+    }
+  },
+  "sequence": {
+    "E->F": {
+      "n": 48,
+      "different": 33,
+      "first": 4,
+      "by_eos": 6,
+      "em_changed": 2
+    },
+    "E.rotate->F.rotate": {
+      "n": 48,
+      "different": 34,
+      "first": 4,
+      "by_eos": 7,
+      "em_changed": 2
+    },
+    "E->E.rotate": {
+      "n": 48,
+      "different": 29,
+      "first": 0,
+      "by_eos": 1,
+      "em_changed": 0
+    },
+    "F->F.rotate": {
+      "n": 48,
+      "different": 32,
+      "first": 0,
+      "by_eos": 1,
+      "em_changed": 0
+    }
+  },
+  "quality": {
+    "primary": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 14,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 8,
+          "lost": 0,
+          "gained": 1,
+          "change": 0.0625,
+          "ci": [
+            0.0,
+            0.1875
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        -0.0625,
+        0.0625
+      ]
+    },
+    "shifted": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 14,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 8,
+          "lost": 0,
+          "gained": 1,
+          "change": 0.0625,
+          "ci": [
+            0.0,
+            0.1875
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        -0.0625,
+        0.0625
+      ]
+    },
+    "phase_on_E": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 15,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 7,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "phase_on_F": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 14,
+          "right": 14,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "mixed_page_E_old_F_new": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 14,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 8,
+          "lost": 0,
+          "gained": 1,
+          "change": 0.0625,
+          "ci": [
+            0.0,
+            0.1875
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        -0.0625,
+        0.0625
+      ]
+    },
+    "mixed_page_E_new_F_old": {
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "left": 8,
+          "right": 8,
+          "lost": 0,
+          "gained": 0,
+          "change": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "squad": {
+          "n": 16,
+          "left": 15,
+          "right": 14,
+          "lost": 1,
+          "gained": 0,
+          "change": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ],
+          "discordance_exact_p": 1.0
+        },
+        "lookup": {
+          "n": 16,
+          "left": 7,
+          "right": 8,
+          "lost": 0,
+          "gained": 1,
+          "change": 0.0625,
+          "ci": [
+            0.0,
+            0.1875
+          ],
+          "discordance_exact_p": 1.0
+        }
+      },
+      "left": 0.625,
+      "right": 0.625,
+      "change": 0.0,
+      "ci": [
+        -0.0625,
+        0.0625
+      ]
+    },
+    "interaction": {
+      "change": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "delta": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ]
+        },
+        "squad": {
+          "n": 16,
+          "delta": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ]
+        },
+        "lookup": {
+          "n": 16,
+          "delta": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "average": {
+      "change": 0.0,
+      "ci": [
+        -0.0625,
+        0.0625
+      ],
+      "by_domain": {
+        "hotpot": {
+          "n": 16,
+          "delta": 0.0,
+          "ci": [
+            0.0,
+            0.0
+          ]
+        },
+        "squad": {
+          "n": 16,
+          "delta": -0.0625,
+          "ci": [
+            -0.1875,
+            0.0
+          ]
+        },
+        "lookup": {
+          "n": 16,
+          "delta": 0.0625,
+          "ci": [
+            0.0,
+            0.1875
+          ]
+        }
+      }
+    },
+    "direction_counts": {
+      "-1": {
+        "-1": 1,
+        "0": 0,
+        "1": 0
+      },
+      "0": {
+        "-1": 0,
+        "0": 46,
+        "1": 0
+      },
+      "1": {
+        "-1": 0,
+        "0": 0,
+        "1": 1
+      }
+    }
+  }
+}
