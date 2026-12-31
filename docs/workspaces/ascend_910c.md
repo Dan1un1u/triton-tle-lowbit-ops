@@ -32,7 +32,7 @@ python3 -B "$A/run.py" pack "$OUT/moe-A.tgz" --orbit-pack "$OUT/attn-A.tgz"
 python3 -B "$B/run.py" pack "$OUT/moe-B.tgz" --orbit-pack "$OUT/attn-A.tgz"
 ```
 
-在服务器设置 `arm=A` 或 `arm=B`。如已在同板完成 Attention 的 A，设 `R="$OUT/attention-A"`。否则先 unset R，在 A 包中复跑 Orbit，随后两组共用 `R="$OUT/moe-A/replay"`。
+在服务器设置 `arm=A` 或 `arm=B`。如已在同板完成 Attention 的 A，设 `R="$OUT/attention-A"`。否则先 unset R，在 A 包中复跑 Orbit，随后两组共用 `R="$OUT/moe-A/replay"`。如果在同一 shell 中刚跑完 Attention B，务必先把 R 指回 A。
 
 ```bash
 set -eu
@@ -50,4 +50,11 @@ bash owner.sh audit audit
 bash owner.sh pair paired
 ```
 
-核对 live/sources.json、audit.json、paired.json，两端各 48 层、实际对象、通信和图重放均须有证据。只对 A 使用 --exact-240。
+核对 live/sources.json、audit.json、paired.json，两端各 48 层、实际对象、通信和图重放均须有证据。把两组的 audit.json、paired.json、同名 -board.json 和 live/sources.json 取回后，在主仓库分别执行复核，RUN 指向各组的取回目录。只对 A 追加 `--exact-240`。
+
+```bash
+m=research/ascend_910c/moe
+python3 -B "$m/analysis/review_session.py" "$RUN/live/sources.json" "$RUN/audit.json" "$RUN/paired.json"
+```
+
+本轮改 Down 时，比较复核输出的 `down` 摘要与两端实际加载对象。修改其他阶段时看对应模块和对象，不能要求未改动的 Down 也换摘要。

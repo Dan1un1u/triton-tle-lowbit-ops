@@ -175,7 +175,7 @@ def history_variant(data, variant):
     text = data.decode("utf8")
     anchor = "double=${h/-k3-v3-/-}"
     matches = re.findall(r"^h=(e4-[a-z0-9-]+)$", text, re.M)
-    if (len(matches) != 1 or text.splitlines().count(anchor) != 1
+    if (len(matches) != 1 or text.count(anchor + "\n") != 1
             or text.index(anchor) < text.index(matches[0]) or "-k3-v3-" not in matches[0]
             or variant.split("-").count("vendor") != 1 or not variant.endswith("-epi-g1x0")
             or variant == matches[0].replace("-k3-v3-", "-") or f"old={variant}" in text.splitlines()):
@@ -234,8 +234,12 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
         records = {}
         if variant is not None:
             script = entry["launcher"]
-            original = run(tree, "show", "HEAD:" + script, binary=True)
-            files[script] = (f"{start}:{script} + --variant", history_variant(original, variant))
+            if script in files:
+                source, original = files[script]
+            else:
+                source = f"{start}:{script}"
+                original = run(tree, "show", "HEAD:" + script, binary=True)
+            files[script] = (source + " + --variant", history_variant(original, variant))
         for name, (source, data) in files.items():
             install_target(tree, name, data)
             records[name] = {"source": source, "sha256": hashlib.sha256(data).hexdigest()}

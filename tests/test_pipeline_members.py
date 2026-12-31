@@ -100,6 +100,31 @@ class MemberTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ws.history_variant(launcher.replace(b"double=", b"previous="), option)
 
+    def test_reject_stale_but_internally_consistent_s5000_build(self):
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            (tree / "replay.sh").write_text("h=e4-demo\n", encoding="utf8")
+            built = tree / "kernels/e4-demo"
+            built.mkdir(parents=True)
+            content = {"w8a8.mu": b"original", "candidate.so": b"code"}
+            for name, blob in content.items():
+                (built / name).write_bytes(blob)
+            (built / "build.json").write_text(json.dumps(
+                {k: hashlib.sha256(v).hexdigest() for k, v in content.items()}), encoding="utf8")
+            for generated in (b"original", b"new candidate"):
+                def produce(args, **kwargs):
+                    if args[0] == "bash":
+                        Path(args[-1]).mkdir()
+                    else:
+                        (Path(args[-2]) / "w8a8.mu").write_bytes(generated)
+                args = (tree, {"launcher": "replay.sh"}, {"PV_SCRATCH": str(tree)})
+                with patch("subprocess.run", side_effect=produce):
+                    if generated == b"original":
+                        member.check_history(*args)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Wrong R44 build"):
+                            member.check_history(*args)
+
     def test_musa_archive_rejects_extra_or_stale_imports(self):
         with tempfile.TemporaryDirectory() as td:
             tree = Path(td)

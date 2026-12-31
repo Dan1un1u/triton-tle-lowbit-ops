@@ -13,4 +13,4 @@ python3 -B "$B/run.py" --check
 python3 -B "$B/run.py" test --board "$BOARD" --samples 3 --output "$OUT/pair.json"
 ```
 
-BOARD 取当前空闲的物理板，OUT 为个人绝对路径。A 走 reproduce，B 在同一板运行 x4 和 candidate。修改 MoE 时可给 B 增加 `--expect 实际符号名`，调度可选 `--columns 1024,1024`。查两个 rank 的 loaded、JIT sections、首轮调用和图捕获。changed_not_loaded 里出现目标模块时不得报成功。Attention 另查四组尾块、派发和编译摘要。
+BOARD 取当前空闲的物理板，OUT 为个人绝对路径。A 走 reproduce，B 在同一板运行 x4 和 candidate。修改 MoE 时可给 B 增加 `--expect 实际符号名`，调度可选 `--columns 1024,1024`。查两个 rank 的 loaded、JIT sections、首轮调用和图捕获。changed_not_loaded 里出现目标模块时不得报成功。Attention 另查四组尾块、派发和编译摘要。核对 `summary.tail_sections_changed` 与 `records[].attention` 中对应 rank 的 `.text`，仅有源码版本变化不足以证明改动进入机器码。

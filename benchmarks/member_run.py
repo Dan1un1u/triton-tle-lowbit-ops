@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 def verify(tree, job):
@@ -56,13 +57,40 @@ def select_device(env):
     env["P800_UUID"] = uuid
 
 
+def check_history(tree, job, env, *, planning=False):
+    """Catch reusing a sealed R44 scratch tree after an edit to the generator."""
+    script = (tree / job["launcher"]).read_text(encoding="utf8")
+    variants = re.findall(r"^h=([a-z0-9-]+)$", script, re.M)
+    if not variants or variants[-1] != job.get("variant", variants[0]):
+        raise ValueError("R44 launcher and receipt disagree")
+    name = variants[-1]
+    built = Path(env["PV_SCRATCH"]) / "kernels" / name
+    if not built.is_absolute():
+        raise ValueError("Use an absolute PV_SCRATCH")
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp) / "check"
+        subprocess.run(["bash", "backends/mthreads_s5000/tools/history.sh", "prepare", str(work)],
+                       cwd=tree, env=env, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-B", "research/s5000_pv/generate.py", str(work), name],
+                       cwd=tree, env=env, check=True)
+        if planning:
+            return
+        manifest = json.loads((built / "build.json").read_bytes())
+        files = [work / "w8a8.mu", *work.glob("*.hpp")]
+        expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+        expected["candidate.so"] = hashlib.sha256((built / "candidate.so").read_bytes()).hexdigest()
+        if manifest != expected or any((built / p.name).read_bytes() != p.read_bytes() for p in files):
+            raise ValueError("Wrong R44 build. Use fresh PV_SCRATCH and start with build.")
+    print("R44 history", name, expected["candidate.so"], flush=True)
+
+
 def command(job, args):
     candidate = job["mode"] == "candidate"
     chip, launcher = job["chip"], job["launcher"]
     if not args:
         raise ValueError("See GUIDE.md for arguments or use --check")
     if chip == "ascend_910c":
-        if args[0] != "pack" or "--candidate" in args:
+        if args[0] != "pack" or any(a.startswith("--") and "--candidate".startswith(a) for a in args):
             raise ValueError("Use pack OUTPUT. The receipt selects the mode.")
         auto = ["--candidate"] if candidate and job["track"] == "moe" else []
         return [sys.executable, "-B", launcher, *auto, *args[1:]]
@@ -88,6 +116,11 @@ def main(home, args):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     for key in ("PYTHONPATH", "PYTHONOPTIMIZE", "PYTHONHOME"):
         env.pop(key, None)
+    if job["chip"] == "mthreads_s5000":
+        # Reject a bad candidate before spending minutes compiling controls.
+        check_history(tree, job, env, planning=args[0] == "build")
+        if args == ["--check-build"]:
+            return 0
     if job["chip"] == "kunlun_p800" and args[0] != "prepare":
         select_device(env)
     return subprocess.call(cmd, cwd=tree, env=env)
