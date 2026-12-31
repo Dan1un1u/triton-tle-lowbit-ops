@@ -99,7 +99,7 @@ def validate(data, clock, op, site):
     return result
 
 
-def compare(evidence, sites=(120,)):
+def compare(evidence, sites=tuple(SITES)):
     def read(name):
         return json.loads((evidence/(name+".json")).read_bytes())
     clock, op = read("m247d-op"),read("m260op-op")
@@ -114,6 +114,6 @@ if __name__ == "__main__":
         raise RuntimeError("run without -O")
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--evidence",type=Path,default=Path(__file__).with_name("evidence"))
-    cli.add_argument("--sites",type=int,nargs="+",choices=SITES,default=(120,))
+    cli.add_argument("--sites",type=int,nargs="+",choices=SITES,default=tuple(SITES))
     a=cli.parse_args()
     print(json.dumps(compare(a.evidence,a.sites),indent=2,allow_nan=False))
