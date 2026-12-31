@@ -101,7 +101,12 @@ def dev64(tree, job, env, name):
     script = (tree / job["launcher"]).read_text(encoding="utf8")
     guard, = re.findall(r"^g=([a-z0-9-]+)$", script, re.M)
     writer, = re.findall(r"^writer=([a-z0-9-]+)$", script, re.M)
-    op = json.loads((scratch / "op.json").read_bytes())
+    op_path = scratch / "op.json"
+    op = json.loads(op_path.read_bytes())
+    reference = json.loads((scratch / "op-output.json").read_bytes())
+    if (reference["timing_sha256"] != hashlib.sha256(op_path.read_bytes()).hexdigest()
+            or not (scratch / "ir.json").is_file()):
+        raise ValueError("Complete ir, op and reference in this scratch before dev64")
     if str(op["gpu"]) != gpu or op["proof"]["variant"] != name or op["guard"]["variant"] != guard:
         raise ValueError("Repeat op with this variant on the same card")
     env = {k: v for k, v in env.items() if not k.startswith("S5000_")}
@@ -117,14 +122,12 @@ def dev64(tree, job, env, name):
     if (report / "exit-status").read_text().strip() != "0":
         raise ValueError("Incomplete dev64 engine")
     data = report / "requests.jsonl"
-    subprocess.run([sys.executable, "-B", pv / "proof_chain.py", scratch / "op.json",
-                    scratch / "verified-dev64.json", data, "--ir", scratch / "ir.json"],
-                   cwd=tree, env=env, check=True)
     with data.open(encoding="utf8") as f:
         head, *records, end = map(json.loads, f)
     rows = records[4:]
     keys = (pv / "request_ids.txt").read_text().splitlines()[:64]
-    if (head["warmup"] != 4 or len(rows) != 64 or not end["completed"]
+    if (head["warmup"] != 4 or head["first"] != 0 or head["count"] != 64 or not end["completed"]
+            or [r["index"] for r in rows] != list(range(64))
             or [r["input_hash"] for r in rows] != keys or any(r["mode"] != "candidate" for r in rows)):
         raise ValueError("Not the fixed 64 development items")
     groups = {d: [r for r in rows if r["domain"] == d] for d in ("hotpot", "squad", "lookup")}
@@ -133,6 +136,9 @@ def dev64(tree, job, env, name):
     em = sum(sum(r["correct"] for r in g) / len(g) for g in groups.values()) / 3
     f1 = sum(sum(r["token_f1"] for r in groups[d]) / len(groups[d]) for d in ("hotpot", "squad")) / 2
     fields = sum(r["fields"] for r in groups["lookup"]) / 16
+    subprocess.run([sys.executable, "-B", pv / "proof_chain.py", scratch / "op.json",
+                    scratch / "verified-dev64.json", data, "--ir", scratch / "ir.json"],
+                   cwd=tree, env=env, check=True)
     print(f"DEV64 only | macro EM {em:.2%} | QA F1 {f1:.2%} | fields {fields:.2%}")
 
 
