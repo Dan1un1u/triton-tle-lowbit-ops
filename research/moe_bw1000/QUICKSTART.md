@@ -1,5 +1,18 @@
 # BW1000 MoE 开发入口
 
+## 当前研究版本 M260
+
+实机工作从 [M260 复跑步骤](M260_REPLAY.md) 开始。推理源码为 `857035f842b2`，单卡对照始终为 `bb1be271` 的完整 S296。要检查本地保存的证据，使用带实验记录的分支根目录执行下列命令。下文未给 `--prefix` 的示例是历史 M183 复跑。
+
+~~~bash
+python3 -B research/moe_bw1000/research_check.py --prefix m260 --through independent
+python3 -B research/moe_bw1000/test_m260_panels.py
+~~~
+
+M260 与 S296 的区别在 MoE。Attention 的 4×48 处派发和图模式保持原样。正式数字来自自然生成，开发样本、固定轨迹和 profiler 仅用于归因。第三、第四和第五组已经分别用于三个版本，均不能当作新的留出集。
+
+## 之前的研究版本
+
 [M183 后续改动与 M243、M251 的同图复跑](DEVELOPMENT.md) · [只读核对开发证据](development_limits.py)
 
 [M183 的成绩与限制](M183_RESULTS.md) · [M140 历史对照](RESULTS.md) · [张量和代码位置](DATAFLOW.md) · [主要瓶颈](PROFILE.md)

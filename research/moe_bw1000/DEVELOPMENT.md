@@ -1,10 +1,24 @@
 # BW1000 MoE 研究进度与实机接续
 
+**新候选请以 [M260](M260_REPLAY.md) 为起点。** 第五组 384 题对官方 BF16 达到 2.1313×。本目录与正式交接分支分开。旧程序可以复跑历史研究，无法替代当前的双投影写回与驻留配置。
+
+|要改的环节|开发入口|回归时核对|
+|---|---|---|
+|Router、TopK、专家任务|[选路](ffn_top8.hip)、[路由核验](ffn_selection.py)|八路稳定次序、权重、专家内排列、逆排列与任务尾部|
+|Gate/Up 与激活|[计算](ffn_width.py)、[发射](ffn_issue_live.py)|2112 字节输入行距、BF16 乘积、激活行峰及实际写回指令|
+|SwiGLU 输入 Down 前的整行定标|[动态编码](ffn_step_device.py)、[加载检查](ffn_encoder_live.py)|每行 768 通道、单行尺度、所有 INT8 码和异常分支|
+|Down、归并及下一层|[分块](ffn_scaled.py)、[发射](ffn_duet_live.py)、[并发配额](ffn_budget.py)|16×64 权重、188 次跨层、4 次末层调用及每核的实际 LDS|
+|Decode|[投影与尾部绑定](ffn_product_link.py)、[图核验](tally.py)|Gate 13、Tail 164 各 6096 次，完整 127 次图重放|
+
+先在一张卡执行复跑步骤的开发段，以 M260 和 S296 各自的代码身份建立证据。为改动后的候选建立新的算子验证记录，保留此前记录。只改 Prefill 时，优先固定同一个 Decode 图，分开报告 Prefill、Decode 和整请求。若图、权重布局或算子改变，在同一张卡重跑完整部署。后续方法需要新的留出题做首次验收。
+
+## M183 至 M251 的历史复跑
+
 [已完成自然生成验证的 M183](M183_RESULTS.md) · [S296 交接](../bw1000_pv/S296_HANDOFF.md) · [数据流](DATAFLOW.md) · [复跑准备](RUNBOOK.md) · [实验台账](EXPERIMENTS.md)
 
 **M183 通过两组各 384 题的自然生成验证。M243 在 16 题开发对照中进一步加快 Prefill。** 以下只针对 Qwen3-30B-A3B-Instruct-2507、单张 BW1000、TP=1、并发 1、32,768 输入、128 输出、8,192 分块、禁前缀缓存、FULL_DECODE_ONLY。每题 127 次 Decode 图重放。S296 底座固定为 `bb1be271`，核对 `pack4_kn`、Gate 87、`flip8`、`dpp16`、`guard43` 和 hidden、router、tail。所有开发对照保留原 Attention。
 
-## 实际能引用的数字
+## 历史测量及其适用范围
 
 |场景|对照|候选|当前证据|
 |---|---|---|---|
