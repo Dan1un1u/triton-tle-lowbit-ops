@@ -38,5 +38,25 @@
       "mm(5)": 4,
       "mm(44)": 4
     }
+  },
+  "r": {
+    "name": "reverse_guard",
+    "files": {
+      "src/lowbit_ops/backends/kunlun_p800/native/p800_history_640_depth3.xpu": "7bb6140d938cb88a16afb64e21fd712f957b4229c75d015d4a2662fb5daa77cb",
+      "src/lowbit_ops/backends/kunlun_p800/native/p800_critical_early_kv.xpu": "4a714d1efda0fad5c1d5cfedc19611d03795500916ca4e87a727656f2773927b",
+      "src/lowbit_ops/backends/kunlun_p800/prefill/cohort_plan_position64.py": "4358f90f5c5c31669234cac1b02416b69c87385bc561221e1b51b85eaa7dab38",
+      "benchmarks/kunlun_p800/harness/pv_rounding.py": "04549e28df6474e4b9c524d67c2ccc379ec4183ccdbefd571ce2c18f0de760d1"
+    },
+    "binaries": {
+      "binary": "5eb4bc631495e707fca7ae89cfbcf8ec9c1148c66f2034e91aad45525d998079",
+      "early": "646835b3859c49e39d9aa8250fb6a6ea967b598a29f63e219ea8ae95820f9a3d",
+      "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+    },
+    "matrix_modes": {
+      "mm_acc(12)": 4,
+      "mm_acc(5)": 4,
+      "mm(5)": 4,
+      "mm(44)": 4
+    }
   }
 }
