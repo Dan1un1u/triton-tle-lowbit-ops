@@ -96,6 +96,20 @@ def render(root,fresh=False):
                 out.append(f"关闭整数 PV（{pair[1]} → {pair[0]}）平均增加 {c['saved_ms'][2]:.2f} ms，"
                            f"成对差中位数 {c['median_paired_ms'][2]:.2f} ms，"
                            f"相对代价 {pct(c['left_overhead'])}，按相邻四题成组重采样的 95% 区间为 {bounds(c['left_overhead_ci'])}%。")
+        out.extend(["### 运行顺序与相邻窗口检查",
+                    "整组按运行次序分成六段，每段都是相同的 96 个请求。A、B 和自研分时测量，按题序分段不能消除卡频或外部负载随时间变化的影响。"])
+        batches={arm:np.array(state["ordered_batch_means_ms"])[:,2]
+                 for arm,state in locked["runs"].items()}
+        table=[]
+        for j in range(6):
+            table.append([f"{j*96+1}～{(j+1)*96}",*[f"{batches[a][j]:.2f}" for a in "ABEF"],
+                          f"{batches['A'][j]/batches['F'][j]:.4f}×",
+                          f"{batches['E'][j]-batches['F'][j]:+.2f}"])
+        out.append(frame(["序号","A 毫秒","B 毫秒","E 毫秒","F 毫秒","A/F","E−F 毫秒"],table))
+        order=main["EF"]["per_order"]
+        out.append("按同题谁先运行分层，E 先运行的平均 E−F 为 "
+                   f"{order['E_first']['mean_ms']:+.2f} ms，F 先运行的平均 E−F 为 "
+                   f"{order['F_first']['mean_ms']:+.2f} ms。主分析保留所有题。")
     if (root/"hotpot.json").exists():
         out.extend(["## 检索和多跳问答",
                     "检索主分要求按顺序给出全部八个字段。字段总数的分母为题数乘八。找到但位置错误的字段仅计入“找到”。"])
@@ -125,6 +139,18 @@ def render(root,fresh=False):
                 table.append([alias," → ".join(edge),*effects(v)])
             table.append([alias,"六序平均",*effects(f["permutation_average"][k])])
         out.append(frame(["量化项","变化","宏平均","95% 区间","Hotpot","SQuAD","检索"],table))
+    if "qkv_recovery" in attr:
+        fit=attr["qkv_recovery"]
+        out.extend(["## 原生 QKV 损失对应的两个步骤",
+                    "h、k 都用同一套 W8A8 QKV 权重码乘逐输出通道尺度，再转 BF16，搭配压缩检查点的输入归一化增益。"
+                    "h 的 O 和专家保留 BF16，k 的 O 和专家保留 W8A8。下表给出 A→h→H 与 K→k→B 的同题等权平均。"
+                    "第一步包括权重恢复到 BF16 的舍入，第二步包括激活动态定标、投影算子和结果写回。"
+                    "这里仅取两种下游条件，与六序平均涵盖的四种条件不同。"])
+        out.append(frame(["对照","宏平均","95% 区间","Hotpot","SQuAD","检索"],[
+            [label,*effects(fit[key])] for key,label in (
+                ("weights_gain_and_bf16_cast","权重、增益及 BF16 转换"),
+                ("activation_and_int8_implementation","激活与 W8A8 执行"),
+                ("combined","两步合并"))]))
     if "upstream_orders" in attr:
         out.extend(["## 固定厂商浮点 Attention 后的上游交互",
                     "N 使用原生投影与专家。M 只替换投影，m 只替换专家，C 全部替换。n 保留 N 的算子，只修改 Prefill 残差归一化。下表是两种切换顺序的平均以及二阶差分。"])
