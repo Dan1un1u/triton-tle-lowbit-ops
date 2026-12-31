@@ -22,7 +22,7 @@ def _copy_128(X,Y):
     tl.store(Y+p,tl.load(X+p))
 
 
-def prepare(root,d,report):
+def prepare(root,d,report,custom=None):
     def put(raw):
         key=pmc.digest(raw)
         path=root/key
@@ -56,6 +56,17 @@ def prepare(root,d,report):
                           lds=allocation,inputs=[keep(x) for x in par],
                           nbytes=out.numel()*out.element_size(),result=pmc.digest(data(out))))
 
+    if custom is not None:
+        custom(record, d, report)
+        same={}
+        for item in opset:
+            role=item["name"].split("_")[0]
+            assert len(set(item["inputs"]))==len(item["inputs"]),role
+            signatures={k:item[k] for k in ("code","symbol","grid","threads","inputs","nbytes","result")}
+            assert same.setdefault(role,signatures)==signatures,role
+        report["paired_lds"]["same_parameters"]=True
+        (root/"record.json").write_text(json.dumps(opset))
+        return opset
     if report.get("message_pmc"):
         from ffn_return_pmc import prepare as messages
         messages(record,d,report)
@@ -92,14 +103,16 @@ def prepare(root,d,report):
     return opset
 
 
-def profile(d,report):
+def profile(d,report,*,custom=None):
     dt=Path("/opt/dtk/rocprofiler/bin/rocprof")
     output=Path("ffn-pmc.json")
     record=dict(study=report["study"],index=report["index"],bus=report["bus"],
                 device=report["device"],complete=False,metrics={},case=d["call"])
     with tempfile.TemporaryDirectory(dir="/dev/shm") as name:
         folder=Path(name)
-        kernels=prepare(folder,d,report)
+        kernels=prepare(folder,d,report,custom)
+        if custom is not None:
+            record["paired_lds"]=report["paired_lds"]
         if "map_cert" in report: record["map_cert"]=report["map_cert"]
         if "edge_timing" in report: record["edge_timing"]=report["edge_timing"]
         if "transport_validation" in report:record["transport_validation"]=report["transport_validation"]

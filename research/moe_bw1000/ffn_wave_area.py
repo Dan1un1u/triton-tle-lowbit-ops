@@ -124,7 +124,7 @@ def sample(key,base,n,inputs,ref,r,args):
         b.close()
 
 
-def study(paths,r,args,load,oracle,check):
+def study(paths,r,args,load,oracle,check,*,observer=sample):
     from ffn_recipe import PITCH
     from ffn_encoder_live import NEW
     from moe_next import binary_id
@@ -138,7 +138,7 @@ def study(paths,r,args,load,oracle,check):
         post=(d["post_x"],d["post_res"],d["post_gamma"])
         v,u,(x,s)=normalize(*post,2112,ptr)
         assert torch.equal(x[:,:2048],d["x"]) and torch.equal(s,d["xs"].reshape(-1))
-        row["post"]=sample("post",ptr["rms"],8192,post,[x,s,u,v],r,args)
+        row["post"]=observer("post",ptr["rms"],8192,post,[x,s,u,v],r,args)
         a=dict(d,x=x[:,:2048],xs=s,dw=pack_checked(d["dw"],60))
         seq=mapped(ops.maps(d["counts"]),"p_u1")
         h=project(a,seq,"p_duet",ptr)
@@ -149,19 +149,20 @@ def study(paths,r,args,load,oracle,check):
         err=check(d,oracle(d),(c,t,y,z))
         assert err["exact"] and err["ok"]
         row["correct"]=err
-        row["gate"]=sample("gate",ptr["gate"],639*6,
+        row["gate"]=observer("gate",ptr["gate"],639*6,
              [a[i] for i in ("x","w","xs","ws","order")]+[seq[2]],[h],r,args)
-        row["encode"]=sample("encode",ptr["guarded"],4096,[h],[c,t],r,args)
-        row["down"]=sample("down",ptr["down"],639*8,[c,a["dw"],t,a["dws"],seq[2]],[y],r,args)
+        row["encode"]=observer("encode",ptr["guarded"],4096,[h],[c,t],r,args)
+        row["down"]=observer("down",ptr["down"],639*8,[c,a["dw"],t,a["dws"],seq[2]],[y],r,args)
         if "next_gamma" in d:
             values=(y,d["weights"],d["inverse"],d["skip"],d["next_gamma"])
             dst=[torch.empty_like(u),torch.empty((8192,2048),device="cuda",dtype=torch.int8),
                  torch.empty_like(s)]
             k=_merged_norm[(8192,)](*values,*dst,d["factor"],6,True,num_stages=1,
                                       num_warps=4,enable_fp_fusion=False)
-            row["joint"]=sample("joint",k,8192,values,dst,r,args)
+            row["joint"]=observer("joint",k,8192,values,dst,r,args)
             del values,dst
         r["tests"].append(row)
         del x,s,u,v,d,a,h,c,t,y,z,ptr
     r["verified"]=True
-    with Path("ffn-wave-time.json").open("x") as f:json.dump(r,f,allow_nan=False)
+    if observer is sample:
+        with Path("ffn-wave-time.json").open("x") as f:json.dump(r,f,allow_nan=False)

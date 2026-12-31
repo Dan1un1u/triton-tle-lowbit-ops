@@ -350,6 +350,7 @@ def main():
     parser.add_argument("--step-tail",action="store_true",help="M225 shared bias in the actual 128-consumer Decode handoff")
     parser.add_argument("--column-owner",action="store_true",help="M229 four waves with unique weight ownership")
     parser.add_argument("--wave-area",action="store_true",help="M247 estimate the average number of waves in flight")
+    parser.add_argument("--wave-pmc",type=int,choices=(0,60,120),help="M263 pair identical objects with different launch allocations")
     parser.add_argument("--wave-limit",action="store_true",help="M246 constrain the three row programs with the same ELF")
     parser.add_argument("--joint-read",action="store_true",help="M259 Down to joint residual and next normalization")
     parser.add_argument("--row-knee",action="store_true",help="M254 match LDS and arithmetic on post and joint")
@@ -499,7 +500,11 @@ def main():
         from ffn_column_owner import study
         return study(paths,report,args,load,oracle,check)
     if args.wave_area:
+        assert args.wave_pmc is None
         from ffn_wave_area import study
+        return study(paths,report,args,load,oracle,check)
+    if args.wave_pmc is not None:
+        from ffn_reduction_pmc import study
         return study(paths,report,args,load,oracle,check)
     if args.wave_limit:
         from ffn_occupancy import study
