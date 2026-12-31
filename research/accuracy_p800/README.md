@@ -4,6 +4,12 @@
 
 [固定轨迹与成对消融](VALIDATION.md) · [真实激活、路由与页布局](MECHANISMS.md) · [实验记录](PROTOCOL.md)
 
+研究基点与正式标签 `qwen3-30b-p800-handoff-20261229` 对应的 `78ed4639` 之间只有 [仓库基线索引](../../baselines/qwen3_30b_w8a8.json) 里的昆仑交接提交号不同。模型适配、驱动脚本、内核、标定和评分代码相同。审计时先确认下面这条命令没有输出。
+
+~~~bash
+git diff --exit-code qwen3-30b-p800-handoff-20261229 54aa487248797be5b281862ea83fb8459fafc0c9 -- src benchmarks/kunlun_p800 baselines/kunlun_p800
+~~~
+
 ## 处理组
 
 | 代号 | 权重与前向路径 | Attention 与用途 |

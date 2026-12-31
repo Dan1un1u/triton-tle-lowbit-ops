@@ -16,6 +16,12 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_reverse_lut_cannot_be_staged_for_generation(self):
+        import stage
+        for name in ("R","r"):
+            with self.assertRaisesRegex(ValueError,"Reverse LUT"):
+                stage.make(None,None,None,name,[],0,0,True,"diagnostic")
+
     def test_conditional_projections(self):
         from decompose import run
         from casebook import ALPHABET

@@ -29,7 +29,9 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     engine = "bf16" if arms=="A" else "w8a8" if arms in ("B","X","Y","H","O","J","K","h","k") else "portable"
     if not __debug__:
         raise ValueError("Python -O disables required checks")
-    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "H", "O", "J", "K", "h", "k", "C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W", "r", "T", "U", "Z", "ZU"}
+    if arms in ("r", "R"):
+        raise ValueError("Reverse LUT experiments failed qualification. Use offline replay only.")
+    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "H", "O", "J", "K", "h", "k", "C", "M", "N", "m", "n", "P", "D", "V", "Q", "G", "I", "L", "S", "W", "T", "U", "Z", "ZU"}
     assert not out.exists() and src.is_dir()
     assert arms not in ("C","M","N","m","n") or preheat
     assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0

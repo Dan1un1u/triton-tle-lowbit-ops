@@ -184,10 +184,10 @@ def verify_panel(folder):
             assert trial["methods"]["dense_probe"]=="UnquantizedLinearMethod"
         if trial["config"]["engine"]=="portable":
             assert trial["audited_layers"]==48
-            assert arm!="R", "failed the 8K implementation gate"
-            expected=load(BASE/"interpolation_builds.json")[arm]["binaries"] if arm in ("T","r") else BINARIES
+            assert arm not in ("r","R"), "rejected reverse interpolation"
+            expected=load(BASE/"interpolation_builds.json")[arm]["binaries"] if arm=="T" else BINARIES
             assert trial["binaries"]==expected
-            assert rec["table"]==("29" if arm in "FrTU" else "24")
+            assert rec["table"]==("29" if arm in "FTU" else "24")
         x,y,z=(float(rec[k+"_s"]) for k in ("prefill","decode","wall"))
         assert 0<x<z and 0<y<z and x+y <= z+.0001 and math.isfinite(z)
         assert int(rec["replays"])==127 and int(rec["correct"]) in (0,1)
