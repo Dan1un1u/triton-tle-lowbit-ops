@@ -23,7 +23,8 @@ here,arm,quality,run=sys.argv[1:]
 trial=json.loads((Path(quality)/"results/study.json").read_bytes())
 expected=json.loads((Path(here)/"evidence/interpolation_builds.json").read_bytes())[arm]
 build=json.loads((Path(run)/"k640-build.json").read_bytes())
-assert trial["completed"] and trial["config"]["arms"]==arm and len(trial["samples"])==384
+assert trial["completed"] and trial["config"]["arms"]==arm and len(trial["samples"])==48
+assert trial["config"]["indices"]==json.loads((Path(here)/"dev48.json").read_bytes())
 assert trial["device_uuid"]==os.environ["P800_UUID"]
 assert trial["binaries"]==expected["binaries"]=={k:build[k] for k in ("early","binary","sampler")}
 assert all(v==build["sources"][Path(key).name] for key,v in expected["files"].items())

@@ -79,7 +79,7 @@ def render(root,fresh=False):
     out.append(frame(["变化","首 token","后续有效","仅 EOS 后","完全相同","相对变化","相对变化 95% 区间","双侧 p"],table))
     if fresh:
         out.extend(["## 独立组速度",
-                    "按每题实际测量取算术平均，单位为 ms。三项加速均用 A 的均值除以对应均值。整请求包括采样和调度等额外开销。不同整模是同卡分时运行，仅 E/F 和 Z/U 各自在同进程交替。"])
+                    "按每题实际测量取算术平均，单位为 ms。三项加速均用 A 的均值除以对应均值。整请求包括采样和调度等额外开销。不同整模是同卡分时运行，仅 E/F 在同进程交替。"])
         table=[]
         for arm in "ABEFZU":
             if arm not in data:

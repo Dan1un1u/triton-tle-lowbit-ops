@@ -14,6 +14,7 @@ import numpy as np
 from analyse import as_rows
 from decompose import load, weighted
 from export import BINARIES
+from dev_panel import ids
 from package_results import check_files, save
 from stats import compare
 
@@ -62,15 +63,16 @@ def summarize(source, diag):
     assert run["audited_layers"]==48 and run["binaries"]==BINARIES
     cfg=run["config"]
     assert cfg["arms"]=="EF" and cfg["pages"] and not cfg["repeat"] and not cfg["all_pages"]
-    assert cfg["panel"]=="diagnostic" and len(run["preheat"])==8 and cfg["rotate"]==96
-    assert cfg["indices"]==list(range(384)) and run["n"]==1536
+    order=ids()
+    assert cfg["panel"]=="diagnostic" and len(run["preheat"])==8 and cfg["rotate"]==12
+    assert cfg["indices"]==order and run["n"]==192
     base=load(diag)
     anchor,=(item for item in json.loads((diag/"runs.json").read_bytes())["runs"].values()
              if item["config"]["arms"]=="EF")
     assert cfg["dataset"]==anchor["config"]["dataset"]
     assert anchor["signatures"]==run["signatures"] and anchor["binaries"]==run["binaries"]
     rows=as_rows(source/"requests.csv")
-    assert len(rows)==1536
+    assert len(rows)==192
     phases={"main":"", "rotate":".rotate"}
     panel={a+p:{} for p in phases.values() for a in "EF"}
     slots={}
@@ -79,7 +81,7 @@ def summarize(source, diag):
         i=int(r["case"])
         p=phases[r["phase"]]
         arm=r["arm"]
-        assert seq==int(r["seq"]) and i//4==seq//16
+        assert seq==int(r["seq"]) and order.index(i)//4==seq//16
         assert ((seq%16)>=8)==bool(p)
         slot=int(r["slot"])
         assert slot==seq%4==(i-int(bool(p)))%4
@@ -100,22 +102,21 @@ def summarize(source, diag):
         assert i not in panel[arm+p]
         panel[arm+p][i]=r
     assert len(set(slots.values()))==4
-    order=list(range(384))
     for arm,values in panel.items():
-        assert sorted(values)==order
+        assert sorted(values)==sorted(order)
     for phase in phases.values():
         e,f=(panel[name+phase] for name in "EF")
-        for start in range(0,384,4):
-            distances=Counter(int(e[i]["seq"])-int(f[i]["seq"]) for i in range(start,start+4))
+        for start in range(0,48,4):
+            distances=Counter(int(e[i]["seq"])-int(f[i]["seq"]) for i in order[start:start+4])
             assert distances=={-4:2,4:2}
     diff=as_rows(source/"forks.csv")
-    assert len(diff)==1536
+    assert len(diff)==192
     dec={}
     for a,b in (("E","F"),("E.rotate","F.rotate"),("E","E.rotate"),("F","F.rotate")):
         sub={int(r["case"]):r for r in diff if (r["left"],r["right"])==(a,b)}
         dec[a+"->"+b]=compare_outputs(panel[a],panel[b],sub)
     dom=np.array([panel["E"][i]["task"] for i in order])
-    assert Counter(dom)==dict(hotpot=192,squad=96,lookup=96)
+    assert Counter(dom)==dict(hotpot=16,squad=16,lookup=16)
     y=np.array([[int(panel[a][i]["correct"]) for i in order]
                 for a in ("E","F","E.rotate","F.rotate")])
     return dict(cross_run=same,sequence=dec,quality=effect(dom,y))

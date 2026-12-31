@@ -16,6 +16,28 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_default_selection_cannot_consume_validation(self):
+        import stage,dev_panel
+        self.assertEqual(stage.select_indices(None,"diagnostic"),dev_panel.ids())
+        self.assertEqual(stage.select_indices(None,"unseen"),list(range(576)))
+        self.assertEqual(stage.select_indices(None,"diagnostic",0,4),[0,1,2,3])
+        self.assertEqual(stage.select_indices(None,"diagnostic",path=HERE/"dev24b.json"),
+                         dev_panel.ids("a2"))
+        for params in (dict(full=True),dict(n=48),dict(path=HERE/"dev48.json"),dict(start=8)):
+            with self.assertRaises(ValueError):
+                stage.select_indices(None,"unseen",**params)
+
+    def test_fixed_development_subset(self):
+        import dev_panel
+        dev_panel.check()
+        full,left,right=dev_panel.select()
+        self.assertEqual(len(set(full)),48)
+        self.assertFalse(set(left).intersection(right))
+        for half in (left,right):
+            for slot in range(4):
+                domains=json.loads(OLD.read_bytes())["domain_order"]
+                self.assertCountEqual([domains[k] for k in half if k%4==slot],"HHSSLL")
+
     def test_reverse_lut_cannot_be_staged_for_generation(self):
         import stage
         for name in ("R","r"):

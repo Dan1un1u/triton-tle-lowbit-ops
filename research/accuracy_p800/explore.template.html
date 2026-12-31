@@ -72,7 +72,7 @@ details{margin:12px 0}summary{color:var(--blue);font-weight:500;font-size:14px}
 <h2>同卡自然生成时延</h2>
 <div class="scroll"><table id="speed" aria-label="各方案整模性能"></table></div>
 <p id="cost"></p>
-<p class="minor">时延为新题组的逐题算术平均。E/F 和 Z/U 各自在同一进程交替，其他方案在同卡分时运行。</p>
+<p class="minor">时延为新题组的逐题算术平均。E/F 在同一进程交替，其他方案在同卡分时运行。</p>
 </section>
 <section>
 <h2>逐题看得失</h2>
@@ -183,7 +183,7 @@ function draw(){
  const show=select==="diag" && edge==="FE" && "shifted" in block;
  if(show)choices.push(["rot","换页后正误不同"],["interact","开关效果受页序影响"]);
  putOptions(by("outcome"),choices);
- by("page-note").textContent=show?"重新启动并将题目平移一个物理页相位后，关闭整数 PV 的宏平均变化为 "+pp(block.shifted)+" 个百分点。两种页序都保持同题同页对照。":"";
+ by("page-note").textContent=show?"另外复核固定的 48 道开发题。关闭整数 PV 的宏平均变化在原相位为 "+pp(block.phase_base)+" 个百分点，移动一个相位后为 "+pp(block.shifted)+" 个百分点。两列均为同题同页，未抽中的题用横线标出。":"";
  showCases();
 }
 function showCases(){
@@ -196,6 +196,7 @@ function showCases(){
  const changes=block.arms[edge].cases.filter(([i,task,bits,ab,fork,live,p])=>{
    if(t!==-1 && task!==t)return false;
    const e=effect(ab);
+   if((condition==="rot" || condition==="interact") && !p)return false;
    if(condition==="rot")return p[2]!==p[3];
    if(condition==="interact")return effect(p.slice(2))!==effect(p);
    return condition==="gain"?e>0:condition==="loss"?e<0:e!==0;
@@ -205,7 +206,7 @@ function showCases(){
  by("counts").textContent=changes.length+" 题";
  table(by("rows"),header,changes.map(([i,d,bits,ab,fork,live,p])=>{
    const row=[i,groups[d],state(ab),fork<0?"相同":live?fork+1:"仅 EOS 后",...Array.from(bits,result)];
-   if(phase)row.push(state(p),state(p.slice(2)));
+   if(phase)row.push(p?state(p):"—",p?state(p.slice(2)):"—");
    return {row};
  }));
 }

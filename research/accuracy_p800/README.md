@@ -10,6 +10,22 @@
 git diff --exit-code qwen3-30b-p800-handoff-20261229 54aa487248797be5b281862ea83fb8459fafc0c9 -- src benchmarks/kunlun_p800 baselines/kunlun_p800
 ~~~
 
+## 先用 48 题看趋势
+
+开发时默认抽取旧诊断集里的 48 题。HotpotQA、SQuAD、检索各 16 题，每个任务在四种物理页位置上各放 4 题。选题算法只看题号、任务、既有分片和页位置。[开发名单](dev48.json)和[复核脚本](dev_panel.py)固定在本目录内。每改变一道题，等权平均就变化 2.08 个百分点。这里只适合发现明显退化、确认实现接入以及选择有必要深入验证的候选。
+
+下面假设已按交接文档准备好生产版本 `$run/custom`、官方对照和诊断题组 `$run/diag`。快速验证只需运行一组配对，对照纯 FP16 PV 和混合 PV。48 道题对应 96 次生成，另有不计分的预热。研究目录下的 `run.sh` 不指定名单时默认选这 48 道题。
+
+~~~bash
+u=research/accuracy_p800
+python3 -B "$u/dev_panel.py"
+bash "$u/run.sh" "$run/custom" "$run/quickEF" "$run/diag" EF --preheat "$run/diag" >"$run/quickEF.log" 2>&1
+python3 -B "$u/export.py" "$run/quick" "$run/custom" "$run/quickEF"
+python3 -B "$u/screen.py" "$run/quick"
+~~~
+
+只需要检查程序能否启动时，用 `--n 4`。仅在需要复原历史诊断时显式指定 `--full-diagnostics` 或历史分片。新的 576 题验证集由 `--dataset unseen` 和 `lock.json` 单独控制，只在方案锁定后验收。不要在新题上筛选候选、调阈值或反复取最好一次。
+
 ## 处理组
 
 | 代号 | 权重与前向路径 | Attention 与用途 |
@@ -44,9 +60,9 @@ C、M、m、N、n 必须额外验证 Decode 的消费端。生产版合并后直
 
 N、n、M、m、C、P、I、L、G、S、W、V、Q、D 是数值干预。它们保留生产路径作为影子计算以保留图、路由与缓存，然后用对照输出覆盖 Attention。它们的运行时间包含双重计算，不能作为候选时延。Q 到 D 还改变 QK 的矩阵计算、分段和 PV 精度。D 到 E 包含分段、归一化、保护和矩阵写回变化。须结合相同激活的数值回放解释，不能直接把差值都记到 exp 或 QK 头上。X、Y 是替换一组权重与该组官方算子后的反事实。配对估计可以看条件效应及交互。
 
-## 诊断集复跑
+## 复原历史归因实验（按需执行）
 
-在项目根目录运行。使用 Python 3.10 及以上，实验结果仅写入个人目录。将 `run` 设为已过正式验证的目录。下面的路径名同时是检查日志时的约定。已存在的目录不会被覆盖。
+这里的全量命令用于复现此前已经完成的因子实验。日常开发采用上面的 48 题。请在项目根目录运行。使用 Python 3.10 及以上，实验结果仅写入个人目录。将 `run` 设为已过正式验证的目录。下面的路径名同时是检查日志时的约定。已存在的目录不会被覆盖。
 
 ~~~bash
 set -euo pipefail
@@ -61,22 +77,22 @@ trial() {
     shift 3
     bash "$u/run.sh" "$run/$src" "$run/$name" "$run/diag" "$arm" "$@" >"$run/$name.log" 2>&1
 }
-trial ef custom EF --repeat 8 --rotate 8
-trial B w8a8 B --preheat "$run/diag" --repeat 8 --rotate 8
-trial A bf16 A --preheat "$run/diag" --repeat 8 --rotate 8
+trial ef custom EF --full-diagnostics --repeat 8 --rotate 8
+trial B w8a8 B --full-diagnostics --preheat "$run/diag" --repeat 8 --rotate 8
+trial A bf16 A --full-diagnostics --preheat "$run/diag" --repeat 8 --rotate 8
 for arm in X Y H O J K; do
-    trial "$arm" w8a8 "$arm" --preheat "$run/diag"
+    trial "$arm" w8a8 "$arm" --full-diagnostics --preheat "$run/diag"
 done
 for arm in N M C P V Q; do
-    trial "$arm" custom "$arm" --preheat "$run/diag"
+    trial "$arm" custom "$arm" --full-diagnostics --preheat "$run/diag"
 done
-trial normN custom n --preheat "$run/diag"
-trial swapM custom m --preheat "$run/diag"
+trial normN custom n --full-diagnostics --preheat "$run/diag"
+trial swapM custom m --full-diagnostics --preheat "$run/diag"
 trial D1 custom D --ids "$u/subset1.json"
 trial D2 custom D --ids "$u/subset2.json"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
-trial efPages custom EF --rotate 96 --preheat "$run/diag"
+trial efPages custom EF --rotate 12 --preheat "$run/diag"
 python3 -B "$u/export.py" "$run/phase" "$run/custom" "$run/efPages"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
@@ -93,7 +109,7 @@ done
 
 ## 仅做精度的附加组
 
-正式计时与独立验收均使用原卡。以下对照只测数值。选择额外空闲卡时可同时启用三张，每个进程只见一张。三个参数对应 xpu-smi 的显示序号，脚本按 PCI 查找节点，检查设备 UUID，启动前再次检查占用。若无法保留三张空闲卡，先等待资源。每次从新的目录启动，避免覆盖已有结果。以下示例依次启动三个独立进程，分别保留自己的日志。权重组先用下节的 materialized.py 验证还原摘要。题组和两张辅助卡之间的分配固定在 subset1.json 与 subset2.json。
+正式计时与独立验收均使用原卡。以下对照只测数值。选择额外空闲卡时可同时启用三张，每个进程只见一张。三个参数对应 xpu-smi 的显示序号，脚本按 PCI 查找节点，检查设备 UUID，启动前再次检查占用。若无法保留三张空闲卡，先等待资源。每次从新的目录启动，避免覆盖已有结果。以下示例依次启动三个独立进程，分别保留自己的日志。权重组先用下节的 materialized.py 验证还原摘要。轻量开发组在两张辅助卡之间的分配固定在 dev24a.json 与 dev24b.json。
 
 ~~~bash
 bash "$u/accuracy_only.sh" "$run" a1 "$card_for_first" > "$run/a1.log" 2>&1 & pid1=$!
@@ -102,13 +118,13 @@ bash "$u/accuracy_only.sh" "$run" aw "$card_for_weights" > "$run/aw.log" 2>&1 & 
 wait "$pid1"
 wait "$pid2"
 wait "$pid3"
-python3 -B "$u/auxiliary_cards.py" "$run" "$run/custom"
+python3 -B "$u/auxiliary_cards.py" "$run/light" "$run/custom"
 ~~~
 
-a1 与 a2 各包含一半题目。任意一道题的八种输入表示组合都在同一张卡上测完。aw 的六组原生消融另用一张卡。主表诊断集导出后执行下列命令。仅带出三个子目录下的 export 和根目录的 auxiliary_cards.json 即可在 CPU 上复核。
+a1 与 a2 各包含 24 题。任意一道题的八种输入表示组合都在同一张卡上测完。aw 的六组原生消融另用一张卡，使用相同的 48 题。历史数据里如有已经完整跑过的控制组，可在第四个参数传入其根目录。脚本先检查物理卡和数据摘要，再仅选择相同的 48 题。主表诊断集导出后执行下列命令。仅带出三个子目录下的 export 和根目录的 auxiliary_cards.json 即可在 CPU 上复核。
 
 ~~~bash
-python3 -B "$u/auxiliary.py" "$run" "$export_dir/diagnosis" "$export_dir/auxiliary"
+python3 -B "$u/auxiliary.py" "$run/light" "$export_dir/diagnosis" "$export_dir/auxiliary"
 ~~~
 
 ## 定标和舍入对照
@@ -160,9 +176,12 @@ bash "$u/capture_early.sh" "$PWD" "$run/custom" "$run/stableProbe" "$run/D1"
 cpu stable_oracle.py /trial/stableProbe /trial/stable-check.json
 ~~~
 
-T 通过单算子后还须完成整模预热和 384 题自然生成。只有完整通过才能在辅助精度任务全部结束后，保持原卡独占，从相同的候选检出目录准备一个全新目录。下面的脚本先核对自然生成实际加载的三份程序和四个源文件摘要，再重新做两份尾块、五份算子全量对拍和九对固定轨迹。此时浮点和原生 W8A8 使用同张卡上此前固定轨迹的九次复跑。
+T 通过单算子后使用 48 题轻量开发组，和同批次的 E/F 比较。只在需要进一步测试时，等辅助精度任务全部结束后，在原卡上从相同的候选检出目录准备一个全新目录。下面的脚本先核对自然生成实际加载的三份程序和四个源文件摘要，再重新做两份尾块、五份算子全量对拍和九对固定轨迹。此时浮点和原生 W8A8 使用同张卡上此前固定轨迹的九次复跑。
 
 ~~~bash
+python3 -B "$u/export.py" "$run/quickT" "$run/custom" "$run/efPages" "$run/T"
+python3 -B "$u/screen.py" "$run/quickT"
+# 可选的固定轨迹复查
 bash "$u/measure_lookup.sh" T "$run/shift" "$run/T" "$run/measure-T" "$run/bf16" "$run/w8a8"
 ~~~
 
@@ -250,7 +269,7 @@ cpu route_boundary.py /trial/routeU.json /models /trial/{trB,trUm}
 cpu trajectory.py /trial/utraj /trial/{B,trB,trUm}
 python3 -B "$u/trace_summary.py" "$run/diagnostic" "$run/utraj" "$run/uts"
 cpu norm_check.py /trial/norm.json /models /trial/{trB,trUm}
-trial ZU custom ZU --preheat "$run/diag"
+trial ZU custom ZU --full-diagnostics --preheat "$run/diag"
 python3 -B "$u/replay_evidence.py" "$run"
 ~~~
 
@@ -271,30 +290,31 @@ import hashlib, json, sys
 from pathlib import Path
 lock=json.loads(Path(sys.argv[1]).read_bytes())
 assert hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()==lock["manifest"]
-assert lock["runs"]==["EF","B","A","ZU"]
+assert lock["runs"]==["EF","B","A"]
 PY
-for arm in EF B A ZU; do
+for arm in EF B A; do
     src=custom
     if [[ "$arm" == A ]]; then src=bf16; fi
     if [[ "$arm" == B ]]; then src=w8a8; fi
     bash "$u/run.sh" "$run/$src" "$run/fresh$arm" "$run/unseen" "$arm" \
         --preheat "$run/diag" --dataset unseen > "$run/fresh$arm.log" 2>&1
 done
-python3 -B "$u/export.py" "$run/confirm" "$run/custom" "$run"/{freshEF,freshB,freshA,freshZU}
-cpu retrieval.py /trial/fresh-slots.json /models /trial/unseen /trial/{freshEF,freshB,freshA,freshZU}
+python3 -B "$u/export.py" "$run/confirm" "$run/custom" "$run"/{freshEF,freshB,freshA}
+cpu retrieval.py /trial/fresh-slots.json /models /trial/unseen /trial/{freshEF,freshB,freshA}
 cpu hotpot_positions.py /trial/fresh-pos.json /models /trial/unseen /qa
 ~~~
 
 整套诊断完成后再输出汇总。下例中各目录都是接收者在自己的机器上重建的名称。容器路径与 CPU 函数见上文。若遇到中断，保留未完成目录，改用新目录完整重跑，并在下面的列表中只采用完整的那个目录。程序拒收没有完成标记的请求。新机器的二进制若与发布指纹不一致，先核对交接环境，不要把另一份编译产物当成本组复现。
 
 ~~~bash
-series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU T)
+series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU)
 python3 -B "$u/export.py" "$run/all" "$run/custom" "${series[@]/#/$run/}"
 cpu retrieval.py /trial/all-slots.json /models /trial/diag "${series[@]/#/\/trial\/}"
 cpu hotpot_positions.py /trial/all-pos.json /models /trial/diag /qa
 export_dir="$run/exported/evidence"
 python3 -B "$u/package_results.py" "$run/all" "$run/all-slots.json" "$export_dir" --support "$run/all-pos.json"
 python3 -B "$u/phase_effect.py" "$run/phase" "$export_dir/diagnosis" "$export_dir/phase_sweep"
+python3 -B "$u/screen.py" "$run/quickT" --archive "$export_dir/quick"
 python3 -B "$u/package_results.py" "$run/confirm" "$run/fresh-slots.json" "$export_dir" \
     --support "$run/fresh-pos.json" --diagnosis "$export_dir/diagnosis"
 ~~~

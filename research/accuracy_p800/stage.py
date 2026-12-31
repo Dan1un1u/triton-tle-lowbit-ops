@@ -104,12 +104,38 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     print("STAGED", arms, len(indices), sha(out / "study.json"), flush=True)
 
 
+def select_indices(panel,dataset,start=0,n=None,path=None,full=False):
+    # The untouched panel always runs all 576 items under a locked config.
+    # Default development runs are small, fixed and page aligned.
+    if dataset=="unseen":
+        if start or n is not None or path is not None or full:
+            raise ValueError("A locked unseen run cannot be subsampled")
+        return list(range(576))
+    if path is not None:
+        if start or n is not None or full:
+            raise ValueError("Use one selection method")
+        return json.loads(path.read_bytes())
+    if n is not None:
+        if full or n<=0:
+            raise ValueError("Use --n with a positive request count")
+        return list(range(start,start+n))
+    if full:
+        count=len(json.loads((panel/"manifest.json").read_bytes())["cases"])
+        return list(range(start,count))
+    if start:
+        raise ValueError("Supply --n for an explicit start position")
+    import dev_panel
+    dev_panel.check()
+    return dev_panel.ids()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for k in ("src", "out", "panel"):
         p.add_argument(k, type=Path)
     p.add_argument("arms")
     p.add_argument("--dataset", default="diagnostic", choices=("diagnostic", "unseen"))
+    p.add_argument("--full-diagnostics", action="store_true",help="Replay the archived 384-item diagnosis instead of the standard 48-item screen")
     p.add_argument("--start", type=int, default=0)
     p.add_argument("--n", type=int)
     p.add_argument("--ids", help="A JSON file with an ordered vector of question numbers", type=Path)
@@ -128,8 +154,7 @@ def main():
     p.add_argument("--restore-members", type=Path)
     p.add_argument("--cascade",action="store_true",help="Let an injected attention output propagate through the expert block")
     a = p.parse_args()
-    end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
-    ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
+    ids = select_indices(a.panel,a.dataset,a.start,a.n,a.ids,a.full_diagnostics)
     assert a.dataset=="diagnostic" or not (a.teacher or a.page_probe or a.match or a.detail or a.rotated_trace)
     if a.record_members or a.restore_members:
         assert a.dataset=="diagnostic" and a.teacher and a.cascade and a.match and a.detail

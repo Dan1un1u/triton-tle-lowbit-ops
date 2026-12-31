@@ -12,6 +12,7 @@ import shutil
 
 from decompose import aligned,load,run
 from export import BINARIES
+import dev_panel
 from package_results import check_files
 from tables import frame,effects,per_score
 
@@ -48,22 +49,29 @@ def check_group(root,group,primary):
     folder=root/group
     check_files(folder)
     raw=read(folder/"runs.json")
+    prior=read(root/"devices.json")
+    assert prior["sha256"][group]==hashlib.sha256((folder/"runs.json").read_bytes()).hexdigest()
     assert raw["same_physical_device"]
     data=load(folder)
     native=group=="aw"
     arms=NATIVE if native else PANEL
-    ids=list(range(384)) if native else read(HERE/f"subset{group[1]}.json")
-    assert set(data)==set(arms)
-    assert len(raw["runs"])==len(arms)
-    assert len(ids)==len(set(ids)) and aligned(data,arms)[0]==sorted(ids)
-    assert Counter(r["task"] for r in data[arms[0]].values())==dict(
-        hotpot=len(ids)//2,squad=len(ids)//4,lookup=len(ids)//4)
+    chosen=dev_panel.ids(group)
+    full=list(range(384)) if native else read(HERE/f"subset{group[1]}.json")
+    assert set(data)==set(arms) and len(raw["runs"])==len(arms)
+    assert aligned(data,arms)[0]==sorted(chosen)
+    assert Counter(data[arms[0]][i]["task"] for i in chosen)==dict(
+        hotpot=len(chosen)//3,squad=len(chosen)//3,lookup=len(chosen)//3)
     factor=read(HERE/"evidence/materialized.json")
     for a in arms:
+        ids=raw["runs"][group+a]["config"]["indices"]
+        # Earlier completed controls can supply their strictly aligned subset.
+        allowed=(chosen,full) if a in ("hH" if native else "PVQ") else (chosen,)
+        assert ids in allowed and set(data[a])==set(ids)
         trials=raw["runs"][group+a]
         cfg=trials["config"]
         assert trials["graph"]=="FULL_DECODE_ONLY" and trials["vllm"]=="0.20.0"
         assert cfg["panel"]=="diagnostic" and cfg["arms"]==a
+        assert cfg["dataset"]==dev_panel.read(dev_panel.BASE)["manifest"]
         assert trials["n"]==len(ids)==len(data[a]) and cfg["indices"]==ids
         assert len(trials["preheat"])==8 and cfg["pages"]
         assert not cfg["repeat"] and not cfg["rotate"]
@@ -94,30 +102,32 @@ def check_group(root,group,primary):
 def summarize(root,diag):
     primary=load(diag)
     groups={g:check_group(root,g,primary) for g in GROUPS}
-    merged={}
+    queries=dev_panel.ids()
+    merged,archive={},{}
     for arm in PANEL:
         left,right=[groups[g][arm] for g in GROUPS[:2]]
-        assert not (set(left)&set(right)) and len(left)+len(right)==384
-        merged[arm]={**left,**right}
-    aligned(merged,PANEL)
-    native=groups["aw"]
-    # Only aggregate already paired comparisons. Do not derive, for example,
-    # H -> Q on different devices from this dictionary.
+        assert not set(left)&set(right)
+        archive[arm]={**left,**right}
+        merged[arm]={i:archive[arm][i] for i in queries}
+    assert aligned(merged,PANEL)[0]==sorted(queries)
+    native={a:{i:groups["aw"][a][i] for i in queries} for a in NATIVE}
+    assert aligned(native,NATIVE)[0]==sorted(queries)
+    # Keep longer controls for the device check only, not for paired estimates.
     out=dict(panels=run(merged),native=run(native),
-             bridge={**check_cross(primary,merged,"PVQ"),**check_cross(primary,native,"AHKB")})
+             bridge={**check_cross(primary,archive,"PVQ"),**check_cross(primary,groups["aw"],"AHKB")})
     return out,merged,native
 
 
 def render(result,panels,native):
     lines=["# P800 辅助卡精度对照",
            "主实验与独立验收只采用原卡。辅助实验另用三张 P800，一进程一卡，"
-           "所有效应均在同卡、同题、同物理页序内计算。每项为 384 题，置信区间按题在任务内配对重采样。"
+           "所有效应均在同卡、同题、同物理页序内计算。同一批 48 题，每个任务 16 题。仅用于快速判断趋势，区间按题在任务内配对重采样。若两臂没有正误翻转，经验区间会退化为零，不能据此排除真实差异。"
            "保留逐请求原始计时供审计，并发阶段的时延不参与速度结论。",
            "## 跨卡复核",
-           "仅将主卡已运行过的配置作为复核。每格给出 384 次成对比较中的不一致数。"
+           "仅将主卡已运行过的配置作为复核。较早完成的控制组仅在这里使用全部记录。表中列出相同输入下的不一致数。"
            "128 个 token 的摘要包括首个 EOS 后的填充生成。不同设备上的差异不进入组内效应计算。",
-           frame(["组","页表","128 token 摘要","EM","辅助分"],
-                 [[a,*[len(e["differences"][k]) for k in ("page","tokens","grade","aux")]]
+           frame(["组","对照数","页表","128 token 摘要","EM","辅助分"],
+                 [[a,e["matched"],*[len(e["differences"][k]) for k in ("page","tokens","grade","aux")]]
                   for a,e in result["bridge"].items()]),
            "## 原生 QKV 投影的分步替换",
            "在同一张辅助卡上跑全套六种配置。A→h 与 K→k 使用 W8A8 的输入增益，"
@@ -131,7 +141,7 @@ def render(result,panels,native):
         table.append([name,*effects(fit["qkv_recovery"][key])])
     header=["变化","宏平均差，百分点","95% 区间","Hotpot","SQuAD","检索"]
     lines.extend([frame(header,table),"## Prefill 的 Q、K、V 输入表示",
-                  "两个互斥子集各 192 题，分别固定在一张辅助卡，题内八组对照完整。"
+                  "两个互斥子集各 24 题，分别固定在一张辅助卡，题内八组对照完整。"
                   "统一采用厂商 BF16 Attention 和自研 Decode。按组合分别将 Q、K、V 替换为量化后恢复的输入。"
                   "矩阵乘仍为浮点，不能解读为实际整数 QK 的独立代价。",
                   per_score(panels,PANEL)])

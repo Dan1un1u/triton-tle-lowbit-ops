@@ -12,6 +12,7 @@ import numpy as np
 
 from analyse import as_rows, matrix, scores, speed_delta
 from decision import forks
+from dev_panel import ids as quick_ids
 from decompose import aligned, load
 from stats import compare, DOMAINS
 
@@ -35,9 +36,9 @@ def slots(rotation, data):
         key=i,r["phase"],a
         assert key not in result
         result[key]=int(r["correct"])
-    assert len(result)==4*len(data["E"])
+    assert len(result)==4*len(quick_ids())
     return {i:"".join(str(result[(i,p,a)]) for p in ("main","rotate") for a in "FE")
-            for i in data["E"]}
+            for i in quick_ids()}
 
 
 def pair(data,div,page,edge):
@@ -50,7 +51,7 @@ def pair(data,div,page,edge):
         original=int(em[b][j]-em[a][j])
         step=""
         if page and edge=="FE":
-            step=page[i]
+            step=page.get(i,"")
         if not original and (not step or step[0]==step[1] and step[2]==step[3]):
             continue
         index,active=div[i,key]
@@ -87,7 +88,7 @@ def cohort(folder,confirm=False,rotation=None):
     summary=dict(n=n,arms=arms,means=means)
     if confirm:
         doc=json.loads((folder/"confirm.json").read_bytes())
-        assert doc["no_reused_input_digest"] and set(means)==set(SERIES)
+        assert doc["no_reused_input_digest"] and set(means)==set(ANCHOR)
         for a,d in means.items():
             assert abs(doc["runs"][a]["scores"]["macro"]-d["em"])<1e-12
             assert np.allclose(d["time"],[doc["runs"][a]["time_ms"][k]["mean"]
@@ -116,6 +117,7 @@ def cohort(folder,confirm=False,rotation=None):
             arms["FE"]["tasks"][j][6]=[-z for z in reversed(c["by_domain"][name]["ci"])]
         if rotation:
             info=json.loads((rotation/"paired.json").read_bytes())
+            summary["phase_base"]=-info["quality"]["primary"]["change"]
             summary["shifted"]=-info["quality"]["shifted"]["change"]
     return summary
 

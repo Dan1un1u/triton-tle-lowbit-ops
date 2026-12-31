@@ -271,6 +271,12 @@ if __name__=="__main__":
             phase=phase_effect.summarize(BASE/"phase_sweep",diag)
             equivalent(load(BASE/"phase_sweep/paired.json"),phase)
             print("phase sensitivity",phase["quality"]["interaction"]["change"])
+        if (BASE/"quick").exists():
+            from screen import screen
+            quick=screen(BASE/"quick")
+            equivalent(quick,load(BASE/"quick/screen.json"))
+            assert quick["count"]==48
+            print("Development only",sorted(quick["scores"]))
         folder=BASE/"auxiliary"
         if folder.exists():
             device=load(folder/"devices.json")

@@ -28,7 +28,7 @@ def check_inputs(diagnostic, validation):
     b = load(validation)
     lead, _, _ = aligned(a, ARMS)
     idx, tasks, _ = aligned(b, ARMS)
-    assert set(b) in (set(ARMS),set(ARMS+"U"),set(ARMS+"ZU"))
+    assert set(b)==set(ARMS)
     matched, _, _ = aligned(b, sorted(b))
     assert matched == idx
     assert lead == list(range(384)) and idx == list(range(576))
@@ -56,8 +56,7 @@ def check_runs(diagnostic, validation, lockfile):
     d, v = [read(x / "runs.json") for x in (diagnostic, validation)]
     assert d["same_physical_device"] and v["same_physical_device"]
     prior = {r["config"]["arms"]: r for r in d["runs"].values()}
-    if "U" in lock["runs"] and "U" not in prior:
-        prior["U"] = prior["ZU"]
+    assert lock["runs"]==["EF","B","A"]
     assert all(prior[k]["config"]["dataset"] == lock["preheat_manifest"] for k in lock["runs"])
     assert sorted(lock["runs"]) == sorted(r["config"]["arms"] for r in v["runs"].values())
     preheats = set()
@@ -74,10 +73,7 @@ def check_runs(diagnostic, validation, lockfile):
         preheats.add(cfg["preheat"])
         for name, sig in cfg["drivers"].items():
             assert sig == (digest(lockfile) if name == "lock.json" else lock["instrumentation"][name])
-        if arms in ("U","ZU"):
-            assert cfg["aligned_norm"] == prior[arms]["config"]["aligned_norm"]
-            assert run["binaries"] == prior["EF"]["binaries"]
-        if arms in ("EF","ZU","U"):
+        if arms=="EF":
             assert run["audited_layers"] == 48
             assert run["binaries"] == prior[arms]["binaries"] and run["binaries"]["binary"]
             assert run["signatures"] == prior[arms]["signatures"] and len(run["signatures"]) == 2
