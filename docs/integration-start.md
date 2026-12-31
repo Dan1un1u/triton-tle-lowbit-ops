@@ -60,15 +60,19 @@ python -B benchmarks/pipeline.py prepare hygon_bw1000 moe ../M260-record
 python -B ../M260-record/research/moe_bw1000/research_check.py --prefix m260
 python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-B --baseline
 python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-C
+# 仅在试验新的 Gate/Down 访存策略时使用，不能与 --baseline 组合
+python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-dev --develop
 ~~~
 
 离线复算需要 NumPy。未改源码时，B、C 的 `receipt.json` 应指向同一实测提交 `857035f8`，C 还会列出映射文件。海光的两个方向均将 Git 元数据放在各自导出目录下的 `.stage-git/`，请保留整个目录。这样原版校验器能逐文件检查 `src/`。修改后要核对 C 的 `staged`、模型实际加载对象和图重放。按各自 GUIDE.md 先跑 16 道开发题，保留独立题组用于最终验收。
+
+[写回策略开发](bw1000-m260-develop.md) 使用独立的开发导出。B 和普通 C 沿用实测装配器。开发导出在 C 上额外装入三个开发文件，允许新命名的访存策略在真机上生成自己的算子证明，不能复用其他候选的机器码。核对 `receipt.json` 的 `development` 和 `files`。所有海光导出保留同级的隐藏目录。
 
 ### 维护和恢复
 
 - `check` 核对五算子、两类通用实现和五芯入口。`check --git` 同时核对固定依赖及迁移文件与原运行提交的差异。候选允许修改，差异列表用于代码审阅。尚未登记的 MoE 请继续原分支。
 - 方向内的 `workspace` 优先于芯片级配置，运行提交必须来自这个方向的快照或已声明的依赖。海光 MoE 单独装配 M260，Attention 仍使用 S296。天垓的两个方向继续共用同一份配置。
-- 天垓、摩尔、海光的版本适配由各芯片 JSON 里的 workspace 控制。新增部署文件放到 maps 声明的目录，并保证目标启动器实际编译或导入它。没有映射的上游研究脚本仍从 Git 固定版本读取。若还需修改某个辅助文件，先将对应版本的源码迁入该目录，保留与原路径的映射，补正反测试。绝不从未登记的个人分支取运行时。
+- 天垓、摩尔、海光的版本适配由各芯片 JSON 里的 workspace 控制。每个映射目录的文件名逐一登记在 `workspace.files` 中，`check --git` 和候选 `stage` 校对 Git 提交，漏列、新增未登记、改名或删除都会报错。新增文件时更新清单和真实导入点。改名时还须修改加载器并验证实际命中，底座中原有文件不会自动删除。`develop_only` 按运行树路径列出只在 `--develop` 时覆盖的文件。没有映射的上游研究脚本仍从 Git 固定版本读取。若还需修改某个辅助文件，先将对应版本的源码迁入该目录，保留与原路径的映射，补正反测试。绝不从未登记的个人分支取运行时。
 - 单独恢复原手册、历史证据或晋级脚本用 `python benchmarks/pipeline.py prepare hygon_bw1000 attention ../handoff`，它不会带入本地新改动。旧版 [replay.py](../benchmarks/replay.py) 保留给早期交接测试，P800 继续指向新版。
 - 没有越过数值与整模验收的工作，默认不替换现有生产派发。4bit 独立排期和验证，不能套用此处 W8A8 的成绩。
 

@@ -122,6 +122,43 @@ class StagingTest(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 ws.mapping("chip", self.config, dict(entry, workspace=options))
 
+    def test_development_files_require_explicit_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "supported development"):
+            ws.export(self.repo, "chip", "attention", self.config, self.entry, self.job, develop=True)
+        extra = self.op.with_name("policy.py")
+        extra.write_bytes(b"new_policy = True\n")
+        opts = self.config["workspace"]
+        opts["files"][""].append(extra.name)
+        opts.update(develop_only=["old/policy.py"], develop_guide="new.md")
+        (self.repo / "new.md").write_text("Policy proof", encoding="utf8")
+        self.commit("add proof adapter")
+        with self.assertRaisesRegex(ValueError, "without --baseline"):
+            ws.export(self.repo, "chip", "attention", self.config, self.entry, self.job,
+                      baseline=True, develop=True)
+        for mode in ("baseline", "candidate", "develop"):
+            out = self.base / mode
+            proof = ws.export(self.repo, "chip", "attention", self.config, self.entry, out,
+                              baseline=mode == "baseline", develop=mode == "develop")
+            dev = mode == "develop"
+            self.assertEqual(proof.get("development", False), dev)
+            self.assertEqual(proof["staged"] != self.pin, dev)
+            self.assertEqual("old/policy.py" in proof["files"], dev)
+            self.assertEqual((out / "src/old/policy.py").is_file(), dev)
+            self.assertEqual("Policy proof" in (out / "GUIDE.md").read_text(), dev)
+
+    def test_inventory_rejects_unknown_files_and_targets(self):
+        extra = self.op.with_name("unused.py")
+        extra.touch()
+        self.commit("extra file")
+        with self.assertRaisesRegex(ValueError, "unregistered files.*unused.py"):
+            self.deploy()
+        opts = self.config["workspace"]
+        opts["files"][""].append(extra.name)
+        opts.update(develop_only=["old/other.py"])
+        with self.assertRaisesRegex(ValueError, "develop_only"):
+            self.deploy()
+        self.assertFalse(self.job.exists())
+
     def test_strict_checkout_has_no_git_metadata_inside_source(self):
         self.config["separate_git_dir"] = True
         self.op.write_bytes(b"v = 2\n")
