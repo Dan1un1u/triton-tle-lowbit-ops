@@ -57,6 +57,8 @@ def entry(mod,lds,address):
 
 def sample(key,base,n,inputs,ref,r,args):
     h,info=observe(base,len(inputs)+len(ref))
+    if key not in r["objects"]:
+        Path("wave-"+key+".s").write_text(h.asm["amdgcn"])
     record=dict(stock=inspect(base),probe=inspect(h),delta=info)
     assert record["stock"]["limit"]==record["probe"]["limit"]
     assert r["objects"].setdefault(key,record)==record
@@ -95,6 +97,13 @@ def sample(key,base,n,inputs,ref,r,args):
                 events["probe_"+str(v)]()
                 data=mark.tolist()
                 assert torch.all(stamp[:64]==-1) and torch.all(stamp[-64:]==-1)
+                malformed=[i for i,(lo,hi,_,_) in enumerate(data) if not hi>lo>0]
+                if malformed:
+                    with open("invalid-wave.json","x") as f:
+                        json.dump(dict(key=key,n=n,size=v,turn=turn,waves=waves,rows=data),f)
+                    print("Invalid clocks",key,n,v,turn,len(malformed),
+                          [(i,data[i][:2])for i in malformed[:5]],flush=True)
+                    raise ValueError("wave timestamps are missing or out of order")
                 result=placement(data,cu,waves,a.limits[str(v)]["waves"],
                      r["device"]["max_threads_per_multi_processor"]//64,v,r["device"]["shared_memory_per_block"])
                 if not turn:

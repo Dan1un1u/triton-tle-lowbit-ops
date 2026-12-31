@@ -46,7 +46,9 @@ def tag(text,arguments,waves):
 	s_add_u32 s{e}, s{e}, s{f}
 	s_waitcnt lgkmcnt(0)
 """
-    suffix=f"""	s_memrealtime s[2:3]
+    # Retire previous LDS and scalar loads before reusing s0:4.
+    suffix=f"""	s_waitcnt lgkmcnt(0)
+	s_memrealtime s[2:3]
 	s_getreg_b32 s4, hwreg(HW_REG_HW_ID)
 	s_load_dwordx2 s[0:1], s[{c}:{d}], {arguments*8}
 	s_mov_b64 exec, 1
