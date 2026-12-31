@@ -146,6 +146,10 @@ def verify_panel(folder):
         arm=rec["arm"]
         assert trial["vllm"]=="0.20.0" and trial["graph"]=="FULL_DECODE_ONLY"
         assert arm in trial["config"]["arms"]
+        if arm in ("h","k"):
+            factor=trial["vendor_factor"]
+            assert all(factor[n]==v for n,v in load(BASE/"materialized.json").items())
+            assert trial["methods"]["dense_probe"]=="UnquantizedLinearMethod"
         if trial["config"]["engine"]=="portable":
             assert trial["audited_layers"]==48
             if arm not in ("R","T"):

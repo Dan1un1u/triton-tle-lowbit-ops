@@ -31,6 +31,17 @@ class TestStudy(unittest.TestCase):
         self.assertEqual(d["experts"]["change"],0.)
         self.assertEqual(d["interaction"]["change"],0.)
 
+    def test_recovered_qkv_does_not_absorb_runtime_loss(self):
+        from decompose import run
+        def cases(v):
+            return {i:dict(task=t,input_sha256=str(i),page=str(i),correct=str(v),aux=v)
+                    for i,t in enumerate(("hotpot","lookup","squad"))}
+        data={k:cases(int(k in "AKk")) for k in "AhHKkB"}
+        r=run(data)["qkv_recovery"]
+        self.assertEqual(r["weights_gain_and_bf16_cast"]["change"],-.5)
+        self.assertEqual(r["activation_and_int8_implementation"]["change"],-.5)
+        self.assertEqual(r["combined"]["change"],-1.)
+
     def test_planning(self):
         from resolution import estimate, SIZES
         import math

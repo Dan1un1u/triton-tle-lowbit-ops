@@ -201,7 +201,7 @@ python3 -B "$u/replay_evidence.py" "$run"
 
 `U` 只改独立运行目录的三个 RMSNorm 文件并改用单独的入口符号。带残差的 Prefill RMSNorm 每个分块 95 次，包含 47 次投影前和 48 次专家前的处理。第一层不带残差的输入 Norm、单头 Norm、Decode 和所有 Attention 内核沿用 F。保留加法的 FP32 平方和，残差先按最近值写 BF16，中点远离零。把这份残差作为归一化的分子，乘完逆均方根和通道权重再写 BF16。沿用之前的逐行 INT8 编码。实验文件通过 [aligned_norm.py](aligned_norm.py) 按需生成。运行时校验原文件、改动后的摘要和 380 次实际派发。CPU 侧 [norm_check.py](norm_check.py) 覆盖所取的真实尾块完整 8,192 行，验证残差、Norm、码、尺度和恢复值。算子同合同误差与相对原生的差异分开。
 
-重新导出全部诊断记录时，在第一次导出列表中添加 `"$run/R" "$run/ZU"`，选用新目录。只做基础复现时可省略两项。不要将 `tr*`、`fixF` 和 `idsE` 作为自然生成导出。明细的 `case` 是题组内序号，`seq` 是该进程内的运行顺序。包含题目、token、完整张量及容器元数据的文件不应提交。
+重新导出全部诊断记录时，在第一次导出列表中添加 `"$run/ZU"`，选用新目录。R 首块失败，不进入自然生成。不要将 `tr*`、`fixF` 和 `idsE` 作为自然生成导出。明细的 `case` 是题组内序号，`seq` 是该进程内的运行顺序。包含题目、token、完整张量及容器元数据的文件不应提交。
 
 ## 最终验证和离线重算
 
@@ -231,7 +231,7 @@ cpu hotpot_positions.py /trial/fresh-pos.json /models /trial/unseen /qa
 整套诊断完成后再输出汇总。下例中各目录都是接收者在自己的机器上重建的名称。容器路径与 CPU 函数见上文。若遇到中断，保留未完成目录，改用新目录完整重跑，并在下面的列表中只采用完整的那个目录。程序拒收没有完成标记的请求。新机器的二进制若与发布指纹不一致，先核对交接环境，不要把另一份编译产物当成本组复现。
 
 ~~~bash
-series=(A B X Y H O J K C N M normN swapM P V Q G I L S W D1 D2 ef R ZU)
+series=(A B X Y H O J K deq0 deq1 C N M normN swapM P V Q G I L S W D1 D2 ef ZU)
 python3 -B "$u/export.py" "$run/all" "$run/custom" "${series[@]/#/$run/}"
 cpu retrieval.py /trial/all-slots.json /models /trial/diag "${series[@]/#/\/trial\/}"
 cpu hotpot_positions.py /trial/all-pos.json /models /trial/diag /qa
