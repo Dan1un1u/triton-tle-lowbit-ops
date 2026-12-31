@@ -124,6 +124,12 @@ def verify(entry):
     files = git("ls-tree", "-r", "--name-only", rev, "--", *(entry[k] for k in PATHS))
     for key in PATHS:
         require(entry[key] in files.splitlines(), f"{rev[:12]} missing {entry[key]}")
+    if "workspace" in entry:
+        runtime = entry["workspace"]["runtime"]
+        names = git("ls-tree", "-r", "--name-only", runtime, "--",
+                    entry["launcher"], entry["edit"]).splitlines()
+        for key in ("launcher", "edit"):
+            require(entry[key] in names, f"runtime {runtime[:12]} missing {entry[key]}")
 
 
 def prepare(entry, dest, branch):
@@ -195,7 +201,9 @@ def main():
         if action in {"prepare", "stage"}:
             cmd.add_argument("dest", type=Path)
         if action == "stage":
-            cmd.add_argument("--baseline", action="store_true", help="restore measured code without edits")
+            group = cmd.add_mutually_exclusive_group()
+            group.add_argument("--baseline", action="store_true", help="restore measured code without edits")
+            group.add_argument("--develop", action="store_true", help="include registered development adapters")
         if action == "prepare":
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()
@@ -211,11 +219,14 @@ def main():
                 print(line, entry.get("version", "-"), entry.get("commit", "")[:12])
                 if args.action == "check" and args.git and status != "in_progress":
                     verify(entry)
-            if args.action == "check" and args.git:
-                paths = workspace.mapping(chip, config)
-                changes = workspace.validate_pins(ROOT, config, paths)
-                if paths:
-                    print("  modified vs pinned runtime:", len(changes), *changes)
+                    if "use" not in config[track]:
+                        paths = workspace.mapping(chip, config, entry)
+                        if paths:
+                            changes = workspace.validate_pins(ROOT, config, paths, entry)
+                            print("  modified vs pinned runtime:", len(changes), *changes)
+                            adapters = workspace.layout(config, entry).get("develop_only", [])
+                            if adapters:
+                                print("  --develop only:", *adapters)
         return
     require(args.chip in configs, "unknown platform, see list")
     config = configs[args.chip]
@@ -224,7 +235,7 @@ def main():
     if args.action == "stage":
         verify(entry)
         proof = workspace.export(ROOT, args.chip, args.track, config, entry, args.dest,
-                                 baseline=args.baseline)
+                                 baseline=args.baseline, develop=args.develop)
         print(proof["mode"], "source", proof["source"], "staged", proof["staged"])
         print(args.dest.resolve() / "receipt.json")
         print(args.dest.resolve() / "src" / proof["launcher"])

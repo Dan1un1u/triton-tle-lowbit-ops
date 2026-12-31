@@ -19,6 +19,22 @@
   "workspace": {
     "runtime": "ed05bdd3b48c59645df1b6617b08fba667395278",
     "directory": "r44",
+    "files": {
+      "": [
+        "adaptive.py", "boundary.py", "bridge.py", "build.sh",
+        "carry46.py", "causal32.py", "clock47.py", "coef32.py",
+        "direct_ks.py", "flow31.py", "fp_seal.py", "generate.py",
+        "graph.py", "groups43.py", "ingress.py", "ingress_seal.py",
+        "instrument.py", "integer.py", "issue33.py", "issue36.py",
+        "launch.py", "load35.py", "monitor55.py", "order.py",
+        "order40.py", "overlap.py", "pack32.py", "page_int8.py",
+        "prefix_cpu51.py", "pv28.py", "renorm45.py", "retime33.py",
+        "runtime.py", "schedule15.py", "seal.py", "skew37.py",
+        "spec41.py", "squad32.py", "stage19.py", "stage22.py",
+        "stripe48.py", "tce.py", "terminal34.py", "whole33.py",
+        "write35.py"
+      ]
+    },
     "maps": {
       "": "research/s5000_pv"
     }

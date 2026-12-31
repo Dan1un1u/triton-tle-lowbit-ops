@@ -29,7 +29,7 @@ class StagingTest(unittest.TestCase):
         self.entry = dict(commit=self.pin, launcher="old/run.py", edit="old/op.py",
                           guide="guide")
         self.config = dict(attention=self.entry, workspace=dict(
-            directory="version", runtime=self.pin, maps={"": "old"}))
+            directory="version", runtime=self.pin, maps={"": "old"}, files={"": ["op.py"]}))
         self.op = self.repo / "src/lowbit_ops/backends/chip/version/op.py"
         self.op.parent.mkdir(parents=True)
         self.op.write_bytes(b"v = 1\n")
@@ -81,6 +81,103 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(record["mode"], "baseline")
         self.assertEqual((self.job / "src/old/op.py").read_bytes(), b"v = 1\n")
 
+    def test_track_runtime_overrides_the_shared_checkout_only_for_moe(self):
+        (self.repo / "moe").mkdir()
+        (self.repo / "moe/run.py").write_bytes(b"import tile\n")
+        (self.repo / "moe/tile.py").write_bytes(b"value = 1\n")
+        measured = self.commit("measured MoE implementation")
+        (self.repo / "guide").write_bytes(b"MoE guide\n")
+        snapshot = self.commit("report after measurement")
+        entry = dict(commit=snapshot, launcher="moe/run.py", edit="moe/tile.py", guide="guide",
+                     dependencies=[dict(commit=measured)],
+                     workspace=dict(runtime=measured, directory="v2", maps={"": "moe"}, files={"": ["tile.py"]}))
+        self.config["moe"] = entry
+        tile = self.op.parent.parent / "v2/tile.py"
+        tile.parent.mkdir()
+        tile.write_bytes(b"value = 2\n")
+        rev = self.commit("port change")
+        paths = ws.mapping("chip", self.config, entry)
+        rel = tile.relative_to(self.repo).as_posix()
+        self.assertEqual(ws.validate_pins(self.repo, self.config, paths, entry), [rel])
+        frozen = ws.export(self.repo, "chip", "moe", self.config, entry,
+                           self.base / "frozen", baseline=True)
+        self.assertEqual((frozen["runtime"], frozen["staged"], frozen["files"]),
+                         (measured, measured, {}))
+        self.assertEqual((self.base / "frozen/GUIDE.md").read_bytes(), b"MoE guide\n")
+        self.assertEqual((self.base / "frozen/src/moe/tile.py").read_bytes(), b"value = 1\n")
+        changed = ws.export(self.repo, "chip", "moe", self.config, entry, self.base / "next")
+        self.assertEqual((changed["source"], changed["snapshot"], changed["runtime"]),
+                         (rev, snapshot, measured))
+        self.assertEqual(set(changed["files"]), {"moe/tile.py"})
+        self.assertNotEqual(changed["staged"], measured)
+        self.assertEqual(ws.run(self.base / "next/src", "show", "HEAD:moe/tile.py"), "value = 2")
+        attention = self.deploy()
+        self.assertEqual((attention["runtime"], attention["staged"]), (self.pin, self.pin))
+        self.assertFalse((self.job / "src/moe").exists())
+        self.assertEqual(set(attention["files"]), {"old/op.py"})
+
+    def test_track_runtime_cannot_borrow_another_tracks_pin(self):
+        entry = dict(self.entry, commit=self.rev, workspace=self.config["workspace"])
+        for options in (self.config["workspace"], None, {}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                ws.mapping("chip", self.config, dict(entry, workspace=options))
+
+    def test_development_files_require_explicit_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "supported development"):
+            ws.export(self.repo, "chip", "attention", self.config, self.entry, self.job, develop=True)
+        extra = self.op.with_name("policy.py")
+        extra.write_bytes(b"new_policy = True\n")
+        opts = self.config["workspace"]
+        opts["files"][""].append(extra.name)
+        opts.update(develop_only=["old/policy.py"], develop_guide="new.md")
+        (self.repo / "new.md").write_text("Policy proof", encoding="utf8")
+        self.commit("add proof adapter")
+        with self.assertRaisesRegex(ValueError, "without --baseline"):
+            ws.export(self.repo, "chip", "attention", self.config, self.entry, self.job,
+                      baseline=True, develop=True)
+        for mode in ("baseline", "candidate", "develop"):
+            out = self.base / mode
+            proof = ws.export(self.repo, "chip", "attention", self.config, self.entry, out,
+                              baseline=mode == "baseline", develop=mode == "develop")
+            dev = mode == "develop"
+            self.assertEqual(proof.get("development", False), dev)
+            self.assertEqual(proof["staged"] != self.pin, dev)
+            self.assertEqual("old/policy.py" in proof["files"], dev)
+            self.assertEqual((out / "src/old/policy.py").is_file(), dev)
+            self.assertEqual("Policy proof" in (out / "GUIDE.md").read_text(), dev)
+
+    def test_inventory_rejects_unknown_files_and_targets(self):
+        extra = self.op.with_name("unused.py")
+        extra.touch()
+        self.commit("extra file")
+        with self.assertRaisesRegex(ValueError, "unregistered files.*unused.py"):
+            self.deploy()
+        opts = self.config["workspace"]
+        opts["files"][""].append(extra.name)
+        opts.update(develop_only=["old/other.py"])
+        with self.assertRaisesRegex(ValueError, "develop_only"):
+            self.deploy()
+        self.assertFalse(self.job.exists())
+
+    def test_strict_checkout_has_no_git_metadata_inside_source(self):
+        self.config["separate_git_dir"] = True
+        self.op.write_bytes(b"v = 2\n")
+        self.commit("candidate")
+        for baseline in (True, False):
+            dest = self.base / ("reference" if baseline else "candidate")
+            proof = ws.export(self.repo, "chip", "attention", self.config, self.entry,
+                              dest, baseline=baseline)
+            src = dest / "src"
+            self.assertTrue((src / ".git").is_file())
+            self.assertEqual(ws.run(src, "rev-parse", "HEAD"), proof["staged"])
+            self.assertEqual(ws.run(src, "status", "--porcelain"), "")
+            names = {p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()}
+            self.assertEqual(names - {".git"}, set(ws.run(src, "ls-files").splitlines()))
+            self.assertEqual(Path(ws.run(src, "rev-parse", "--absolute-git-dir")).resolve(),
+                             (dest / ".stage-git").resolve())
+            ws.run(src, "worktree", "add", "-q", "--detach", dest / "ref", self.pin)
+            self.assertEqual(ws.run(dest / "ref", "rev-parse", "HEAD"), self.pin)
+
     def test_unsafe_target_and_wrong_base_are_rejected(self):
         self.config["workspace"]["maps"][""] = "../shared"
         with self.assertRaises(ValueError):
@@ -96,6 +193,41 @@ class StagingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing mapped entry"):
             self.deploy()
         self.assertFalse(self.job.exists())
+
+    def test_parent_relative_dest_and_symlink_leaf(self):
+        self.job = self.repo / ".." / "candidate"
+        self.assertEqual(self.deploy()["staged"], self.pin)
+        self.assertTrue((self.base / "candidate/src/old/op.py").is_file())
+        self.job = self.repo / ".." / "dev" / "nested"
+        with self.assertRaisesRegex(ValueError, "outside"):
+            self.deploy()
+        self.job = self.base / "dangling"
+        try:
+            self.job.symlink_to(self.base / "other", target_is_directory=True)
+        except OSError:  # Windows may require permission to create symlinks
+            return
+        with self.assertRaisesRegex(ValueError, "fresh"):
+            self.deploy()
+        self.assertFalse((self.base / "other").exists())
+
+    def test_secondary_source_cannot_disappear_or_change_name(self):
+        helper = self.op.parent / "helper.py"
+        helper.write_bytes(b"x = 1\n")
+        self.config["workspace"]["files"][""].append(helper.name)
+        paths = ws.mapping("chip", self.config)
+        self.commit("include helper")
+        ws.validate_pins(self.repo, self.config, paths)
+        renamed = helper.with_name("new.py")
+        helper.rename(renamed)
+        for change in ("rename", "delete"):
+            if change == "delete":
+                renamed.unlink()
+            self.commit(change)
+            with self.assertRaisesRegex(ValueError, "old/helper.py"):
+                ws.validate_pins(self.repo, self.config, paths)
+            with self.assertRaisesRegex(ValueError, "old/helper.py"):
+                self.deploy()
+            self.assertFalse(self.job.exists())
 
     def test_native_checkout_preserves_current_commit(self):
         self.config.pop("workspace")

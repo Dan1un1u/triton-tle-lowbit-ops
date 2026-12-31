@@ -22,14 +22,25 @@ def parts(name):
     return PurePosixPath(name)
 
 
-def mapping(chip, config):
-    options = config.get("workspace")
-    if not options:
-        return {}
+def layout(config, entry=None):
+    """A track can pin its own runtime without replacing a chip's shared one."""
+    if entry is None:
+        entry = config["attention"]
+    options = entry.get("workspace", config.get("workspace"))
+    if options is None and "workspace" not in entry:
+        return None
+    if not isinstance(options, dict) or not options:
+        raise ValueError("expected a non-empty workspace")
     pin = options["runtime"]
-    entry = config["attention"]
     if pin not in [entry["commit"], *(item["commit"] for item in entry.get("dependencies", []))]:
-        raise ValueError("runtime must match the release or a declared prerequisite")
+        raise ValueError("runtime must match this track's release or a declared prerequisite")
+    return options
+
+
+def mapping(chip, config, entry=None):
+    options = layout(config, entry)
+    if options is None:
+        return {}
     base = PurePosixPath("src/lowbit_ops/backends") / parts(chip) / parts(options["directory"])
     result = {base / (parts(sub) if sub else ""): parts(path)
               for sub, path in options["maps"].items()}
@@ -40,7 +51,7 @@ def mapping(chip, config):
 
 def editable(chip, config, profile):
     file = PurePosixPath(profile["edit"])
-    paths = mapping(chip, config)
+    paths = mapping(chip, config, profile)
     if not paths:
         return file
     for src, dest in paths.items():
@@ -72,16 +83,43 @@ def sources(root, commit, paths):
     return files
 
 
-def validate_pins(root, config, paths):
-    """Return changes vs the measured source, allowing legitimate edits."""
+def registered_sources(root, paths, options):
+    """Require an explicit inventory so a renamed file cannot silently use the old blob."""
     files = sources(root, "HEAD", paths)
-    if not files:
+    groups = options.get("files")
+    if not isinstance(groups, dict) or set(groups) != set(options["maps"]):
+        raise ValueError("declare files for each mapped directory")
+    required = set()
+    for sub, names in groups.items():
+        if (not isinstance(names, list) or not names
+                or not all(isinstance(x, str) and re.fullmatch(r"[a-zA-Z0-9_-]+[.][a-z]+", x)
+                           for x in names) or len(set(names)) != len(names)):
+            raise ValueError(f"invalid source inventory for {sub!r}")
+        required.update(str(parts(options["maps"][sub]) / name) for name in names)
+    missing, extra = sorted(required - files.keys()), sorted(files.keys() - required)
+    if missing or extra:
+        raise ValueError(f"missing mapped entry: {missing}, unregistered files: {extra}. "
+                         "Update the inventory and runtime imports together.")
+    optional = options.get("develop_only", [])
+    if (not isinstance(optional, list) or not all(isinstance(k, str) for k in optional)
+            or len(set(optional)) != len(optional) or not set(optional) <= required):
+        raise ValueError("develop_only must list unique mapped targets")
+    return files
+
+
+def validate_pins(root, config, paths, entry=None):
+    """Return changes vs the measured source, allowing legitimate edits."""
+    if not paths:
         return []
-    rev = config["workspace"]["runtime"]
+    options = layout(config, entry)
+    files = registered_sources(root, paths, options)
+    rev = options["runtime"]
     tree = run(root, "ls-tree", "-r", rev, "--", *paths.values())
     original = {line.split("\t")[1]: line.split()[2] for line in tree.splitlines()}
     changed = []
     for name, (src, data) in files.items():
+        if name in options.get("develop_only", []):
+            continue
         blob = b"blob " + str(len(data)).encode() + b"\0" + data
         if hashlib.sha1(blob).hexdigest() != original.get(name):
             changed.append(src)
@@ -111,17 +149,26 @@ def protect_mixed_eols(tree):
     return len(rules)
 
 
-def export(root, chip, track, config, entry, dest, *, baseline=False):
+def export(root, chip, track, config, entry, dest, *, baseline=False, develop=False):
     """Only committed code. Atomic publication, independent .git, no upstream ref updates."""
-    dest = dest.absolute()
-    if dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(root):
+    # absolute() preserves ".." on Python 3.10. Canonicalize the parent only:
+    # a dangling symlink at the leaf must still count as an occupied path.
+    dest = dest.parent.resolve() / dest.name
+    if dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(root.resolve()):
         raise ValueError("use a fresh directory outside the project")
     if run(root, "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("commit your changes or stage from a clean worktree")
     rev = run(root, "rev-parse", "HEAD")
-    paths = mapping(chip, config)
-    files = {} if baseline else sources(root, rev, paths)
-    start = config["workspace"]["runtime"] if paths else (entry["commit"] if baseline else rev)
+    paths = mapping(chip, config, entry)
+    options = layout(config, entry)
+    files = registered_sources(root, paths, options) if paths and not baseline else {}
+    dev_files = (options or {}).get("develop_only", [])
+    if develop and (baseline or not dev_files):
+        raise ValueError("select a supported development workspace without --baseline")
+    if not baseline and not develop:
+        for name in dev_files:
+            del files[name]
+    start = options["runtime"] if paths else (entry["commit"] if baseline else rev)
     edit = editable(chip, config, entry)
     if paths and not baseline and entry["edit"] not in files:
         raise ValueError(f"missing mapped entry {edit}")
@@ -169,12 +216,25 @@ def export(root, chip, track, config, entry, dest, *, baseline=False):
                 blob = b"blob " + str(len(data)).encode() + b"\0" + data
                 if hashlib.sha1(blob).hexdigest() != content.get(name):
                     raise ValueError(f"source did not enter Git tree: {name}")
+        if config.get("separate_git_dir"):
+            # The pinned checkout verifier expects a worktree with a .git file.
+            # Keep all metadata private to this export, even after out.rename().
+            (tree / ".git").rename(out / ".stage-git")
+            (tree / ".git").write_bytes(b"gitdir: ../.stage-git\n")
+            if run(tree, "rev-parse", "HEAD") != staged or run(tree, "status", "--porcelain"):
+                raise ValueError("separating Git metadata changed the staged checkout")
         guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
+        if develop:
+            dev_guide = run(root, "show", rev + ":" + options["develop_guide"], binary=True)
+            guide = dev_guide + b"\n---\n\n" + guide
         (out / "GUIDE.md").write_bytes(guide)
-        receipt = dict(chip=chip, track=track, mode="baseline" if baseline else "candidate",
+        mode = "baseline" if baseline else "candidate"
+        receipt = dict(chip=chip, track=track, mode=mode,
                        source=rev, snapshot=entry["commit"],
                        runtime=start, staged=staged, launcher=entry["launcher"],
                        edit=str(edit), preserved_mixed_eols=eols, files=records)
+        if develop:
+            receipt["development"] = True
         (out / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n",
                                          encoding="utf8")
         out.rename(dest)

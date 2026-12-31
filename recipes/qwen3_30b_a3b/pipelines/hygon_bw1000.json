@@ -2,6 +2,7 @@
   "family": "gpu",
   "tp": 1,
   "layer_chunk": 8192,
+  "separate_git_dir": true,
   "attention": {
     "version": "S296",
     "status": "handoff",
@@ -19,11 +20,53 @@
     "note": "复跑时按手册取 bb1be271。开发时 src 指向个人检出。保留 flip8 与 Gate 87。"
   },
   "moe": {
-    "status": "in_progress"
+    "version": "M260",
+    "status": "research",
+    "commit": "9670927b451f8ddbe9d74ded9f5c395b8c1b5f7d",
+    "ref": "heads/research/moe-bw1000",
+    "dependencies": [
+      {"commit": "857035f842b27018fa41a98dc591e60a0f6a47df"},
+      {"commit": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d"},
+      {"commit": "a0d5d0cb1a448c46253ca521ba8e25a78374c2b8", "tag": "bw1000-s296-qualified-20261228"}
+    ],
+    "guide": "research/moe_bw1000/M260_STAGE.md",
+    "launcher": "research/moe_bw1000/moe_runs.py",
+    "evidence": "research/moe_bw1000/M260_RESULTS.md",
+    "edit": "research/moe_bw1000/ffn_hcu_hints.py",
+    "note": "整模对照为完整 S296。stage --baseline 恢复实测 M260。Gate/Down 均用 write_s，编码 guarded，驻留 norm4-code3，Decode 为 13/164。普通候选仅覆盖写回策略与 TopK。新访存策略使用 --develop，先做 proof，再用 16 道开发题。",
+    "workspace": {
+      "runtime": "857035f842b27018fa41a98dc591e60a0f6a47df",
+      "directory": "m260",
+      "develop_only": [
+        "research/moe_bw1000/ffn_issue_live.py",
+        "research/moe_bw1000/ffn_duet_live.py",
+        "research/moe_bw1000/ffn_dev_policy.py"
+      ],
+      "develop_guide": "docs/bw1000-m260-develop.md",
+      "files": {
+        "": [
+          "ffn_hcu_hints.py", "ffn_top8.hip",
+          "ffn_issue_live.py", "ffn_duet_live.py", "ffn_dev_policy.py"
+        ]
+      },
+      "maps": {
+        "": "research/moe_bw1000"
+      }
+    }
   },
   "workspace": {
     "runtime": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
     "directory": "s296",
+    "files": {
+      "": [
+        "build.sh", "decode_bridge.py", "down_tail.hip", "hidden_live.py",
+        "mv_device.py", "next_run.py", "o_rows.py", "page_device.py",
+        "page_live.py", "page_merge.py", "page_pair.hip", "page_replay.py",
+        "pv_common.py", "pv_model.py", "pv_op.py", "pv_ref.py",
+        "pv_stage.py", "pv_wave.hip", "pv_worker.py", "qkv_live.py",
+        "rank_live.py", "tail_live.py", "tail_wave.py", "wave_mv.hip"
+      ]
+    },
     "maps": {
       "": "research/bw1000_pv"
     }

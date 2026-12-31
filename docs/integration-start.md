@@ -11,7 +11,7 @@ Qwen3-30B-A3B-Instruct-2507 的 W8A8 研究从本页选版本。[成员操作步
 | [ascend_910c](../recipes/qwen3_30b_a3b/pipelines/ascend_910c.json) | 主线 Orbit，目标对象 `6592cdc84f13` | [240 已集成](../research/ascend_910c/moe/HANDOFF.md) | 32,768，Attention 内分四块 |
 | [tiangai150](../recipes/qwen3_30b_a3b/pipelines/tiangai150.json) | full_block127 | 已交接 cols3x4，与 Attention 共用 owner.sh | 4 × 8,192 |
 | [mthreads_s5000](../recipes/qwen3_30b_a3b/pipelines/mthreads_s5000.json) | R44 研究版，需保留质量对照限制 | 开发中 | 4 × 8,192 |
-| [hygon_bw1000](../recipes/qwen3_30b_a3b/pipelines/hygon_bw1000.json) | S296 已交接，运行源码另锁 bb1be271 | 开发中 | 4 × 8,192 |
+| [hygon_bw1000](../recipes/qwen3_30b_a3b/pipelines/hygon_bw1000.json) | S296 已交接，运行源码另锁 bb1be271 | [M260 研究快照](#海光-m260-复跑) | 4 × 8,192 |
 | [kunlun_p800](../recipes/qwen3_30b_a3b/pipelines/kunlun_p800.json) | 主线 20261229，旧权重加载器停用 | 开发中 | 4 × 8,192 |
 
 `main` 表示该版本已进入主线，`handoff` 为独立交接，`research` 为可复查的研究快照。`integrated` 从本仓库首次引入封存清单的提交恢复。`in_progress` 仅表示还没有指定新 MoE 的交接版本，目前整模仍有已有的 MoE 路径。查询开发中项会明确停止，不自动改用早期实现。
@@ -45,12 +45,34 @@ python benchmarks/pipeline.py stage tiangai150 moe ../B
 | 天垓两条流水 | [cols3x4](../src/lowbit_ops/backends/tiangai150/cols3x4/)。联合装配 attention、moe、qwen3_int8、portable 四个目录。A 运行 `bash research/mlp_t150/owner.sh reproduce --output ../repro.json`，B 使用 develop 及手册中的参数。首测可运行 `python -B research/mlp_t150/test_owner.py` |
 | S5000 Attention | [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)。从 `research/s5000_pv/replay44.sh` 的 build 开始。A 和 B 必须分开设置 PV_SCRATCH 和 PV_RUN，使用本轮新库。保留 FP16 对照。八个历史文件含混合换行，stage 逐份核对字节，只在临时副本设置属性 |
 | BW1000 Attention | [S296](../src/lowbit_ops/backends/hygon_bw1000/s296/)。交接 a0d5d0cb 内含后续实验，A、B 的运行底座均取 bb1be271。按 GUIDE.md 中的参数从已生成的 `src/research/bw1000_pv/next_run.py` 启动。可加 `--plan` 先看命令。不能再次检出 bb1be271 覆盖 B。promotion 和独立统计脚本在交接树中 |
+| BW1000 MoE | [M260](../src/lowbit_ops/backends/hygon_bw1000/m260/) 中的 Gate/Down 写回和 TopK。用 `moe` 导出后按 GUIDE.md 在各自的 src 中运行 `research/moe_bw1000/moe_runs.py`。完整整模对照保留 S296 的三项 Decode 融合 |
 | P800 Attention | [后端](../src/lowbit_ops/backends/kunlun_p800/)。在两个 src 中分别按[交接手册](p800-owner-quickstart.md)从 `bash benchmarks/kunlun_p800/replay.sh prepare` 开始，使用新目录，检查独立尺度和自然生成。不可复用 20261211 的旧加载器 |
+
+### 海光 M260 复跑
+
+先区分完整 S296 对照 A、实测 M260 对照 B 和本次导出 C。MoE 的 `--baseline` 恢复 B。要回退到 A，选择 `attention --baseline` 导出原运行树，并按 S296 手册启用完整配置。M260 的 [复跑手册](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/9670927b451f8ddbe9d74ded9f5c395b8c1b5f7d/research/moe_bw1000/M260_STAGE.md)和[实测记录](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/9670927b451f8ddbe9d74ded9f5c395b8c1b5f7d/research/moe_bw1000/M260_RESULTS.md)保存在研究快照。
+
+~~~bash
+# 若只拉取过主线，先补齐研究分支和 S296 标签
+git fetch upstream refs/heads/research/moe-bw1000 --tags
+python -B benchmarks/pipeline.py show hygon_bw1000 moe
+python -B benchmarks/pipeline.py prepare hygon_bw1000 moe ../M260-record
+python -B ../M260-record/research/moe_bw1000/research_check.py --prefix m260
+python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-B --baseline
+python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-C
+# 仅在试验新的 Gate/Down 访存策略时使用，不能与 --baseline 组合
+python -B benchmarks/pipeline.py stage hygon_bw1000 moe ../M260-dev --develop
+~~~
+
+离线复算需要 NumPy。未改源码时，B、C 的 `receipt.json` 应指向同一实测提交 `857035f8`，C 还会列出映射文件。海光的两个方向均将 Git 元数据放在各自导出目录下的 `.stage-git/`，请保留整个目录。这样原版校验器能逐文件检查 `src/`。修改后要核对 C 的 `staged`、模型实际加载对象和图重放。按各自 GUIDE.md 先跑 16 道开发题，保留独立题组用于最终验收。
+
+[写回策略开发](bw1000-m260-develop.md) 使用独立的开发导出。B 和普通 C 沿用实测装配器。开发导出在 C 上额外装入三个开发文件，允许新命名的访存策略在真机上生成自己的算子证明，不能复用其他候选的机器码。核对 `receipt.json` 的 `development` 和 `files`。所有海光导出保留同级的隐藏目录。
 
 ### 维护和恢复
 
-- `check` 核对五算子、两类通用实现和五芯入口。`check --git` 同时核对固定依赖及迁移文件与原运行提交的差异。候选允许修改，差异列表用于代码审阅。尚未交接的三条 MoE 请继续原分支。
-- 天垓、摩尔、海光的版本适配由各芯片 JSON 里的 workspace 控制。新增部署文件放到 maps 声明的目录，并保证目标启动器实际编译或导入它。没有映射的上游研究脚本仍从 Git 固定版本读取。若还需修改某个辅助文件，先将对应版本的源码迁入该目录，保留与原路径的映射，补正反测试。绝不从未登记的个人分支取运行时。
+- `check` 核对五算子、两类通用实现和五芯入口。`check --git` 同时核对固定依赖及迁移文件与原运行提交的差异。候选允许修改，差异列表用于代码审阅。尚未登记的 MoE 请继续原分支。
+- 方向内的 `workspace` 优先于芯片级配置，运行提交必须来自这个方向的快照或已声明的依赖。海光 MoE 单独装配 M260，Attention 仍使用 S296。天垓的两个方向继续共用同一份配置。
+- 天垓、摩尔、海光的版本适配由各芯片 JSON 里的 workspace 控制。每个映射目录的文件名逐一登记在 `workspace.files` 中，`check --git` 和候选 `stage` 校对 Git 提交，漏列、新增未登记、改名或删除都会报错。新增文件时更新清单和真实导入点。改名时还须修改加载器并验证实际命中，底座中原有文件不会自动删除。`develop_only` 按运行树路径列出只在 `--develop` 时覆盖的文件。没有映射的上游研究脚本仍从 Git 固定版本读取。若还需修改某个辅助文件，先将对应版本的源码迁入该目录，保留与原路径的映射，补正反测试。绝不从未登记的个人分支取运行时。
 - 单独恢复原手册、历史证据或晋级脚本用 `python benchmarks/pipeline.py prepare hygon_bw1000 attention ../handoff`，它不会带入本地新改动。旧版 [replay.py](../benchmarks/replay.py) 保留给早期交接测试，P800 继续指向新版。
 - 没有越过数值与整模验收的工作，默认不替换现有生产派发。4bit 独立排期和验证，不能套用此处 W8A8 的成绩。
 
@@ -71,5 +93,5 @@ python benchmarks/pipeline.py stage tiangai150 moe ../B
 
 1. 五芯先固定可执行的来源、版本和验证入口。每芯单独一个配方，变更不改别人的复跑点。
 2. 昇腾和天垓提供两种 MoE 切分及通信合同。新增候选先在个人目录复跑，稳定后独立 PR 提交运行代码和最小测试。
-3. 海光、摩尔、昆仑继续现有 MoE 研究。各自达标后按[旧分支迁移步骤](../CONTRIBUTING.md#旧分支怎样迁移)提交。先验旧结果可恢复，再验新代码真实接管。任一芯片可独立晋级。
+3. 海光 M260 按模块继续迁移，摩尔和昆仑收敛后按[旧分支迁移步骤](../CONTRIBUTING.md#旧分支怎样迁移)提交。先验旧结果可恢复，再验新代码真实接管。任一芯片可独立晋级。
 4. 只有新旧入口已完成同场复验、旧版本已归档且没有活动分支继续依赖旧入口时，才单独提清理 PR。

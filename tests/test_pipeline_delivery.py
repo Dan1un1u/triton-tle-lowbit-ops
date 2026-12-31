@@ -59,9 +59,13 @@ class DeliveryTest(unittest.TestCase):
                 edit = pipeline.workspace.editable(chip, config, entry)
                 with self.subTest(chip=chip, track=track):
                     self.assertTrue((ROOT / edit).is_file())
-                    if "workspace" in config:
-                        paths = pipeline.workspace.mapping(chip, config)
-                        selected = pipeline.workspace.sources(ROOT, "HEAD", paths)
+                    paths = pipeline.workspace.mapping(chip, config, entry)
+                    if paths:
+                        options = pipeline.workspace.layout(config, entry)
+                        selected = pipeline.workspace.registered_sources(ROOT, paths, options)
+                        if options.get("develop_only"):
+                            self.assertTrue((ROOT / options["develop_guide"]).is_file())
+                            self.assertNotIn(entry["edit"], options["develop_only"])
                         self.assertEqual(selected[entry["edit"]][0], str(edit))
 
     def test_no_promotion_of_disabled_moe_routes(self):
