@@ -351,6 +351,7 @@ def main():
     parser.add_argument("--wave-limit",action="store_true",help="M246 constrain the three row programs with the same ELF")
     parser.add_argument("--row-knee",action="store_true",help="M254 match LDS and arithmetic on post and joint")
     parser.add_argument("--norm-exit",action="store_true",help="M242 paired RMSNorm boundaries")
+    parser.add_argument("--lane-packet",action="store_true",help="M256 compare 96-bit intra-lane and 192-bit paired messages")
     parser.add_argument("--packet-producer",action="store_true",help="M249 full 12 bit Gate handoff")
     parser.add_argument("--word-distance",action="store_true",help="M238 12-bit BF16-to-dynamic-INT8 consumer")
     parser.add_argument("--encode-depth",action="store_true",help="M236 same ELF and pointers, cap resident workgroups")
@@ -505,7 +506,8 @@ def main():
     if args.norm_exit:
         from ffn_norm_exit import study
         return study(paths,report,args,load)
-    if args.packet_producer:
+    if args.packet_producer or args.lane_packet:
+        assert args.packet_producer != args.lane_packet
         from ffn_producer_device import study
         return study(paths,report,args,load,oracle,check)
     if args.word_distance:

@@ -28,7 +28,7 @@ import ffn_ops as ops
 
 
 @triton.jit
-def _decode(U,C,S,R:tl.constexpr):
+def _decode(U,C,S,R:tl.constexpr,Private:tl.constexpr):
     row=tl.program_id(0)*R+tl.arange(0,R)
     j=tl.arange(0,128)
     off=row[:,None]*96+j[None,:]
@@ -38,21 +38,42 @@ def _decode(U,C,S,R:tl.constexpr):
     b=tl.load(U+off*2+1,live,0)
     # The low byte of a legal, nonnegative BF16 peak may have bit 7 set.
     # U is int32. Drop the sign extension before joining the two bytes.
-    p,q=tl.split(tl.reshape((w>>24)&255,(R,64,2)))
-    group=p|(q<<8)
-    peak=(tl.max(group,1)<<16).to(tl.float32,bitcast=True)
+    if Private:
+        h=(w>>17)&32767
+        peak=(tl.max(h,1)<<16).to(tl.float32,bitcast=True)
+    else:
+        p,q=tl.split(tl.reshape((w>>24)&255,(R,64,2)))
+        group=p|(q<<8)
+        h=tl.reshape(tl.join(group,group),(R,128))
+        peak=(tl.max(group,1)<<16).to(tl.float32,bitcast=True)
     step=peak*(1./127.)
     tl.store(S+row,step)
     m=_factor(tl.where(step>0.,step,1.))
-    h=tl.reshape(tl.join(group,group),(R,128))
-    f0=_byte(a,h,m)
-    f1=_byte(a>>11,h,m)
-    f2=_byte(b,h,m)
-    f3=_byte(b>>11,h,m)
-    f4=_byte(((a>>22)&1023)|((w>>12)&1024),h,m)
-    f5=_byte(((b>>22)&1023)|((w>>13)&1024),h,m)
-    f6=_byte(w,h,m)
-    f7=_byte(w>>11,h,m)
+    if Private:
+        idx=(w>>14)&7
+        v4=((a>>22)&1023)|((w>>1)&1024)
+        v5=((b>>22)&1023)|((w>>2)&1024)
+        v7=(w>>3)&1024
+        # At the last maximum the distance is zero. r[idx] = d[7].
+        p01=tl.where((idx&1)==0,a,a>>11)
+        p23=tl.where((idx&1)==0,b,b>>11)
+        p45=tl.where((idx&1)==0,v4,v5)
+        p67=tl.where((idx&1)==0,w,0)
+        base=tl.where(idx<4,tl.where((idx&2)==0,p01,p23),
+                     tl.where((idx&2)==0,p45,p67))&1023
+    else:
+        base=0
+        v4=((a>>22)&1023)|((w>>12)&1024)
+        v5=((b>>22)&1023)|((w>>13)&1024)
+        v7=w>>11
+    f0=_byte(a^base,h,m)
+    f1=_byte((a>>11)^base,h,m)
+    f2=_byte(b^base,h,m)
+    f3=_byte((b>>11)^base,h,m)
+    f4=_byte(v4^base,h,m)
+    f5=_byte(v5^base,h,m)
+    f6=_byte(w^base,h,m)
+    f7=_byte(v7^base,h,m)
     z0=tl.join(tl.join(f0,f4),tl.join(f2,f6))
     z1=tl.join(tl.join(f1,f5),tl.join(f3,f7))
     y=tl.reshape(tl.join(z0,z1),(R,1024))
@@ -60,7 +81,7 @@ def _decode(U,C,S,R:tl.constexpr):
     tl.store(C+row[:,None]*768+j2[None,:],y,j2[None,:]<768)
 
 
-def expected(h):
+def expected(h,lane=False):
     # Independent torch bit reference, without packet reads from this producer.
     words=h.view(torch.int16).int().reshape(-1,16)
     assert torch.isfinite(h).all()
@@ -74,16 +95,29 @@ def expected(h):
     hdr=torch.stack((p&255,p>>8),1).reshape(-1)
     hi=g|(k<<11)|((e>>10)<<22)|((f>>10)<<23)|(hdr<<24)
     raw=words.reshape(-1,8).to(torch.int16).view(torch.int32)
-    return {"packed":torch.cat((lo.reshape(-1),hi)),
+    result={"packed":torch.cat((lo.reshape(-1),hi)),
             "bytes":torch.cat((raw[:,:2].reshape(-1),raw[:,2])),
             "bound":torch.cat((raw[:,:2].reshape(-1),p.repeat_interleave(2)*65537))}
 
 
-def variants(base):
+    if lane:
+        rows=words.reshape(-1,8)
+        mg=mag.reshape(-1,8)
+        key=(mg*8+torch.arange(8,device=mg.device,dtype=mg.dtype)).amax(1)
+        delta=((key>>3)[:,None]-mg).clamp_max(1023)
+        z=(delta^delta[:,7:8])|((rows>>5)&1024)
+        a,b,c,d,e,f,g,k=z.unbind(1)
+        lo=torch.stack((a|(b<<11)|(e<<22),c|(d<<11)|(f<<22)),1)
+        hi=g|((e&1024)<<1)|((f&1024)<<2)|((k&1024)<<3)|(key<<14)
+        result["private"]=torch.cat((lo.reshape(-1),hi))
+    return result
+
+
+def variants(base,choices):
     result={}
     m=base.metadata
     b=make_backend(m.target)
-    for k in CHOICES:
+    for k in choices:
         if k=="raw":h=base
         else:
             src=edit(base.asm["amdgcn"],k)
@@ -102,6 +136,10 @@ def study(paths,r,args,load,oracle,check):
     assert args.burst==3 and r["rounds"]>=21 and args.down_schedule=="offset5"
     r.update(stage="M249",diagnostic=True,proof=certify(),no_codes=["bytes","bound"],
              delivery="2 x 8 values, 16 bit shared header, 176 bit payload")
+    lane=args.lane_packet
+    choices=(*CHOICES,"private") if lane else CHOICES
+    if lane:
+        r.update(stage="M256",delivery="same stores, either 192 bits per pair or independent 96 bits per eight")
     fs=None
     for path in paths:
         d=load(path)
@@ -111,7 +149,7 @@ def study(paths,r,args,load,oracle,check):
         seq=mapped(ops.maps(d["counts"]),"p_u1")
         ptr={}
         h=project(a,seq,"p_duet",ptr)
-        if fs is None:fs=variants(ptr["gate"])
+        if fs is None:fs=variants(ptr["gate"],choices)
         assert binary_id(fs["raw"][0])==binary_id(ptr["gate"])
         # A diagnostic allocation protects a tail wider than any legitimate
         # store. Only 72 MiB are written for reduced packets.
@@ -122,9 +160,9 @@ def study(paths,r,args,load,oracle,check):
             if k in ("reserve","raw"):
                 return region[:BASE//2].view(torch.bfloat16).reshape(65536,768)
             return region[:3*BASE//8]
-        target=expected(h)
+        target=expected(h,lane)
         target.update(raw=h,reserve=h)
-        for k in CHOICES:
+        for k in choices:
             region.fill_(-133)
             y=generate(k)
             count=int((y!=target[k]).sum())
@@ -134,15 +172,20 @@ def study(paths,r,args,load,oracle,check):
         del target
         packet=generate("packed").clone()
         modes=("guarded","r4","r8","r16")
+        separate=None
+        if lane:
+            separate=generate("private").clone()
+            modes=("guarded","r8","lane4","lane8","lane16")
         def decode(k,v):
             if k=="guarded":return coded(v,k,ptr)
-            num=int(k[1:])
+            private=k.startswith("lane")
+            num=int(k[4:] if private else k[1:])
             c=torch.empty_like(d["mid"])
             s=torch.empty_like(d["scale"])
-            ptr[k]=_decode[(65536//num,)](v,c,s,num,num_warps=4,num_stages=1,enable_fp_fusion=False)
+            ptr[k]=_decode[(65536//num,)](v,c,s,num,private,num_warps=4,num_stages=1,enable_fp_fusion=False)
             return c,s
         def link(k,v=a,tile=seq):
-            return decode(k,generate("raw" if k=="guarded" else "packed",v,tile))
+            return decode(k,generate("raw" if k=="guarded" else "private" if k.startswith("lane") else "packed",v,tile))
         def complete(k):
             order,_,inv,_,_,pack=bucket(d["ids"],2)
             tile=(None,None,pack)
@@ -163,14 +206,14 @@ def study(paths,r,args,load,oracle,check):
             assert err["exact"] and err["ok"]
             row["checks"][k]=err
             del c,s,y,z
-        for part,call in (("producer",generate),("consumer",lambda k:decode(k,h if k=="guarded" else packet)),
+        for part,call in (("producer",generate),("consumer",lambda k:decode(k,h if k=="guarded" else separate if k.startswith("lane") else packet)),
                           ("handoff",link),("from_topk",complete)):
-            keys=CHOICES if part=="producer" else modes
+            keys=choices if part=="producer" else modes
             # Shared allocation, every captured graph is verified against
             # its eager result before the next variant overwrites it.
             times,outs=paired({k:lambda k=k:call(k) for k in keys},rounds=r["rounds"],burst=args.burst)
             if part=="producer":
-                target=expected(h)
+                target=expected(h,lane)
                 target.update(raw=h,reserve=h)
                 last=keys[-1] if r["rounds"]%2 else keys[0]
                 assert torch.equal(outs[last],target[last])
@@ -183,7 +226,7 @@ def study(paths,r,args,load,oracle,check):
                     if part=="from_topk":assert torch.equal(v.view(torch.int16),d["out"].view(torch.int16))
                     else:verify(v)
             row[part]=times
-            print("M249",row["site"],part,times["median_us"],flush=True)
+            print(r["stage"],row["site"],part,times["median_us"],flush=True)
             del outs
         ptr.update({k:v[0] for k,v in fs.items()})
         ids={k:binary_id(v) for k,v in ptr.items()}
@@ -192,6 +235,6 @@ def study(paths,r,args,load,oracle,check):
                      text={k:code_hash(v.asm["hsaco"])for k,v in ptr.items()})
         assert ids==r["binaries"]
         r["tests"].append(row)
-        del a,h,d,ref,packet,region,ptr
+        del a,h,d,ref,packet,region,ptr,separate
     r["verified"]=True
     with Path("ffn-producer.json").open("x") as f:json.dump(r,f,allow_nan=False)

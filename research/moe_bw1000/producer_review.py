@@ -12,7 +12,7 @@ def review(job,source):
     x=read(job/"ffn-producer.json")
     plan=read(job/"ffn-plan.json")
     a=read(source/"ffn-lab.json")
-    assert a["verified"] and x["verified"] and x["stage"]=="M249"
+    assert a["verified"] and x["verified"] and x["stage"] in ("M249","M256")
     assert all(a[k]==x[k] for k in ("bus","ref","index"))
     assert plan["study"]["source"]==x["study"] and plan["study"]["verified"]
     assert plan["overlay"]==x["contracts"] and x["ref"]==plan["ref"]["source"]
@@ -21,6 +21,11 @@ def review(job,source):
     for n,k in [("raw","gate"),("guarded","encode"),("down","down")]:
         assert x["binaries"][n]==a["binaries"]["p_duet"][k]
     modes=["guarded","r4","r8","r16"]
+    choices=CHOICES
+    if x["stage"]=="M256":
+        assert x["text"]["packed"]!=x["text"]["private"]!=x["text"]["raw"]
+        choices=(*CHOICES,"private")
+        modes=["guarded","r8","lane4","lane8","lane16"]
     out={k:x[k] for k in ("bus","study","index","ref","stage","binaries","isa","text","proof","no_codes","delivery")}
     out.update(timing={},diagnostic=True)
     for which in ("producer","consumer","handoff","from_topk"):
@@ -32,7 +37,7 @@ def review(job,source):
             assert set(v["checks"])==set(modes)
             assert all(r["exact"] and r["ok"] and r["output_l2"]<.01 for r in v["checks"].values())
             t=timing(v[which])
-            assert list(t)==(list(CHOICES) if which=="producer" else modes)
+            assert list(t)==(list(choices) if which=="producer" else modes)
             assert all(len(times)==x["rounds"]>=21 for times in t.values())
             trial.append(t)
         out["timing"][which]=summarize(trial)
