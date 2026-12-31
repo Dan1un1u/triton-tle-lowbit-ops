@@ -44,6 +44,19 @@ def clean_write(path,value):
         g.write(s+"\n")
 
 
+def panel_record(folder):
+    """Use the path written by study_protocol.assess on a fresh checkout.
+
+    Some historical jobs also exported a flat summary. If present it must
+    agree with the signed-off directory and must never replace missing data.
+    """
+    canonical = tally.read(folder / "aggregate.json")
+    legacy = folder.with_name(folder.name + ".json")
+    if legacy.exists() and tally.read(legacy) != canonical:
+        raise ValueError("flat and directory summaries disagree")
+    return canonical
+
+
 def records(root,prefix,through):
     if not __debug__:raise RuntimeError("enable assertions")
     if not re.fullmatch("[A-Za-z0-9_-]{1,48}",prefix):raise ValueError("bad prefix")
@@ -70,9 +83,7 @@ def records(root,prefix,through):
     if through!="fixed":
         for sel in ("d",) if through=="primary" else ("d","x"):
             k=sel+"-aggregate"
-            a=read(k)
-            assert a==tally.read(root/(prefix+k)/"aggregate.json")
-            out[k]=a
+            out[k]=panel_record(root/(prefix+k))
             out[sel+"robust"]=robustness.read_panel(root/(prefix+k))
             loads.append(sel+"pair")
     if clean:

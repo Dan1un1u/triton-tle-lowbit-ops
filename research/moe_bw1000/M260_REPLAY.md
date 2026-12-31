@@ -22,6 +22,17 @@ moe() {
     python3 -B "$study/$m/moe_runs.py" --prefix m260 "${base[@]}" "${capture_args[@]}" "$@"
 }
 collect() {
+    # 857035f842b2 的汇总器另读平铺副本。缺失时只复制一次，随后逐字节核对。
+    # 当前研究分支的汇总器可以直接读取子目录。无需重跑已经完成的模型。
+    local folder
+    for folder in "$root/m260d-aggregate" "$root/m260x-aggregate"; do
+        if test -f "$folder/aggregate.json"; then
+            if ! test -e "$folder.json"; then
+                cp -n -- "$folder/aggregate.json" "$folder.json"
+            fi
+            cmp -- "$folder/aggregate.json" "$folder.json"
+        fi
+    done
     python3 -B "$study/$m/collect_report.py" "$root" m260 \
         "$root/m260-results-$1" --through "$1"
 }

@@ -1,0 +1,297 @@
+{
+ "candidate": "p_duet+cross",
+ "study": "857035f842b27018fa41a98dc591e60a0f6a47df",
+ "case_set": "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+ "selection": "dd3979d8e1a002cf74e71f684c74add1727365baa653720421c74213f52a126f",
+ "controls": {
+  "s296": {
+   "block": 16,
+   "blocks": 24,
+   "draws": 20000,
+   "seed": 261229,
+   "seconds": {
+    "prefill_s": {
+     "ratio": 1.0806158337382734,
+     "saved_ms": 158.0035621203327,
+     "ratio_block_ci95": [
+      1.0805171991536964,
+      1.080720748870421
+     ],
+     "saved_block_ci95_ms": [
+      157.7604904715069,
+      158.25610999794057
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      156.75476612523198,
+      159.39017664641142
+     ],
+     "first_half_ms": 158.1532594670231,
+     "last_half_ms": 157.85386477364227
+    },
+    "decode_s": {
+     "ratio": 1.0399255125422118,
+     "saved_ms": 35.389089617334925,
+     "ratio_block_ci95": [
+      1.0395897720139786,
+      1.0402710027770548
+     ],
+     "saved_block_ci95_ms": [
+      35.086420629037704,
+      35.69762389136789
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      34.051534021273255,
+      37.38325112499297
+     ],
+     "first_half_ms": 35.21127773759266,
+     "last_half_ms": 35.5669014970772
+    },
+    "wall_s": {
+     "ratio": 1.06787268193663,
+     "saved_ms": 193.44870443455875,
+     "ratio_block_ci95": [
+      1.067773513675052,
+      1.0679783306626507
+     ],
+     "saved_block_ci95_ms": [
+      193.03961918340065,
+      193.8712522680968
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      191.66225218214095,
+      195.7814407069236
+     ],
+     "first_half_ms": 193.43077833764255,
+     "last_half_ms": 193.46663053147495
+    }
+   },
+   "quality": {
+    "hotpot": {
+     "n": 192,
+     "gains": 0,
+     "losses": 0,
+     "matched_outputs": 192,
+     "delta": 0.0
+    },
+    "squad": {
+     "n": 96,
+     "gains": 0,
+     "losses": 0,
+     "matched_outputs": 96,
+     "delta": 0.0
+    },
+    "lookup": {
+     "n": 96,
+     "gains": 0,
+     "losses": 0,
+     "matched_outputs": 96,
+     "delta": 0.0
+    },
+    "all": {
+     "n": 384,
+     "gains": 0,
+     "losses": 0,
+     "matched_outputs": 384,
+     "delta": 0.0,
+     "margin": -0.01,
+     "lower_ci_clears_margin": true
+    }
+   }
+  },
+  "native": {
+   "block": 16,
+   "blocks": 24,
+   "draws": 20000,
+   "seed": 261229,
+   "seconds": {
+    "prefill_s": {
+     "ratio": 2.1086791352145977,
+     "saved_ms": 2172.9633558231094,
+     "ratio_block_ci95": [
+      2.1078787107142647,
+      2.1095137061635834
+     ],
+     "saved_block_ci95_ms": [
+      2172.155233832988,
+      2173.8112803672266
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      2169.7293950710446,
+      2178.4243644215167
+     ],
+     "first_half_ms": 2172.6618528288477,
+     "last_half_ms": 2173.264858817371
+    },
+    "decode_s": {
+     "ratio": 1.789776952368776,
+     "saved_ms": 700.0407900971671,
+     "ratio_block_ci95": [
+      1.7818232583811138,
+      1.797606864477936
+     ],
+     "saved_block_ci95_ms": [
+      695.163620080954,
+      704.792240450964
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      676.6169322654605,
+      720.8122469019145
+     ],
+     "first_half_ms": 701.2528329505585,
+     "last_half_ms": 698.8287472437756
+    },
+    "wall_s": {
+     "ratio": 2.007966847799105,
+     "saved_ms": 2872.87720561532,
+     "ratio_block_ci95": [
+      2.004848884994469,
+      2.0109927230603954
+     ],
+     "saved_block_ci95_ms": [
+      2867.4508880241774,
+      2878.1036484210445
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      2848.659981507808,
+      2894.9956921860576
+     ],
+     "first_half_ms": 2873.755843145773,
+     "last_half_ms": 2871.998568084867
+    }
+   },
+   "quality": {
+    "hotpot": {
+     "n": 192,
+     "gains": 4,
+     "losses": 2,
+     "matched_outputs": 61,
+     "delta": 0.010416666666666666
+    },
+    "squad": {
+     "n": 96,
+     "gains": 1,
+     "losses": 4,
+     "matched_outputs": 34,
+     "delta": -0.03125
+    },
+    "lookup": {
+     "n": 96,
+     "gains": 11,
+     "losses": 5,
+     "matched_outputs": 3,
+     "delta": 0.0625
+    },
+    "all": {
+     "n": 384,
+     "gains": 16,
+     "losses": 11,
+     "matched_outputs": 98,
+     "delta": 0.013020833333333334,
+     "margin": -0.03,
+     "lower_ci_clears_margin": true
+    }
+   }
+  },
+  "bf16": {
+   "block": 16,
+   "blocks": 24,
+   "draws": 20000,
+   "seed": 261229,
+   "seconds": {
+    "prefill_s": {
+     "ratio": 2.1839799316547586,
+     "saved_ms": 2320.5496737500653,
+     "ratio_block_ci95": [
+      2.1830890020511466,
+      2.1848866204733066
+     ],
+     "saved_block_ci95_ms": [
+      2319.5403181697957,
+      2321.5845290673315
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      2316.3035241886973,
+      2325.932107400149
+     ],
+     "first_half_ms": 2319.7031853487715,
+     "last_half_ms": 2321.396162151359
+    },
+    "decode_s": {
+     "ratio": 2.089941908405413,
+     "saved_ms": 966.1003558430821,
+     "ratio_block_ci95": [
+      2.077264605622923,
+      2.102103923804769
+     ],
+     "saved_block_ci95_ms": [
+      958.5625505183998,
+      973.6657723098081
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      937.3087037820369,
+      998.095955234021
+     ],
+     "first_half_ms": 957.6884330211518,
+     "last_half_ms": 974.5122786650123
+    },
+    "wall_s": {
+     "ratio": 2.1532403868487955,
+     "saved_ms": 3286.9315366939795,
+     "ratio_block_ci95": [
+      2.148676549547286,
+      2.157587855638174
+     ],
+     "saved_block_ci95_ms": [
+      3278.4406545414336,
+      3295.471080680727
+     ],
+     "faster_blocks": 24,
+     "range_ms": [
+      3254.772935062647,
+      3324.663374805823
+     ],
+     "first_half_ms": 3277.5556402048096,
+     "last_half_ms": 3296.30743318315
+    }
+   },
+   "quality": {
+    "hotpot": {
+     "n": 192,
+     "gains": 2,
+     "losses": 2,
+     "matched_outputs": 17,
+     "delta": 0.0
+    },
+    "squad": {
+     "n": 96,
+     "gains": 1,
+     "losses": 2,
+     "matched_outputs": 0,
+     "delta": -0.010416666666666666
+    },
+    "lookup": {
+     "n": 96,
+     "gains": 8,
+     "losses": 4,
+     "matched_outputs": 3,
+     "delta": 0.041666666666666664
+    },
+    "all": {
+     "n": 384,
+     "gains": 11,
+     "losses": 8,
+     "matched_outputs": 20,
+     "delta": 0.0078125
+    }
+   }
+  }
+ }
+}
