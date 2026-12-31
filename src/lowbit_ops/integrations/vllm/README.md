@@ -1,5 +1,7 @@
 # Qwen3 vLLM 接入
 
+> 当前五芯 Attention 和 MoE 研究版本先查[整合清单](../../../../docs/integration-start.md)。下文分别说明基础运行时和历史复跑入口，旧 C8 入口不会自动载入 Orbit 或 MoE 240。
+
 ## 按芯片恢复和接入
 
 在目标服务器的项目根目录运行，使用已有的模型、厂商容器和冻结环境。单独运行 `python benchmarks/replay.py 芯片标识` 只恢复已登记的 Git 源码和手册。附加 `--` 后的参数交给该芯片原来的启动器。

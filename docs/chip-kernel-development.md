@@ -1,6 +1,6 @@
 # 芯片 Kernel 开发者手册
 
-初稿 · 2026-11-29
+开工和提交前按[分支操作](../CONTRIBUTING.md)拉取主线。复跑开始后保持版本不变。
 
 芯片 Kernel 开发者负责特定芯片上的 kernel 实现、适配和调优，交付正确性、同卡厂商 FP16 对照和后端特化配置。项目 leader 管理承载芯片的服务器、接入权限和公共开发环境。 [项目协作手册](project-workflow.md)
 
@@ -58,11 +58,13 @@ docker run --rm -it --pull=never \
 2. 复跑小输入、边界和目标形状。默认在容器内用 CPU 计算独立 PyTorch 参考，用目标卡跑 kernel，比较完整输出，确认相对 L2 < 1%。编译或对拍失败时，记录首个失败形状、实际类型、版本和复现命令。
 3. 找到本芯片的厂商 FP16 算子入口。对齐输入形状、输出语义和输出精度，使用可比的计时边界，记录调用的库和 API。不同接口的布局准备或元数据工作写在测量记录中。
 
-已有交接版本的平台，从 [芯片基线登记](../baselines/qwen3_30b_w8a8.json) 恢复锁定的版本。以下命令打印冻结源码、对应手册和整模启动器的位置。候选改动在当前开发分支的 `src/lowbit_ops/backends/<芯片>/` 提交，接入代码放在同包 `integrations/vllm/<芯片>/` 下。 [分平台运行命令](../src/lowbit_ops/integrations/vllm/README.md)
+从[整合清单](integration-start.md)选本芯片的 Attention 或 MoE 版本。先在对照目录复现，再在另一份个人目录开发。芯片负责人维护本端配方和对应的源码映射。独立历史分支最终交付时，只向主线迁移需要的改动。
 
-```bash
-python benchmarks/replay.py ascend_910c
-```
+~~~bash
+python benchmarks/pipeline.py list
+python benchmarks/pipeline.py show ascend_910c attention
+python benchmarks/pipeline.py prepare ascend_910c attention ../orbit-A
+~~~
 
 ## 计时与性能优化
 
@@ -77,7 +79,7 @@ python benchmarks/replay.py ascend_910c
 
 把完成单算子对拍的候选接入本机 vLLM，和整模负责人用同一模型与量化配置切换前后版本。先用 worker 日志或 profiler 确认实际命中和回退，再用固定请求做正式计时。分开读 prefill 和 decode，并记整模时延与吞吐。发现单算子收益在整模里变小时，当轮核对量化、数据重排、KV cache 更新和调度的时间线，据此选择下一处本机优化。 [项目迭代流程](project-workflow.md#算子与端到端迭代)
 
-修改 910C 生产 C8 的成员，按 [C8 候选复跑](../src/lowbit_ops/integrations/vllm/README.md#910c-c8-候选复跑) 从个人分支编译并接入候选，核对两个 rank 的实际产物与调用次数。
+910C Attention 用 Orbit，MoE 使用独立的 240 开发包。两端都要核对实际对象、输入覆盖、图模式和回退。旧 C8 独立入口仅用于追溯。
 
 ## 结果怎么回传
 
