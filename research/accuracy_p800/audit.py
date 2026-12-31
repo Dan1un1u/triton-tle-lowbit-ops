@@ -247,13 +247,30 @@ if __name__=="__main__":
                                        "changed_outside_flag","guard_predicted","guard_measured","new_bad_output"))
         assert t["l2_after"]<.01 and t["l2_before_vs_wrap_hypothesis"]<.01
         assert (t["l2_before"]>.01)==(ctx=="8192")
+    failure=load(BASE/"reverse-runtime.json")
+    assert failure["arm"]=="r" and failure["sample_count"]==0 and failure["status"]==719
+    assert failure["binaries"]==variants["r"]["binaries"]
+    assert failure["driver_task"]=="p800_critical_early_kv" and failure["pilot_boundary_verified"]
+    gates=load(BASE/"interpolation-gate.json")
+    assert set(gates)=={"T","r"}
+    for info in gates.values():
+        assert [(v["ctx"],v["layer"]) for v in info["boundary"]]==[
+            (8192,0),(16384,0),(24576,0),(32768,0),(32768,47)]
+        assert all(0<=v["l2"]<=v["head_max"]<.01 and v["elements"]==33554432
+                   for v in info["boundary"])
     if not args.release_only:
         diag,validation=BASE/"diagnosis",BASE/"confirmation"
         verify_panel(diag)
-        for code in ("T","r"):
+        assert not set("Rr")&set(decompose.load(diag))
+        for code in ("T",):
             if code in decompose.load(diag):
                 verify_updated_lookup(BASE,code)
         verify_page_cases(diag,BASE/"pages")
+        if (BASE/"phase_sweep").exists():
+            import phase_effect
+            phase=phase_effect.summarize(BASE/"phase_sweep",diag)
+            equivalent(load(BASE/"phase_sweep/paired.json"),phase)
+            print("phase sensitivity",phase["quality"]["interaction"]["change"])
         folder=BASE/"auxiliary"
         if folder.exists():
             device=load(folder/"devices.json")

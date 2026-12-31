@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 if (( $# != 6 )); then
-    echo "usage: measure_lookup.sh T|r VARIANT_CHECKOUT QUALITY_TRIAL NEW_DIR BF16 W8A8" >&2
+    echo "usage: measure_lookup.sh T VARIANT_CHECKOUT QUALITY_TRIAL NEW_DIR BF16 W8A8" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,7 +13,7 @@ quality=$(realpath -e "$3")
 run=$(realpath -m "$4")
 bf=$(realpath -e "$5")
 w8=$(realpath -e "$6")
-[[ "$arm" == T || "$arm" == r ]]
+[[ "$arm" == T ]]
 test ! -e "$run"
 bash "$b/replay.sh" prepare "$run"
 python3 -B - "$here" "$arm" "$quality" "$run" <<'PY'

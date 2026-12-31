@@ -29,7 +29,7 @@
 | E | 同 P | 生产指数实现、保护和归并，P127 面板数清零 |
 | F | 同 P | 原样 prefix-live-local 和混合 PV |
 | R | 同 F，独立重编 | 反向查表并改变坐标，首块对拍失败，已排除 |
-| r | 同 R，独立重编 | 限制反向查表的高端，保留 R 的完整指数表和 PyTorch 参考 |
+| r | 同 R，独立重编 | 收紧反向表上界，局部对拍通过，整模预热触发 EW 异常，已排除 |
 | T | 同 F，独立重编 | 正向查表，起点从 −20.8125 改为 −17.34375 |
 | Z | 同 E，同时采用 U 的残差与 Norm 规则 | 全部 FP16 PV，配合 U 复核是否存在交互 |
 | U | 同 F，调整 Prefill 的残差和 RMSNorm 写回 | QK 与 PV 完全保留 F，尝试减少路由翻转 |
@@ -70,6 +70,8 @@ trial D1 custom D --ids "$u/subset1.json"
 trial D2 custom D --ids "$u/subset2.json"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
+trial efPages custom EF --rotate 96 --preheat "$run/diag"
+python3 -B "$u/export.py" "$run/phase" "$run/custom" "$run/efPages"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
 python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,normN,swapM,C,P,V,Q,D1,D2}
@@ -143,7 +145,7 @@ python3 -B "$u/variant.py" "$run/shift" shift
 )
 ~~~
 
-反向表保护 r 用 reverse_guard 代替 shift，使用新目录 guarded、r1base 和 r1asm，整模记录目录及处理标识改为小写 r。R 的参考不变。单独核实边界时，须在通过尾块检查后运行。
+反向表保护 r 用 reverse_guard 代替 shift，新目录使用 guarded、r1base 和 r1asm，保留 R 的参考。它只适合定位短核数值问题，已在自然生成预热中触发设备异常。请勿将其作为整模入口。下面只给出局部验收通过后所用的离线取证步骤。
 
 ~~~bash
 bash "$u/capture_early.sh" "$run/guarded" "$run/r1base" "$run/earlySafe"
@@ -152,10 +154,9 @@ bash "$u/capture_early.sh" "$PWD" "$run/custom" "$run/stableProbe" "$run/D1"
 cpu stable_oracle.py /trial/stableProbe /trial/stable-check.json
 ~~~
 
-自然生成的 T、r 使用上面的初次完整对拍。等辅助精度任务全部结束，保持原卡独占，再各自从相同的候选检出目录准备一个全新目录。下面的脚本先核对自然生成实际加载的三份程序和四个源文件摘要，再重新做两份尾块、五份算子全量对拍和九对固定轨迹。此时浮点和原生 W8A8 使用同张卡上此前固定轨迹的九次复跑。
+T 通过单算子后还须完成整模预热和 384 题自然生成。只有完整通过才能在辅助精度任务全部结束后，保持原卡独占，从相同的候选检出目录准备一个全新目录。下面的脚本先核对自然生成实际加载的三份程序和四个源文件摘要，再重新做两份尾块、五份算子全量对拍和九对固定轨迹。此时浮点和原生 W8A8 使用同张卡上此前固定轨迹的九次复跑。
 
 ~~~bash
-bash "$u/measure_lookup.sh" r "$run/guarded" "$run/r" "$run/measure-r" "$run/bf16" "$run/w8a8"
 bash "$u/measure_lookup.sh" T "$run/shift" "$run/T" "$run/measure-T" "$run/bf16" "$run/w8a8"
 ~~~
 
@@ -281,12 +282,13 @@ cpu hotpot_positions.py /trial/fresh-pos.json /models /trial/unseen /qa
 整套诊断完成后再输出汇总。下例中各目录都是接收者在自己的机器上重建的名称。容器路径与 CPU 函数见上文。若遇到中断，保留未完成目录，改用新目录完整重跑，并在下面的列表中只采用完整的那个目录。程序拒收没有完成标记的请求。新机器的二进制若与发布指纹不一致，先核对交接环境，不要把另一份编译产物当成本组复现。
 
 ~~~bash
-series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU T r)
+series=(A B X Y H O J K C N M normN swapM P V Q D1 D2 ef ZU T)
 python3 -B "$u/export.py" "$run/all" "$run/custom" "${series[@]/#/$run/}"
 cpu retrieval.py /trial/all-slots.json /models /trial/diag "${series[@]/#/\/trial\/}"
 cpu hotpot_positions.py /trial/all-pos.json /models /trial/diag /qa
 export_dir="$run/exported/evidence"
 python3 -B "$u/package_results.py" "$run/all" "$run/all-slots.json" "$export_dir" --support "$run/all-pos.json"
+python3 -B "$u/phase_effect.py" "$run/phase" "$export_dir/diagnosis" "$export_dir/phase_sweep"
 python3 -B "$u/package_results.py" "$run/confirm" "$run/fresh-slots.json" "$export_dir" \
     --support "$run/fresh-pos.json" --diagnosis "$export_dir/diagnosis"
 ~~~

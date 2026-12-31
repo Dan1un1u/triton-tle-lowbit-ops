@@ -306,6 +306,32 @@ class TestStudy(unittest.TestCase):
         r = compare(["squad","lookup","hotpot","hotpot"], [0,0,0,0], [1,0,0,0])
         self.assertAlmostEqual(r["change"], 1/3)
 
+    def test_paired_page_interaction(self):
+        import phase_effect
+        import numpy as np
+        tasks=np.array(["hotpot","hotpot","squad","lookup"])
+        # PV improves a single hotpot question before the rotation. After
+        # rotation the same question is lost. The other three are unchanged.
+        y=np.array([[0,0,0,1],[1,0,0,1],[1,0,0,1],[0,0,0,1]])
+        data=phase_effect.effect(tasks,y)
+        self.assertAlmostEqual(data["primary"]["change"],1/6)
+        self.assertAlmostEqual(data["shifted"]["change"],-1/6)
+        self.assertAlmostEqual(data["interaction"]["change"],-1/3)
+        self.assertAlmostEqual(data["average"]["change"],0)
+        self.assertEqual(data["direction_counts"]["1"]["-1"],1)
+        self.assertEqual(data["direction_counts"]["0"]["0"],3)
+
+    def test_rotation_detects_wrong_fork(self):
+        import phase_effect
+        x=dict(input_sha256="test",task="lookup",output_sha256="a",before_eos=4,page="p",correct=0)
+        y=dict(x,output_sha256="b",page="q")
+        row=dict(first=6,by_eos=0,page_equal="False")
+        result=phase_effect.compare_outputs({0:x},{0:y},{0:row})
+        self.assertEqual(result["by_eos"],0)
+        self.assertEqual(result["different"],1)
+        with self.assertRaises(AssertionError):
+            phase_effect.compare_outputs({0:x},{0:dict(y,correct=1)},{0:row})
+
     def test_wall_clock(self):
         arm = lambda x: [dict(prefill_s="2",decode_s="1",wall_s=str(x),input_sha256=str(i))
                          for i in range(8)]

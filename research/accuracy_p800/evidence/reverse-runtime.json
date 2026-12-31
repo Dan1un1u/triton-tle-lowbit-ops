@@ -1,0 +1,19 @@
+{
+  "arm": "r",
+  "binaries": {
+    "binary": "5eb4bc631495e707fca7ae89cfbcf8ec9c1148c66f2034e91aad45525d998079",
+    "early": "646835b3859c49e39d9aa8250fb6a6ea967b598a29f63e219ea8ae95820f9a3d",
+    "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+  },
+  "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+  "sample_count": 0,
+  "status": 719,
+  "phase": "unscored diagnostic preheat",
+  "driver_task": "p800_critical_early_kv",
+  "exception": [
+    "[2] ew0 safe exception",
+    "[3] ew1 safe exception"
+  ],
+  "log_sha256": "cf2de7dc7185517346a21e405330068f7f184beaa0f15f32d20248f547fe5dcd",
+  "pilot_boundary_verified": true
+}
