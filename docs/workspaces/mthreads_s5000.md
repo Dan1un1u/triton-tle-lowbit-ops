@@ -56,7 +56,8 @@ run dev64
 ```
 
 - A 完成采集后，可将同一组 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-capture/projected`、`…-capture-guard/projected`、`…-capture-qa/projected` 依次作为 B 的三个 `PV_*FIXTURES`。复用的是输入。每个构建都需重新生成证明。
-- `--check` 只验目录，`--check-build` 再生成主核源码并核对编译库。`op.json` 的第一个测量取层 47、8K 新查询、32K 总 KV。在 `from_projection` 内比较当前核与同卡厂商 FP16，包含定标、写页、暂存、归并与输出。看 `op-output.json` 中全量输出及写页器校验。不要把历史核裸计时当作整段。
+- `--check` 只验目录，`--check-build` 再生成主核源码并核对编译库。`op.json` 的第一个测量取层 47、8K 新查询、32K 总 KV。`from_projection` 单独测生产写页器和计算核，在 `op-output.json` 核对全量输出与写页器。这里的 `matched` 是本项目的浮点 PV 对照。
+- 厂商 FP16 对照取 `routes-summary.json` 中的 `reuse.fp16_gather`，另列 `fp16_paged` 和 `fp16_paged_no_meta`。从 RoPE 后的 QKV 开始，计入写页、所需的收集或定标、暂存、归并和输出。候选取 `pv_reuse`，沿用 16K 段生成的 V 标定。此处用 `post_writer68.py` 验证写页，生产整模用 `writer.so`。两条计时各自比较，不混作同一轮。
 - `smoke` 只做固定输入的三路接线检查，`previous` 是早期对照。比较本次 A、B 应分别读取两个目录下的 `verified-smoke.json` 和 `verified-dev64.json`。核对 FP8、FP16、写页器、图重放和实际层号。`front` 和 R44 可以使用同一份机器码，`crest` 和 `crestfront` 也可以，必须再查逐块派发。
 - `dev64` 以独立引擎跑原开发集前 64 题，32 道 HotpotQA、16 道 SQuAD、16 道检索。只检查趋势。原始记录留在 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-dev64/requests.jsonl`。每题自然生成，关闭前缀复用与 profiler，首 token 归入 Prefill，Decode 重放 127 次图。性能和质量晋级须另锁候选与独立验证题，避免用开发题反复选参后直接报正式成绩。
 
