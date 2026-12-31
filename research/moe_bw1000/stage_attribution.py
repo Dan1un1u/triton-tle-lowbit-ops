@@ -7,6 +7,7 @@ change in graph allocation, timing or placement remains observational.
 import argparse
 import json
 from pathlib import Path
+from math import isfinite
 from statistics import fmean
 
 from collect_report import clean_write
@@ -18,6 +19,8 @@ import tally
 CANDIDATE = "p_duet+cross"
 PHASES = ("prefill_s","decode_s","wall_s")
 ORDER = (False,True,True,False)
+NODES = {"outer":5, "prepare":48, "attention":48, "split_merge":48,
+         "o_ready":48, "o_projection":48, "router":48, "gate":48, "tail":48, "hidden":47}
 
 
 def collect(job, reference, lock):
@@ -67,11 +70,28 @@ def components(record):
     tr=c["traces"]
     assert set(tr)=={"squad","hotpot","lookup"}
     out={}
+    files=set()
     for name,t in tr.items():
         assert t["requests"]==c["stage"] and t["study"]==c["study"]
         assert t["edits"]=="rgt" and t["reverse"]==c["candidate_first"]
         a,b=t["arms"]["s296"],t["arms"][CANDIDATE]
         assert a["other_nodes"]==b["other_nodes"]
+        for sample in (a,b):
+            assert len(sample["file"])==64 and sample["file"] not in files
+            files.add(sample["file"])
+            assert set(sample["components"])==set(NODES)
+            total=0.
+            for role,node in sample["components"].items():
+                assert node["n"]==len(node["by_site_ms"])==NODES[role]
+                assert len(node["by_epoch_ms"])==4
+                for axis in ("by_site_ms","by_epoch_ms"):
+                    assert all(isfinite(v) and v>=0 for v in node[axis])
+                    assert abs(node["ms"]-sum(node[axis]))<1.e-6
+                total+=node["ms"]
+            assert abs(total+sample["idle_ms"]+sample["overlap_ms"]-sample["span_ms"])<1.e-6
+        for interval in ("span","between"):
+            assert abs(a[interval+"_ms"]-b[interval+"_ms"]-t["trace_saved_ms"][interval])<1.e-6
+        assert abs(a["timed_ms"]-b["timed_ms"]-c["phase_ms"]["decode_s"]["timed_saved"])<1.e-6
         reduced = {}
         for part in a["components"]:
             left, right = (v["components"][part] for v in (a,b))
@@ -82,6 +102,7 @@ def components(record):
         unedited=sum(reduced.values())
         assert abs(edited-t["edited_sum_ms"])<1.e-6 and abs(unedited-t["untouched_sum_ms"])<1.e-6
         out[name]=dict(changed=edited,unchanged=unedited,**t["trace_saved_ms"])
+    assert len(files)==6
     return {key:fmean(row[key] for row in out.values()) for key in next(iter(out.values()))}
 
 
@@ -103,6 +124,7 @@ def summarize(records, registered, expected_load):
         assert loaded["counts"]=={"s296":16,CANDIDATE:16} and not loaded["serving"]
         assert loaded["components"]==expected_load["components"]
         assert loaded["wave_budget"]==expected_load["wave_budget"]
+        assert loaded["task"]=="natural"
         assert not loaded["standalone"] and not loaded["value_audit"]
         for h in (raw["observations"],raw["stage"]):
             assert len(h)==64 and h not in seen
@@ -115,6 +137,11 @@ def summarize(records, registered, expected_load):
             stored=v["prefill_on_slot_ms"]+v["slot_after_prefill_ms"]
             blocks=v["balanced_means_ms"]
             assert len(blocks)==4 and all(len(w)==4 for w in blocks)
+            assert all(isfinite(value) and value>0 for value in (a,b,c,d))
+            assert len(v["four_prompt_slot_effects"])==4
+            for w,contrast in zip(blocks,v["four_prompt_slot_effects"],strict=True):
+                assert abs(fmean(w[2:])-contrast)<1.e-6
+                assert abs((w[0]-w[1])-(w[2]-w[3]))<1.e-6
             for i,expected in enumerate(t):
                 assert abs(stored[i]-expected)<1.e-6
                 assert abs(fmean(w[i] for w in blocks)-expected)<1.e-6
@@ -131,13 +158,57 @@ def summarize(records, registered, expected_load):
                                      for key in PHASES})
 
 
+def prefill_only_budget(panel):
+    """Sensitivity calculation from published means, not a new inference run."""
+    arms=panel["summary"]["arms"]
+    assert panel["summary"]["n"]==384 and panel["replays"]==127
+    def ms(arm, phase):
+        return 1000*arms[arm]["times"][phase+"_s"]["mean"]
+    baseline=ms("bf16","wall")
+    saved=ms("s296","prefill")-ms(CANDIDATE,"prefill")
+    estimated=ms("s296","wall")-saved
+    spans={}
+    for phase in ("prefill_s","decode_s"):
+        samples=panel["timing"][phase]["blocks_of_16_ms"]
+        assert len(samples)==24
+        assert abs(fmean(samples)-(ms("s296",phase[:-2])-ms(CANDIDATE,phase[:-2])))<1.e-6
+        spans[phase]=[min(samples),max(samples)]
+    return dict(measured=False, estimated_ms=estimated, speedup=baseline/estimated,
+                slack_ms=baseline/2.10-estimated, saved_ms=saved, observed_block_ranges_ms=spans)
+
+
+def review(folder):
+    """Recompute the four development diagnostics without prompts or a device."""
+    def load(file):
+        return json.loads((folder/file).read_bytes())
+    records=[load("m264"+run+"-stages.json") for run in "abcd"]
+    totals=summarize(records,load("m260selection.json"),load("m260-loads.json")["m260op"])
+    totals["columns"]=["prefill_effect","slot_effect","interaction","saved"]
+    totals["sensitivity"]={name:prefill_only_budget(load(f"m260{code}-aggregate.json"))
+                           for code,name in (("d","primary"),("x","independent"))}
+    totals["conditional_decode_ms"]=[
+        {k:r["crossover"]["phase_ms"]["decode_s"][k] for k in
+            ("cells","prefill_on_slot_ms","slot_after_prefill_ms","timed_saved")}
+        for r in records]
+    return totals
+
+
 if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("run without -O")
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--review",type=Path,help="Directory of four de-identified M264 records and their M260 controls")
     for name in ("job","development","registration","destination"):
-        p.add_argument(name,type=Path)
+        p.add_argument(name,type=Path,nargs="?")
     a=p.parse_args()
+    args=(a.job,a.development,a.registration,a.destination)
+    if a.review:
+        if any(args):
+            p.error("--review does not take capture arguments")
+        print(json.dumps(review(a.review),indent=2,allow_nan=False))
+        raise SystemExit
+    if not all(args):
+        p.error("require all four paths for a new capture")
     record=collect(a.job,a.development,a.registration)
     print("separate traces",components(record))
     clean_write(a.destination,record)

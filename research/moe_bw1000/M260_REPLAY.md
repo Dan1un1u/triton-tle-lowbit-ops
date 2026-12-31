@@ -150,3 +150,60 @@ python3 -B "$tools/$m/quality_only.py" "${args[@]}"
 预览不会占卡。正式启动重新检查，开发验证至多使用两张空闲卡，至少保留两张空闲。可用 `--devices` 限定允许使用的 render 节点。每卡一个单卡 TP=1 实例，沿用设备锁和忙碌检查。双卡时每卡 8 题，各含 3/3/2 题，单卡时 16 题。合并要求题号和输入哈希一一匹配，不重不漏，检查自然生成、四次 8K 调度和每题 127 次图重放，按任务记录答案和评分的变化。跨卡汇总不提供模型时延。只有显式指定 `--full-regression` 才能做必要的原题全量回归。
 
 M260 的算子、Attention、图捕获证明绑定实际卡，不能把其记录复制成其它卡的证明。这里不打开任何留出集，也不允许将跨卡结果送入正式验收。正式 A/B、单份部署及 profiler 实验继续独占同轮所选的一张卡。
+
+## 7　单独复核并发与 Decode 归因
+
+下列均为开发期诊断。先完成本次 M260 的开发及正式锁定，勿把诊断加入锁定流程。用宿主机变量 `clock_src`、`probe`、`factor` 分别指向 `47bbd5d43e7f`、`58b58b9346da`、`5c03fc8e94fd` 的干净检出。首次采样的抓取目录在 `cap` 中指定。若取用同源的存档抓取则替换第一行。
+
+~~~bash
+cap="$root/jobs/m260capture/moe-input"
+study_cli() {
+    local source=$1 name=$2
+    shift 2
+    python3 -B "$source/$m/launch.py" --ref-src "$src" --root "$job" \
+        --gpu "$gpu" --cases "$cases" --out "$root/jobs/$name" "$@"
+}
+clock_record="$root/m247d-op.json"
+study_cli "$clock_src" m247d --inputs "$cap" \
+    --arms s296 tier61 pd16 p_u1 p_top8 p_issue p_duet --rounds 23 lab \
+    --wave-area --gate-schedule write_s --down-schedule write_s --burst 3
+python3 -B "$clock_src/$m/wave_area_review.py" "$root/jobs/m247d" \
+    "$root/jobs/m260op" "$clock_record"
+for i in 0 60 120; do
+    q=m263loc$i
+    if test "$i" = 120; then q=m263; fi
+    study_cli "$probe" "$q" --inputs "$cap" \
+        --arms s296 tier61 pd16 p_u1 p_top8 p_issue p_duet --rounds 23 lab \
+        --pmc --wave-pmc "$i" --gate-schedule write_s --down-schedule write_s --burst 3
+    python3 -B "$probe/$m/reduction_counters.py" "$root/jobs/$q/ffn-pmc.json" \
+        "$clock_record" "$root/$q-op.json"
+done
+~~~
+
+该诊断用同一份程序和相同输入下的无插桩时间，不用计数器回放时间。仅在 `clock_record` 为同板、同次采集、相同二进制的 M247d 结果时执行后处理。原时钟实验在 M260 锁定之前用 M258 的同一份程序验证。额外用 M260 的产物在实机核过，除被核对版本的提交编号外，全部字段相同。
+
+~~~bash
+args264=(--telemetry --arms s296 p_duet+cross --decode-pair rgt
+         --op-proof "$root/jobs/m260op" --decode-proof "$root/jobs/m260dec"
+         --packed-decode 164 --compact-proof "$root/jobs/m260co"
+         --dev-crossover "$root/jobs/m260nat" "$study" --audit-dev --limit 16)
+for i in a b c d; do
+    order=()
+    if [[ "$i" == b || "$i" == c ]]; then order+=(--candidate-first); fi
+    study_cli "$factor" "m264$i" "${args264[@]}" "${order[@]}" natural
+    python3 -B "$factor/$m/stage_attribution.py" \
+        "$root/jobs/m264$i" "$root/jobs/m260nat" "$root/m260selection.json" \
+        "$root/m264$i-stages.json"
+done
+~~~
+
+此入口限定原题前 16 个开发输入，先核对同题的正常执行，再用固定的两套 Prefill 和两张 Decode 图做四种组合。只替换观测驱动，加载的计算源文件和算子库与锁定检查一致。在请求循环外单独采集三类问题的设备时间线。
+
+全部取回后可以在含有证据的研究分支上离线复核。以下命令只读脱敏摘要，不会调用 GPU。
+
+~~~bash
+python3 -B research/moe_bw1000/residency_audit.py
+python3 -B research/moe_bw1000/stage_attribution.py --review research/moe_bw1000/evidence
+~~~
+
+`conditional_decode_ms` 保存各组合的实测均值。`sensitivity` 为对两份已发布测量的算术估计，仅从 S296 整请求中扣除同组的 Prefill 减时，其余环节按原耗时保留。
