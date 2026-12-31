@@ -1,0 +1,84 @@
+// Exactly reproduce INT32 -> FP32 -> BF16 local Down restoration.
+// Each lane multiplier is an IEEE power of two supplied by route_tiles.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int H=512, N=32768, Region=688;
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T* ub() {
+    return reinterpret_cast<__ubuf__ T*>(pos);
+}
+
+template<int Rows,int Stride,bool Broadcast>
+__attribute__((always_inline)) [aicore] inline void restore(
+    __gm__ int32_t* src,__gm__ float* inv,__gm__ __bf16* dst) {
+    constexpr int Pixels=Rows*H, Repeats=Pixels/64;
+    static_assert((Rows==8 || Rows==16) && (Stride==512 || Stride==2048));
+    int first=get_block_idx()*Region;
+    int count=first+Region<=N ? Region:N-first;
+    if(count<=0) return;
+    auto* raw=ub<int32_t,0>();
+    auto* x=ub<float,65792>();
+    auto* out=ub<__bf16,98816>();
+    auto* gains=ub<float,131840>();
+    auto* rep=ub<float,135168>();
+    copy_gm_to_ubuf(gains,inv+first,0,1,count/8,0,0);
+    copy_gm_to_ubuf(raw,src+first*H,0,1,Pixels/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0,~uint64_t(0));
+    if constexpr(!Broadcast) {
+        set_flag(PIPE_MTE2,PIPE_S,EVENT_ID3);
+        wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID3);
+    }
+    for(int i=0;i<count;i+=Rows){
+        int tile=(i/Rows)&1;
+        auto* a=raw+Pixels*tile;
+        auto* y=out+Pixels*tile;
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        if(i+Rows<count) {
+            if(i>=Rows) wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+            copy_gm_to_ubuf(raw+Pixels*(1-tile),src+(first+i+Rows)*H,0,1,Pixels/8,0,0);
+            set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_s322f32(x,a,Repeats,1,1,8,8);
+        if(i+2*Rows<count) set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        if constexpr(Broadcast) {
+            vbrcb((__ubuf__ uint32_t*)rep,(__ubuf__ uint32_t*)(gains+i),1,8,Rows/8);
+            pipe_barrier(PIPE_V);
+#pragma unroll
+            for(int j=0;j<H;j+=64) vmul(x+j,x+j,rep,Rows,1,1,0,H/8,H/8,1);
+        } else {
+            pipe_barrier(PIPE_V);
+#pragma unroll
+            for(int j=0;j<Rows;++j) {
+                float v=gains[i+j];
+                vmuls(x+j*H,x+j*H,v,H/64,1,1,8,8);
+            }
+        }
+        pipe_barrier(PIPE_V);
+        if(i>=2*Rows) wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+        vconv_f322bf16r(y,x,Repeats,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        if constexpr(Stride==H) {
+            copy_ubuf_to_gm(dst+(first+i)*H,y,0,1,Pixels/16,0,0);
+        } else {
+            copy_ubuf_to_gm(dst+(first+i)*Stride,y,0,Rows,H/16,0,(Stride-H)/16);
+        }
+        if(i+2*Rows<count) set_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define RESTORE_KERNEL(NAME,R,S,B) \
+extern "C" __global__ [aicore] void moe_restore_##NAME( \
+    __gm__ int32_t* src,__gm__ float* inv,__gm__ __bf16* dst){restore<R,S,B>(src,inv,dst);}
+RESTORE_KERNEL(plain16,16,512,false)
+RESTORE_KERNEL(tile8,8,512,true)
+RESTORE_KERNEL(tile16,16,512,true)
+RESTORE_KERNEL(row8,8,2048,true)
+RESTORE_KERNEL(row16,16,2048,true)

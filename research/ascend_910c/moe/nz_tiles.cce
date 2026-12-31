@@ -1,0 +1,33 @@
+
+// Linked after nz_load.cce only for the alternative two-sided activation
+// contract. The memref offset is still the logical [row,0] byte offset.
+// The underlying storage is [num_groups,12,32768,32] in routed order.
+struct GmRows {
+    __gm__ int8_t *allocated;
+    __gm__ int8_t *aligned;
+    int64_t offset;
+    int64_t sizes[2];
+    int64_t strides[2];
+};
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_s8_tiles(GmRows *src,PanelView *dst) {
+    constexpr int G=32768;
+    const int rows=src->sizes[0];
+    const int row=src->offset/384;
+    const int in=row%G;
+    const int left=G-in;
+    const int count=rows<left?rows:left;
+    auto *base=src->aligned+row/G*G*384;
+    auto *out=dst->aligned+dst->offset;
+    if(count>0)
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(out),
+                        reinterpret_cast<__gm__ uint64_t*>(base+in*32),
+                        0,12,count,G-count,128-count,(pad_t)0);
+    if(count<rows){
+        const int tail=rows-count;
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(out+count*32),
+                        reinterpret_cast<__gm__ uint64_t*>(base+G*384),
+                        0,12,tail,G-tail,128-tail,(pad_t)0);
+    }
+}

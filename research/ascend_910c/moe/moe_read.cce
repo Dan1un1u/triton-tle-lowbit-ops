@@ -1,0 +1,115 @@
+// Single-token expert projections. Keep K, output tiles, live NZ and INT32
+// writeback fixed. Vary only how many independent L1 requests can be issued.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+template<int I,bool Ready,bool Wait>
+__attribute__((always_inline)) [aicore] inline void signal_slot() {
+    static_assert(I>=0 && I<6);
+#define SLOT(num) if constexpr (I==num) { \
+    if constexpr (Ready && !Wait) set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID##num); \
+    if constexpr (Ready && Wait) wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID##num); \
+    if constexpr (!Ready && !Wait) set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID##num); \
+    if constexpr (!Ready && Wait) wait_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID##num); \
+}
+    SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5)
+#undef SLOT
+}
+
+template<bool Gate,int Slots>
+struct Read {
+    static constexpr int K=Gate ? 2048 : 384;
+    static constexpr int N=Gate ? 768 : 2048;
+    static constexpr int Tile=Gate ? 32 : 160;
+    static constexpr int Count=Gate ? 8 : 5;
+    static constexpr int Per=Tile*K;
+    static constexpr int Offset=Gate ? 32768 : 8192;
+    static_assert(Offset+Slots*Per<=512*1024 && Per<=65536 && Slots<=Count);
+    static_assert(K*16<=Offset && Slots>=2);
+    __gm__ int8_t *mat;
+    __cbuf__ int8_t *bl1;
+    int width;
+
+    template<int I>
+    __attribute__((always_inline)) [aicore] inline int size() const {
+        if constexpr (I==Count-1) return width-I*Tile;
+        return Tile;
+    }
+
+    template<int I>
+    __attribute__((always_inline)) [aicore] inline void load() {
+        constexpr int slot=I%Slots;
+        if constexpr (I>=Slots) signal_slot<slot,false,true>();
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(bl1+slot*Per),
+                       reinterpret_cast<__gm__ uint64_t*>(mat+I*Per),0,1,size<I>()*K/32,0,0,(pad_t)0);
+        signal_slot<slot,true,false>();
+    }
+
+    template<int I=0>
+    __attribute__((always_inline)) [aicore] inline void fill() {
+        load<I>();
+        if constexpr(I+1<Slots) fill<I+1>();
+    }
+
+    template<int I=0>
+    __attribute__((always_inline)) [aicore] inline void step() {
+        constexpr int slot=I%Slots;
+        const int count=size<I>();
+        auto *a=reinterpret_cast<__ca__ int8_t*>(0);
+        auto *b=reinterpret_cast<__cb__ int8_t*>(0);
+        auto *acc=reinterpret_cast<__cc__ int32_t*>(0);
+        signal_slot<slot,true,true>();
+        if constexpr (I==0) {
+            load_cbuf_to_ca(a,reinterpret_cast<__cbuf__ int8_t*>(0),0,K/32,1,0,0,0,inc);
+        } else {
+            wait_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+        }
+        for(int j=0;j<count/32;++j)
+            load_cbuf_to_cb_transpose(b+j*1024,bl1+slot*Per+j*32*K,0,K/32,1,count/16-1,inc,0);
+        if constexpr (I+Slots<Count) signal_slot<slot,false,false>();
+        set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        if constexpr (I+Slots<Count) load<I+Slots>();
+        wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        mad(acc+I*Tile*16,a,b,16,K,count,0,false,false,true);
+        if constexpr (I+1<Count) {
+            set_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+            step<I+1>();
+        }
+    }
+
+    __attribute__((always_inline)) [aicore] inline void run(
+       __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out) {
+        const int core=get_block_idx(), row=core/3, segment=core%3;
+        const int col=segment*(Gate ? 256 : 672);
+        const int expert=ids[row];
+        if(unsigned(expert)>=128) return;
+        width=Gate ? 256 : (segment==2 ? 704 : 672);
+        mat=w+(expert*N+col)*K;
+        bl1=reinterpret_cast<__cbuf__ int8_t*>(Offset);
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(0),
+                        reinterpret_cast<__gm__ uint64_t*>(x+row*K),0,K/32,1,0,15,(pad_t)0);
+        fill();
+        step();
+        set_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+        wait_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+        set_nd_para(1);
+        copy_matrix_cc_to_gm(out+row*N+col,reinterpret_cast<__cc__ int32_t*>(0),
+                             0,width,1,N,16,0,QuantMode_t::NoQuant,0,false,true);
+        pipe_barrier(PIPE_ALL);
+    }
+};
+}
+
+#define ENTRY(name,gate,n) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out) {\
+    Read<gate,n> reader; reader.run(x,w,ids,out);\
+}
+ENTRY(moe_read_gate2,true,2)
+ENTRY(moe_read_gate3,true,3)
+ENTRY(moe_read_gate4,true,4)
+ENTRY(moe_read_gate6,true,6)
+ENTRY(moe_read_down2,false,2)
+ENTRY(moe_read_down3,false,3)
+ENTRY(moe_read_down5,false,5)

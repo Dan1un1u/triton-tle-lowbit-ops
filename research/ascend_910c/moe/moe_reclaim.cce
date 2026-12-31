@@ -1,0 +1,76 @@
+// Restore INT32 sums using the existing per-token power of two, then recycle
+// the consumed 512-column plane. The HCCL sender only reads the BF16 result.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+template<class T, int Byte>
+[aicore] __attribute__((always_inline)) inline __ubuf__ T* at() {
+    return reinterpret_cast<__ubuf__ T*>(Byte);
+}
+
+template<int Rows, bool Early>
+[aicore] __attribute__((always_inline)) inline void reclaim(
+        __gm__ int32_t* acc, __gm__ float* inverse, __gm__ __bf16* output) {
+    constexpr int N=32768, Width=512, Region=688, Tile=Rows*Width, Times=Tile/64;
+    static_assert((Rows==8 || Rows==16) && Region%Rows==0 && N%Rows==0);
+    static_assert(139264+Tile*4<=192*1024);
+    int start=get_block_idx()*Region;
+    if(start>=N) return;
+    int n=start+Region>N ? N-start : Region;
+    auto* raw=at<int32_t,0>();
+    auto* x=at<float,65792>();
+    auto* out=at<__bf16,98816>();
+    auto* factors=at<float,131840>();
+    auto* broadcast=at<float,135168>();
+    auto* zeros=at<int32_t,139264>();
+    copy_gm_to_ubuf(factors,inverse+start,0,1,n/8,0,0);
+    copy_gm_to_ubuf(raw,acc+start*Width,0,1,Tile/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0,~uint64_t(0));
+    vector_dup(zeros,0,Times,1,1,8,8);
+    for(int j=0;j<n;j+=Rows) {
+        const int slot=(j/Rows)&1, pos=(start+j)*Width;
+        auto* r=raw+Tile*slot;
+        auto* y=out+Tile*slot;
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        if(j+Rows<n) {
+            if(j>=Rows)wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+            copy_gm_to_ubuf(raw+Tile*(1-slot),acc+pos+Tile,0,1,Tile/8,0,0);
+            set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        }
+        // The current read has passed the MTE2 -> V fence. No other block
+        // consumes these rows and the next read addresses a different range.
+        if constexpr(Early) {
+            set_flag(PIPE_V,PIPE_MTE3,EVENT_ID3);
+            wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID3);
+            copy_ubuf_to_gm(acc+pos,zeros,0,1,Tile/8,0,0);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_s322f32(x,r,Times,1,1,8,8);
+        if(j+2*Rows<n)set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        vbrcb((__ubuf__ uint32_t*)broadcast,(__ubuf__ uint32_t*)(factors+j),1,8,Rows/8);
+        pipe_barrier(PIPE_V);
+#pragma unroll
+        for(int k=0;k<Width;k+=64)vmul(x+k,x+k,broadcast,Rows,1,1,0,Width/8,Width/8,1);
+        pipe_barrier(PIPE_V);
+        if(j>=2*Rows)wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+        vconv_f322bf16r(y,x,Times,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        copy_ubuf_to_gm(output+pos,y,0,1,Tile/16,0,0);
+        if constexpr(!Early)copy_ubuf_to_gm(acc+pos,zeros,0,1,Tile/8,0,0);
+        if(j+2*Rows<n)set_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define RECLAIM(NAME,R,E) \
+extern "C" __global__ [aicore] void moe_reclaim_##NAME( \
+    __gm__ int32_t* acc,__gm__ float* inv,__gm__ __bf16* dst){reclaim<R,E>(acc,inv,dst);}
+RECLAIM(front8,8,true)
+RECLAIM(front16,16,true)
+RECLAIM(back8,8,false)
+RECLAIM(back16,16,false)

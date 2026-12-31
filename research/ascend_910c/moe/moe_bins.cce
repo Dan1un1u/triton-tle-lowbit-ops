@@ -1,0 +1,125 @@
+// Stable counting sort for dropless TP=2. Each die receives the full routing.
+// Each group spans consecutive token-slot indices. Include empty experts.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int E=128, R=32768*8, G=48;
+constexpr int Slice=((R+G*128-1)/(G*128))*128;
+constexpr int Pitch=Slice+7*E;
+constexpr int Hist=3*E;
+static_assert(G*Hist*4<=73728 && Slice==5504 && Pitch==6400,"buffer limits");
+__attribute__((always_inline)) [aicore] inline int rows(int g) {
+    return (g==G-1)? R-Slice*(G-1):Slice;
+}
+template<int i>
+__attribute__((always_inline)) [aicore] inline __ubuf__ int32_t* at() {
+    return reinterpret_cast<__ubuf__ int32_t*>(i);
+}
+}
+
+// Initial counts and per-bucket stable order padded to a DMA block.
+extern "C" __global__ [aicore] void moe_bin_local(
+    __gm__ int32_t *ids, __gm__ int32_t *hist, __gm__ int32_t *bucket) {
+    int g=get_block_idx(), first=Slice*g, n=rows(g);
+    auto *key=at<0>();
+    auto *out=at<24576>();
+    auto *stats=at<53248>();
+    auto *cursor=at<55296>();
+    copy_gm_to_ubuf(key,ids+first,0,1,n/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    for(int j=0;j<E;j++) cursor[j]=0;
+    wait_flag(PIPE_MTE2,PIPE_S,EVENT_ID0);
+    for(int j=0;j<n;++j) {
+        int k=key[j]&127;
+        cursor[k]+=1;
+    }
+    int a=0,p=0;
+    for(int e=0;e<E;++e){
+        int size=cursor[e];
+        stats[e]=a;
+        a+=size;
+        stats[e+E]=a;
+        stats[e+2*E]=cursor[e]=p;
+        p+=(size+7)&~7;
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm(hist+g*Hist,stats,0,1,Hist/8,0,0);
+    for(int j=0;j<n;++j) {
+        int k=key[j]&127;
+        int off=cursor[k]++;
+        out[off]=first+j;
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID1);
+    copy_ubuf_to_gm(bucket+g*Pitch,out,0,1,Pitch/8,0,0);
+    pipe_barrier(PIPE_ALL);
+}
+
+namespace {
+template<bool Inverse>
+__attribute__((always_inline)) [aicore] inline void finish(
+    __gm__ int32_t *hist, __gm__ int32_t *bucket, __gm__ int32_t *order,
+    __gm__ int64_t *counts, __gm__ int64_t *ends, __gm__ int32_t *reverse) {
+    int g=get_block_idx(), first=Slice*g;
+    auto *all=at<0>();
+    auto *local=at<73728>();
+    auto *start=at<102400>();
+    auto *ptr=at<104448>();
+    auto *inc=reinterpret_cast<__ubuf__ int64_t*>(106496);
+    auto *sum=reinterpret_cast<__ubuf__ int64_t*>(108544);
+    auto *inverse=at<110592>();
+    copy_gm_to_ubuf(all,hist,0,1,G*Hist/8,0,0);
+    copy_gm_to_ubuf(local,bucket+g*Pitch,0,1,Pitch/8,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0,~uint64_t(0));
+    vector_dup(start,0,2,1,1,8,8);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    // The absolute bucket base is the sum of the exclusive scan of
+    // groups g..G-1 and inclusive scan of groups 0..g-1 at this expert.
+    for(int b=0;b<G;++b) {
+        int offset=b*Hist+(b<g ? E:0);
+        pipe_barrier(PIPE_V);
+        vadd(start,start,all+offset,2,1,1,1,8,8,8);
+    }
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    set_flag(PIPE_MTE2,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    auto *h=all+g*Hist;
+    for(int e=0;e<E;e++) {
+        int dest=start[e], group=h[2*E+e], n=h[e+E]-h[e];
+        if(n>0) {
+            copy_ubuf_to_gm_align_b32(order+dest, local+group, 0,1, 4*n,0,0,0,0);
+            if constexpr(Inverse) {
+                for(int j=0;j<n;++j) inverse[local[group+j]-first]=dest+j;
+            }
+        }
+        if(g==0) {
+            int end=e==E-1 ? R:start[e+1];
+            inc[e]=end-dest;
+            sum[e]=end;
+        }
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID1);
+    if(g==0){
+        copy_ubuf_to_gm(counts,inc,0,1,E/4,0,0);
+        copy_ubuf_to_gm(ends,sum,0,1,E/4,0,0);
+    }
+    if constexpr(Inverse) copy_ubuf_to_gm(reverse+first,inverse,0,1,rows(g)/8,0,0);
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define GLOBAL(name, reverse_on) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ int32_t *hist,__gm__ int32_t *bucket,__gm__ int32_t *order, \
+    __gm__ int64_t *counts, __gm__ int64_t *ends,__gm__ int32_t *reverse){ \
+    finish<reverse_on>(hist,bucket,order,counts,ends,reverse); \
+}
+
+GLOBAL(moe_bin_order,false)
+GLOBAL(moe_bin_inverse,true)

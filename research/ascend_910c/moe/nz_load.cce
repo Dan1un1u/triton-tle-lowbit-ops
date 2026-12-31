@@ -1,0 +1,60 @@
+// Direct NZ Down, 128 x 256 x 384. Vary only input residency and buffer
+// credits. Slot i of L1 A belongs to K=i throughout all panel variants.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+#ifndef LOAD_POLICY
+#error "choose a tested producer schedule"
+#endif
+static_assert(LOAD_POLICY>=1 && LOAD_POLICY<=5, "unknown NZ loading schedule");
+constexpr bool cacheA=LOAD_POLICY%2!=0;
+constexpr bool perPanel=LOAD_POLICY>=2;
+constexpr bool fullInput=LOAD_POLICY>=4;
+
+template<class Ptr>
+struct Tile4 {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t sizes[4];
+    int64_t strides[4];
+};
+using PanelView=Tile4<__cbuf__ int8_t*>;
+using OutputView=Tile4<__cc__ int32_t*>;
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_mma_nz(PanelView *lhs,PanelView *rhs,bool init,int64_t,
+        int64_t,int64_t,OutputView *out,int64_t,int64_t,int64_t,int64_t,
+        int64_t iteration,int64_t k,int64_t reload,uint8_t){
+    constexpr int slab=16*32;
+    auto *x=lhs->aligned+lhs->offset;
+    auto *w=rhs->aligned+rhs->offset;
+    auto *acc=out->aligned+out->offset;
+    const int slot=iteration&1;
+    // The wait for t-2 protects both B[t%2] and the earlier read of A[t%3].
+    auto *a=reinterpret_cast<__ca__ int8_t*>((cacheA?k:slot)*16384);
+    auto *b=reinterpret_cast<__cb__ int8_t*>(slot*32768);
+    const auto reuse=slot?EVENT_ID1:EVENT_ID0;
+    wait_flag(PIPE_M,PIPE_MTE1,reuse);
+    if(!perPanel||!k){
+        wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    }else if(!fullInput){
+        if(k==1)wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID2);
+        else wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID3);
+    }
+    if(!cacheA||reload){
+#pragma unroll
+        for(int j=0;j<8;j++)
+            load_cbuf_to_ca(a+j*4*slab,x+j*slab,0,4,8,0,0,0,inc);
+    }
+    if(!perPanel||k==2)set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+    if(!perPanel||!k)wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID1);
+#pragma unroll
+    for(int j=0;j<8;j++)
+        load_cbuf_to_cb_transpose(b+2*j*slab,w+j*rhs->strides[0],0,4,1,15,inc,0);
+    if(!perPanel||k==2)set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID2);
+    set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    mad(acc,a,b,128,128,256,0,false,false,init);
+    set_flag(PIPE_M,PIPE_MTE1,reuse);
+}

@@ -1,0 +1,222 @@
+// A single token in the *decode* graph. One AIV selects eight experts and
+// computes exact placement. The other AIV(s) generate their common activation.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+using u32=uint32_t;
+using i32=int32_t;
+constexpr uint64_t full=~uint64_t(0);
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T *ub() {
+    return reinterpret_cast<__ubuf__ T *>(pos);
+}
+template<int N>
+__attribute__((always_inline)) [aicore] inline float quant(
+        __ubuf__ float *x,__ubuf__ int8_t *code) {
+    constexpr int R=N/64;
+    static_assert(N==384 || N==2048);
+    auto *a=ub<float,32768>();
+    auto *r1=ub<float,40960>();
+    auto *r2=ub<float,43008>();
+    auto *r3=ub<float,43264>();
+    auto *v=ub<int16_t,45056>();
+    auto *w=ub<half,49152>();
+    vabs(a,x,R,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vcgmax(r1,a,R,1,1,8);
+    pipe_barrier(PIPE_V);
+    if constexpr(N==2048) {
+        vcgmax(r2,r1,4,1,1,8);
+        pipe_barrier(PIPE_V);
+        set_vector_mask(0,0xffffffffu);
+        vcmax(r3,r2,1,1,1,8,Order_t::VALUE_INDEX);
+    } else {
+        set_vector_mask(0,0xffffffffffffUL);
+        vcmax(r3,r1,1,1,1,8,Order_t::VALUE_INDEX);
+    }
+    set_flag(PIPE_V,PIPE_S,EVENT_ID1);
+    set_vector_mask(0,full);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID1);
+    float s=r3[0]*(1.f/127.f);
+    vector_dup(a,s>0.f?s:1.f,R,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vdiv(a,x,a,R,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_f322s16r(v,a,R,1,1,4,8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(full,full);
+    vconv_s162f16(w,v,N/128,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(code,w,N/128,1,1,4,8);
+    return s;
+}
+template<int Fan>
+__attribute__((always_inline)) [aicore] inline void input(
+        __gm__ __bf16 *x,__gm__ int8_t *dst,__gm__ float *scale,int n) {
+    auto *b=ub<__bf16,0>();
+    auto *f=ub<float,8192>();
+    auto *q=ub<int8_t,16384>();
+    auto *s=ub<float,20000>();
+    copy_gm_to_ubuf(b,x,0,1,128,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    vconv_bf162f32(f,b,32,1,1,8,4);
+    pipe_barrier(PIPE_V);
+    float a=quant<2048>(f,q);
+    if(n==0) {
+        set_vector_mask(0,255);
+        vector_dup(s,a,1,1,1,8,8);
+    }
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    if(n==0) copy_ubuf_to_gm(scale,s,0,1,1,0,0);
+#pragma unroll
+    for(int j=0;j<8/Fan;++j) copy_ubuf_to_gm(dst+(j*Fan+n)*2048,q,0,1,64,0,0);
+}
+__attribute__((always_inline)) [aicore] inline void select(
+        __gm__ __bf16 *logits,__gm__ i32 *table,__gm__ __bf16 *p,__gm__ i32 *ids,
+        __gm__ i32 *order,__gm__ int64_t *prefix,__gm__ i32 *sorted_ids) {
+    auto *a=ub<__bf16,0>();
+    auto *x=ub<float,256>();
+    auto *y=ub<float,768>();
+    auto *tmp=ub<float,1280>();
+    auto *red=ub<float,1536>();
+    auto *index=ub<u32,1792>();
+    auto *seg=ub<float,2560>();
+    auto *z=ub<float,3584>();
+    auto *sc=ub<float,4608>();
+    auto *key=ub<u32,4864>();
+    auto *pos=ub<u32,5120>();
+    auto *out=ub<__bf16,5376>();
+    auto *ex=ub<u32,5632>();
+    auto *ends=ub<i32,5888>();
+    copy_gm_to_ubuf(a,logits,0,1,8,0,0);
+    copy_gm_to_ubuf(index,(__gm__ u32*)table,0,1,18,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    vector_dup(ends,0,4,1,1,8,8);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    vconv_bf162f32(x,a,2,1,1,8,4);
+    pipe_barrier(PIPE_V);
+    vmax(tmp,x,x+64,1,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vcmax(red,tmp,1,1,1,8,Order_t::VALUE_INDEX);
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    vadds(y,x,-red[0],2,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vexp(x,y,2,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vcadd(red,x,2,1,1,8,0);
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    vmuls(y,x,1.f/(red[0]+red[1]),2,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vbitsort(seg,y,index,4);
+    pipe_barrier(PIPE_V);
+    __ubuf__ float *lists[4]={seg,seg+64,seg+128,seg+192};
+    vmrgsort4(z,lists,1,32,32,32,32,false,15);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0,255);
+    vgather((__ubuf__ u32*)sc,index+128,(uint64_t)z,8,1);
+    vgather(key,index+136,(uint64_t)z,8,1);
+    set_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    pipe_barrier(PIPE_V);
+    vcadd(red,sc,1,1,1,1,0);
+    pipe_barrier(PIPE_V);
+    vbrcb((__ubuf__ u32*)tmp,(__ubuf__ u32*)red,1,8,1);
+    pipe_barrier(PIPE_V);
+    vdiv(x,sc,tmp,1,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_f322bf16r(out,x,1,1,1,4,8);
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    copy_ubuf_to_gm_align_b16(p,out,0,1,16,0,0,0,0);
+    copy_ubuf_to_gm((__gm__ u32*)ids,key,0,1,1,0,0);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID0);
+    u32 k[8];
+#pragma unroll
+    for(int i=0;i<8;++i) k[i]=key[i]&127;
+    constexpr uint64_t low=0x5555555555555555UL;
+#pragma unroll
+    for(int i=0;i<8;++i){
+        int q=k[i]/32;
+        set_vector_mask(0,low<<(2*(k[i]&31)));
+        pipe_barrier(PIPE_V);
+        vadds(ends+64*q,ends+64*q,1,1,1,1,8,8);
+        if(q<3){
+            set_vector_mask(0,low);
+            vadds(ends+64*(q+1),ends+64*(q+1),1,3-q,1,1,8,8);
+        }
+        u32 rank=0;
+#pragma unroll
+        for(int j=0;j<8;++j) rank+=k[i]>k[j];
+        pos[i]=rank;
+        ex[rank]=k[i];
+    }
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm((__gm__ u32*)order,pos,0,1,1,0,0);
+    copy_ubuf_to_gm((__gm__ u32*)sorted_ids,ex,0,1,1,0,0);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    copy_ubuf_to_gm((__gm__ i32*)prefix,ends,0,1,32,0,0);
+}
+}
+#define PICK(name,fan) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __bf16 *x,__gm__ __bf16 *logits,__gm__ i32 *table,__gm__ __bf16 *p, \
+    __gm__ i32 *ids,__gm__ int8_t *dst,__gm__ i32 *order,__gm__ int64_t *prefix, \
+    __gm__ float *scale,__gm__ i32 *expert) {\
+    set_mask_norm();set_vector_mask(0,full);int n=get_block_idx();\
+    if(n==0) select(logits,table,p,ids,order,prefix,expert);else input<fan>(x,dst,scale,n-1);\
+    pipe_barrier(PIPE_ALL); \
+}
+PICK(moe_pick_one,1)
+PICK(moe_pick_pair,2)
+PICK(moe_pick_wide,8)
+
+// Fuse the real indexed epilogue. The eight experts each own one 384-wide row.
+extern "C" __global__ [aicore] void moe_gate_act(
+    __gm__ i32 *raw,__gm__ i32 *expert,__gm__ float *s,__gm__ float *weight,
+    __gm__ int8_t *code,__gm__ float *scale) {
+    int row=get_block_idx();
+    int e=expert[row];
+    if(unsigned(e)>=128)return;
+    auto *r=ub<i32,0>();
+    auto *f=ub<float,8192>();
+    auto *w=ub<float,12288>();
+    auto *b=ub<float,16384>();
+    auto *q=ub<int8_t,18432>();
+    auto *out=ub<float,19456>();
+    set_mask_norm();
+    set_vector_mask(0,full);
+    copy_gm_to_ubuf(r,raw+row*768,0,1,96,0,0);
+    copy_gm_to_ubuf(w,weight+e*768,0,1,96,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    float a=s[row];
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    vconv_s322f32(f,r,12,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vmuls(f,f,a,12,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vmul(w,f,w,12,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vmuls(b,w,-1.f,6,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vexp(b,b,6,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vadds(b,b,1.f,6,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vdiv(f,w,b,6,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vmul(f,f,w+384,6,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    out[0]=quant<384>(f,q);
+    set_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_S,PIPE_MTE3,EVENT_ID0);
+    copy_ubuf_to_gm_align_b32(scale+row,out,0,1,4,0,0,0,0);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    copy_ubuf_to_gm(code+row*384,q,0,1,12,0,0);
+    pipe_barrier(PIPE_ALL);
+}

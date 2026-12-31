@@ -1,0 +1,131 @@
+// 910_9382: one original 128 x 256 INT32 tile consumes all 128 KiB of L0C.
+// Divide either M or N. Keep the producer/consumer workspace, consumer events and
+// /128 FP16 conversion unchanged. The caller supplies one L1 NZ weight bank.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+#ifndef CC_FLOW
+#error "define CC_FLOW for a split-panel experiment"
+#endif
+static_assert(CC_FLOW>=0 && CC_FLOW<=4, "invalid split cadence");
+
+template <class Ptr, int Rank>
+struct View {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+using PanelView=View<__cbuf__ int8_t*,4>;
+using OutputView=View<__cc__ int32_t*,4>;
+using StoreView=View<__gm__ __fp16*,2>;
+
+constexpr bool byRows=CC_FLOW>=3;
+constexpr int rows=byRows?64:128;
+constexpr int columns=byRows?256:128;
+constexpr int lanes=columns/32;
+constexpr int bStep=columns*128;
+constexpr int nzFractal=16*32;
+constexpr int part=128;
+constexpr int fragment=part*part;
+static_assert(3*fragment<=65536 && 2*bStep<=65536 && 2*fragment*4==131072,
+              "L0A / L0B / L0C sizes");
+
+// A uses three 16-KiB banks (one per K block), so the second N half
+// only reloads B. Forward uses the 0,1,0 | 1,0,1 scoreboard. The row
+// variant in reverse reuses the last two weight tiles before reloading K=0.
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_mma_nz(PanelView *lhs,PanelView *rhs,bool init,int64_t,
+        int64_t,int64_t,OutputView *out,int64_t,int64_t,int64_t,int64_t,
+        int64_t k,int64_t,int64_t,uint8_t){
+    auto *x=lhs->aligned+lhs->offset;
+    auto *w=rhs->aligned+rhs->offset;
+    auto *acc=out->aligned+out->offset;
+    const int slot=k&1;
+    auto *a=reinterpret_cast<__ca__ int8_t*>(k*fragment);
+    auto *b=reinterpret_cast<__cb__ int8_t*>(slot*bStep);
+    const auto reuse=slot?EVENT_ID1:EVENT_ID0;
+    wait_flag(PIPE_M,PIPE_MTE1,reuse);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+#pragma unroll
+    for(int j=0;j<8;j++)
+        load_cbuf_to_ca(a+j*4*nzFractal,x+j*nzFractal,0,4,8,0,0,0,inc);
+    set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID1);
+#pragma unroll
+    for(int j=0;j<lanes;j++)
+        load_cbuf_to_cb_transpose(b+2*j*nzFractal,w+j*rhs->strides[0],
+                                  0,4,1,2*lanes-1,inc,0);
+    // Do not let MTE2 replace the B panel until its right half has been used.
+    if(k!=2)set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID2);
+    set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    mad(acc,a,b,rows,part,columns,0,false,false,init);
+    // In reverse, K=1 and K=2 are read twice before returning a credit.
+    if(CC_FLOW!=4 || k==0)set_flag(PIPE_M,PIPE_MTE1,reuse);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_down_deq_split(OutputView *src,StoreView *dst,
+        int64_t weight_base,int64_t,bool,uint8_t){
+    auto *left=src->aligned+src->offset;
+    auto *right=left+fragment;
+    auto *out=dst->aligned+dst->offset;
+    auto *weights=reinterpret_cast<__cbuf__ int8_t*>(weight_base);
+    constexpr uint64_t nd=1ULL|(1ULL<<16)|(1ULL<<32);
+    set_nd_para(nd);
+    set_quant_pre(0x3c000000ULL);
+    copy_matrix_cc_to_gm(out,left,0,columns,rows,256,rows,0,QuantMode_t::DEQF16,0,false,true);
+#if CC_FLOW == 0
+    set_flag(PIPE_FIX,PIPE_M,EVENT_ID1);
+    wait_flag(PIPE_FIX,PIPE_M,EVENT_ID1);
+#elif CC_FLOW >= 2
+    // Consumed by the left half of the next panel. The previous right
+    // half returns an independent credit through the caller.
+    set_flag(PIPE_FIX,PIPE_M,EVENT_ID0);
+    wait_flag(PIPE_FIX,PIPE_M,EVENT_ID1);
+#endif
+#if CC_FLOW == 4
+    // Both A and B are still resident in L0. The final MMA of the first
+    // output block is in the same M queue. No consumer of B here uses MTE1.
+    mad(right,reinterpret_cast<__ca__ int8_t*>(2*fragment+fragment/2),
+        reinterpret_cast<__cb__ int8_t*>(0),rows,part,columns,0,false,false,true);
+    set_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+    mad(right,reinterpret_cast<__ca__ int8_t*>(fragment+fragment/2),
+        reinterpret_cast<__cb__ int8_t*>(bStep),rows,part,columns,0,false,false,false);
+    set_flag(PIPE_M,PIPE_MTE1,EVENT_ID1);
+    wait_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+    auto *last=reinterpret_cast<__cb__ int8_t*>(0);
+#pragma unroll
+    for(int j=0;j<lanes;j++)
+        load_cbuf_to_cb_transpose(last+2*j*nzFractal,weights+j*384*32,0,4,1,2*lanes-1,inc,0);
+    set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID2);
+    set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+    mad(right,reinterpret_cast<__ca__ int8_t*>(fragment/2),last,rows,part,columns,
+        0,false,false,false);
+    set_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+#else
+#pragma unroll
+    for(int k=0;k<3;k++){
+        const int slot=(k+1)&1;
+        auto *a=reinterpret_cast<__ca__ int8_t*>(k*fragment+(byRows?fragment/2:0));
+        auto *b=reinterpret_cast<__cb__ int8_t*>(slot*bStep);
+        auto *w=weights+(byRows?0:4*384*32)+k*part*32;
+        const auto reuse=slot?EVENT_ID1:EVENT_ID0;
+        wait_flag(PIPE_M,PIPE_MTE1,reuse);
+#pragma unroll
+        for(int j=0;j<lanes;j++)
+            load_cbuf_to_cb_transpose(b+2*j*nzFractal,w+j*384*32,0,4,1,2*lanes-1,inc,0);
+        if(k==2)set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID2);
+        set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        mad(right,a,b,rows,part,columns,0,false,false,k==0);
+        set_flag(PIPE_M,PIPE_MTE1,reuse);
+    }
+#endif
+    set_flag(PIPE_M,PIPE_FIX,EVENT_ID1);
+    wait_flag(PIPE_M,PIPE_FIX,EVENT_ID1);
+    copy_matrix_cc_to_gm(out+(byRows?fragment:part),right,0,columns,rows,256,rows,0,QuantMode_t::DEQF16,0,false,true);
+}

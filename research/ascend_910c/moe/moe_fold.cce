@@ -1,0 +1,151 @@
+// Fold each token's eight routed scales in one Vector worker. The dispatch
+// histogram gives a 128-segment view of a contiguous set of original tokens.
+// Only metadata is pulled back. No expert weights or expert activations move.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int E=128, G=48, N=32768, T=688, Pitch=6400;
+static_assert(T*8+7*E<=Pitch && Pitch%64==0 && N-T*(G-1)==432);
+using u32=uint32_t;
+
+template<class T,int pos>
+__attribute__((always_inline)) [aicore] inline __ubuf__ T* ub() {
+    static_assert(pos%32==0 && pos<192*1024);
+    return reinterpret_cast<__ubuf__ T*>(pos);
+}
+__attribute__((always_inline)) [aicore] inline __ubuf__ u32* bits(__ubuf__ float* p) {
+    return reinterpret_cast<__ubuf__ u32*>(p);
+}
+}
+
+extern "C" __global__ [aicore] void moe_fold_tokens(
+        __gm__ int32_t* hist, __gm__ int32_t* order, __gm__ float* scales,
+        __gm__ __bf16* probs, __gm__ int32_t* exponent,
+        __gm__ float* rows, __gm__ int32_t* ids, __gm__ float* inv) {
+    int block=get_block_idx(), first=block*T, n=block==G-1 ? N-first:T;
+    int reps=n/8;
+    auto* all=ub<int32_t,0>();
+    auto* inverse=ub<u32,0>();
+    auto* slots=ub<u32,22528>();
+    auto* scale=ub<float,49152>();
+    auto* prob=ub<__bf16,75008>();
+    auto* qbuf=ub<float,86528>();
+    auto* pfloat=ub<float,109056>();
+    auto* tmp=ub<float,131584>();
+    auto* peak=ub<float,157696>();
+    auto* sign=ub<u32,160768>();
+    auto* invbuf=ub<float,163840>();
+    auto* q=ub<int32_t,166912>();
+    auto* id=ub<int32_t,167424>();
+    auto* start=ub<int32_t,193024>();
+    auto* length=ub<int32_t,193536>();
+    auto* offset=ub<int32_t,194048>();
+    set_mask_norm();
+    set_vector_mask(0,~uint64_t(0));
+    copy_gm_to_ubuf(all,hist,0,1,2*E*G/8,0,0);
+    copy_gm_to_ubuf(q,exponent,0,1,1,0,0);
+    copy_gm_to_ubuf(prob,probs+8*first,0,1,n/2,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID3);
+    vector_dup(start,0,2,1,1,8,8);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID3);
+    vconv_bf162f32(pfloat,prob,reps,1,1,8,4);
+    for(int g=0;g<G;++g) {
+        int base=g*2*E+(g<block ? E:0);
+        pipe_barrier(PIPE_V);
+        vadd(start,start,all+base,2,1,1,1,8,8,8);
+    }
+    set_flag(PIPE_V,PIPE_S,EVENT_ID3);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID3);
+    int extent=0;
+    for(int e=0;e<E;++e) {
+        auto* a=all+block*E*2;
+        int m=a[E+e]-a[e];
+        length[e]=m;
+        offset[e]=extent;
+        extent+=(m+7)&~7;
+    }
+    // All and slots alias in UB. Finish reading the histogram first.
+    set_flag(PIPE_S,PIPE_V,EVENT_ID1);
+    wait_flag(PIPE_S,PIPE_V,EVENT_ID1);
+    auto* seq=(__ubuf__ int32_t*)slots;
+    int chunks=(extent+63)/64;
+    vector_dup(seq,0,chunks,1,1,8,8);
+    set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+    wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+    for(int e=0;e<E;++e) {
+        int p=offset[e], a=start[e], m=length[e];
+        if(m>0) {
+            copy_gm_to_ubuf_align_b32(slots+p,(__gm__ u32*)order+a,0,1,m*4,0,0,0,0);
+            copy_gm_to_ubuf_align_b32(scale+p,scales+a,0,1,m*4,0,0,0,0);
+        }
+    }
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+    vshr(id,seq,3,chunks,1,1,8,8,false);
+    pipe_barrier(PIPE_V);
+    vadds(seq,seq,-first*8,chunks,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vmaxs(seq,seq,0,chunks,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vmins(seq,seq,n*8-1,chunks,1,1,8,8);
+    set_flag(PIPE_V,PIPE_S,EVENT_ID1);
+    wait_flag(PIPE_V,PIPE_S,EVENT_ID1);
+    // Each valid route appears once in the block and exactly eight times
+    // per token. The host must pair order with the same dispatch histogram.
+    for(int e=0;e<E;++e) {
+        int p=offset[e],m=length[e];
+        int end=p+m;
+        for(;p+8<=end;p+=8) {
+#pragma unroll
+            for(int j=0;j<8;++j) inverse[slots[p+j]]=4*(p+j);
+        }
+        for(;p<end;++p) inverse[slots[p]]=4*p;
+    }
+    set_flag(PIPE_S,PIPE_V,EVENT_ID2);
+    wait_flag(PIPE_S,PIPE_V,EVENT_ID2);
+    vshl(slots,slots,2u,chunks,1,1,8,8);
+    vgather(bits(qbuf),inverse,(uint64_t)scale,8,reps);
+    pipe_barrier(PIPE_V);
+    vmul(qbuf,qbuf,pfloat,reps,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vmuls(qbuf,qbuf,128.f,reps,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vabs(pfloat,qbuf,reps,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vcgmax(peak,pfloat,reps,1,1,8);
+    // Inverse exponent = max(99, unbiased bits - q), multiplier
+    // exponent = 254 - inverse exponent. Extra lanes are never consumed.
+    int exp_reps=(n+63)/64;
+    auto* ei=(__ubuf__ int32_t*)invbuf;
+    auto* eg=(__ubuf__ int32_t*)sign;
+    pipe_barrier(PIPE_V);
+    vshr(ei,(__ubuf__ int32_t*)peak,23,exp_reps,1,1,8,8,false);
+    vector_dup(eg,254,exp_reps,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vadds(ei,ei,-q[0],exp_reps,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vmaxs(ei,ei,99,exp_reps,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vsub(eg,eg,ei,exp_reps,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vshl(sign,sign,23u,exp_reps,1,1,8,8);
+    vshl(bits(invbuf),bits(invbuf),23u,exp_reps,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vbrcb(bits(pfloat),sign,1,8,reps);
+    pipe_barrier(PIPE_V);
+    vmul(qbuf,qbuf,pfloat,reps,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vgather(bits(tmp),slots,(uint64_t)qbuf,8,(extent+63)/64);
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+    copy_ubuf_to_gm(inv+first,invbuf,0,1,n/8,0,0);
+    for(int e=0;e<E;++e) {
+        int a=start[e], m=length[e], p=offset[e];
+        if(m>0) {
+            copy_ubuf_to_gm_align_b32(rows+a,tmp+p,0,1,m*4,0,0,0,0);
+            copy_ubuf_to_gm_align_b32(ids+a,id+p,0,1,m*4,0,0,0,0);
+        }
+    }
+    pipe_barrier(PIPE_ALL);
+}

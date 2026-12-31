@@ -1,0 +1,130 @@
+// Decode, no extra weight layout. Keep one expert per group of three cores.
+// Weight input is live NZ [128,64,24,16,32]. Keep all 384 K in L1.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+namespace {
+constexpr int N=2048,K=384,T=16,F=512;
+template<int Stripe,bool Stream>
+__attribute__((always_inline)) [aicore] inline void full_k(
+    __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *output) {
+    static_assert(Stripe%32==0 && Stripe*K <= 65536);
+    int core = get_block_idx();
+    int row = core/3, segment = core%3;
+    int expert=ids[row];
+    if(unsigned(expert)>=128)return;
+    int col=segment*672;
+    int width=segment==2?704:672;
+    auto *al1=reinterpret_cast<__cbuf__ int8_t*>(0);
+    auto *bl1=reinterpret_cast<__cbuf__ int8_t*>(8192);
+    auto *a=reinterpret_cast<__ca__ int8_t*>(0);
+    auto *b=reinterpret_cast<__cb__ int8_t*>(0);
+    auto *acc=reinterpret_cast<__cc__ int32_t*>(0);
+    auto *input=reinterpret_cast<__gm__ uint64_t*>(x+row*K);
+    auto *mat=w+expert*K*N+col*K;
+    copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(al1),input,0,K/32,1,0,15,(pad_t)0);
+    if constexpr(!Stream){
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(bl1),
+                        reinterpret_cast<__gm__ uint64_t*>(mat),0,1,width*K/32,0,0,(pad_t)0);
+    }else{
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(bl1),
+                        reinterpret_cast<__gm__ uint64_t*>(mat),0,1,Stripe*K/32,0,0,(pad_t)0);
+    }
+    set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    load_cbuf_to_ca(a,al1,0,K/32,1,0,0,0,inc);
+    for(int start=0;start<width;start+=Stripe){
+        int count=width-start<Stripe?width-start:Stripe;
+        int next=start+Stripe;
+        if constexpr(Stream){
+            if(next<width){
+                int m=width-next<Stripe?width-next:Stripe;
+                copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(bl1+next*K),
+                        reinterpret_cast<__gm__ uint64_t*>(mat+next*K),0,1,m*K/32,0,0,(pad_t)0);
+                set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID1);
+            }
+        }
+        if(start>0)wait_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+        for(int lane=0;lane<count/32;++lane)
+            load_cbuf_to_cb_transpose(b+2*lane*F,bl1+(start+lane*32)*K,0,K/32,1,count/16-1,inc,0);
+        set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        mad(acc+start*16,a,b,16,K,count,0,false,false,true);
+        if(next<width){
+            set_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+            if constexpr(Stream)wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID1);
+        }
+    }
+    set_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    wait_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    // One ND slice. A cold Fixpipe must not inherit the preceding kernel's ND count.
+    set_nd_para(1);
+    copy_matrix_cc_to_gm(output+row*N+col,acc,0,width,1,N,16,0,QuantMode_t::NoQuant,0,false,true);
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define DOWN(name,n,p) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out){\
+    full_k<n,p>(x,w,ids,out); \
+}
+DOWN(moe_down_full128,128,false)
+DOWN(moe_down_full160,160,false)
+DOWN(moe_down_stripe128,128,true)
+DOWN(moe_down_stripe160,160,true)
+
+// Single-token Gate/Up: read whole, contiguous NZ stripes of 32 columns.
+// Eight transactions of 64 KiB replace 8x8 strided reads. Load x only once.
+namespace {
+__attribute__((always_inline)) [aicore] inline void gate_whole(
+        __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out) {
+    constexpr int In=2048,Width=768,Part=256,Seq=Part/32;
+    static_assert(In*32==65536);
+    int block=get_block_idx(),row=block/3,j=(block%3)*Part;
+    auto *a1=reinterpret_cast<__cbuf__ int8_t*>(0);
+    auto *b1=reinterpret_cast<__cbuf__ int8_t*>(32768);
+    auto *a=reinterpret_cast<__ca__ int8_t*>(0);
+    auto *b=reinterpret_cast<__cb__ int8_t*>(0);
+    auto *acc=reinterpret_cast<__cc__ int32_t*>(0);
+    copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(a1),
+                    reinterpret_cast<__gm__ uint64_t*>(x+row*In),0,In/32,1,0,15,(pad_t)0);
+    int e=ids[row];
+    if(unsigned(e)>=128) { pipe_barrier(PIPE_ALL); return; }
+    auto *mat=w+(e*Width+j)*In;
+    copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(b1),
+                    reinterpret_cast<__gm__ uint64_t*>(mat),0,1,In,0,0,(pad_t)0);
+    set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+    load_cbuf_to_ca(a,a1,0,In/32,1,0,0,0,inc);
+#pragma unroll
+    for(int t=0;t<Seq;++t) {
+        if(t+1<Seq) {
+            int slot=(t+1)%2;
+            if(t>=1)wait_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+            copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t*>(b1+slot*In*32),
+                            reinterpret_cast<__gm__ uint64_t*>(mat+(t+1)*In*32),0,1,In,0,0,(pad_t)0);
+            set_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+        }
+        if(t>0) wait_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+        load_cbuf_to_cb_transpose(b,b1+(t%2)*In*32,0,In/32,1,1,inc,0);
+        if(t+2<Seq)set_flag(PIPE_MTE1,PIPE_MTE2,EVENT_ID1);
+        set_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        wait_flag(PIPE_MTE1,PIPE_M,EVENT_ID0);
+        mad(acc+t*512,a,b,16,In,32,0,false,false,true);
+        if(t+1<Seq) {
+            set_flag(PIPE_M,PIPE_MTE1,EVENT_ID0);
+            wait_flag(PIPE_MTE2,PIPE_MTE1,EVENT_ID0);
+        }
+    }
+    set_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    wait_flag(PIPE_M,PIPE_FIX,EVENT_ID0);
+    // One ND slice. A cold Fixpipe must not inherit the preceding kernel's ND count.
+    set_nd_para(1);
+    copy_matrix_cc_to_gm(out+row*Width+j,acc,0,Part,1,Width,16,0,QuantMode_t::NoQuant,0,false,true);
+    pipe_barrier(PIPE_ALL);
+}
+}
+extern "C" __global__ [aicore] void moe_gate_stream(
+    __gm__ int8_t *x,__gm__ int8_t *w,__gm__ int32_t *ids,__gm__ int32_t *out) {
+    gate_whole(x,w,ids,out);
+}

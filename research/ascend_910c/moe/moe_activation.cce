@@ -1,0 +1,200 @@
+// Exact FP16 rounding point and FP32 division of C8 / div.o.
+// The original writes back each tile before reading the next. Here one
+// input and one output slot coexist with a two-array FP32 working set.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int W=384, Aiv=48, Lanes=64;
+constexpr uint64_t Full=~uint64_t(0);
+
+template<int R,bool Packed,bool Peak16,int Skew=0,int Narrow=-1>
+struct Band {
+    static_assert(R==16 || R==32);
+    static constexpr int E=R*W, V=E/64, F=E*4, H=E*2;
+    static constexpr int G=0, U=G+F+Skew, X=U+F+Skew, C=X+F+Skew, S=C+E+Skew;
+    static constexpr int T=S+256, Peak=T+256, Min=Peak+256, Num=Min+256;
+    static constexpr int Inv=Num+256, Broadcast=Inv+256;
+    static constexpr int Reduce=Broadcast+R*32, Reduce16=Reduce+R*32;
+    static_assert(Reduce16+R*16<=192*1024);
+    static constexpr int Stride=W/8;
+    static constexpr uint64_t Live=(uint64_t(1)<<R)-1;
+
+    [aicore] __attribute__((always_inline)) static inline void prefetch(
+            __gm__ __fp16 *data,__gm__ float *act_scale) {
+        auto *slot=reinterpret_cast<__ubuf__ __fp16 *>(X);
+        auto *xs=reinterpret_cast<__ubuf__ float *>(T);
+        copy_gm_to_ubuf(xs,act_scale,0,1,R/8,0,0);
+        if constexpr(Packed) {
+            copy_gm_to_ubuf(slot,data,0,1,F/32,0,0);
+        } else {
+            copy_gm_to_ubuf(slot,data,0,R,W/16,W/16,0);
+            copy_gm_to_ubuf(slot+E,data+W,0,R,W/16,W/16,0);
+        }
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    }
+
+    [aicore] __attribute__((always_inline)) static inline void run(
+        __gm__ __fp16 *input,__gm__ float *xs,__gm__ int8_t *codes,
+        __gm__ float *scales,int tokens,float gain,__gm__ int64_t *ends,
+        unsigned first,unsigned last) {
+        const int start=first==0?0:int(ends[first-1])/R*R;
+        const int stop=last==128?tokens:int(ends[last-1])/R*R;
+        int row=start+get_block_idx()*R;
+        if(row>=stop)return;
+        constexpr int Step=Aiv*R;
+        auto *gate=reinterpret_cast<__ubuf__ float *>(G);
+        auto *up=reinterpret_cast<__ubuf__ float *>(U);
+        auto *slot=reinterpret_cast<__ubuf__ __fp16 *>(X);
+        auto *xs_buf=reinterpret_cast<__ubuf__ float *>(T);
+        auto *q=reinterpret_cast<__ubuf__ int8_t *>(C);
+        auto *scale=reinterpret_cast<__ubuf__ float *>(S);
+        auto *peak=reinterpret_cast<__ubuf__ float *>(Peak);
+        auto *minimum=reinterpret_cast<__ubuf__ float *>(Min);
+        auto *numerator=reinterpret_cast<__ubuf__ float *>(Num);
+        auto *inverse=reinterpret_cast<__ubuf__ float *>(Inv);
+        auto *broadcast=reinterpret_cast<__ubuf__ float *>(Broadcast);
+        auto *reduce=reinterpret_cast<__ubuf__ float *>(Reduce);
+        auto *red16=reinterpret_cast<__ubuf__ __fp16 *>(Reduce16);
+        auto *half=reinterpret_cast<__ubuf__ __fp16 *>(U);
+        auto *scratch=reinterpret_cast<__ubuf__ __fp16 *>(U+H);
+        auto *rounded=reinterpret_cast<__ubuf__ int16_t *>(U);
+        set_mask_norm();
+        if constexpr(Narrow>=0)set_deqscale((uint64_t(Narrow)<<46)|uint64_t(0x3f800000));
+        prefetch(input+row*(2*W),xs+row);
+        bool written=false;
+        for(;row<stop;row+=Step) {
+            const bool next=row+Step<stop;
+            wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+            set_vector_mask(0,Full);
+            if constexpr(Packed){
+#pragma unroll
+                for(int i=0;i<W;i+=Lanes){
+                    vconv_f162f32(gate+i,slot+i,R,1,1,Stride,Stride);
+                    vconv_f162f32(up+i,slot+W+i,R,1,1,Stride,Stride);
+                }
+            } else {
+                vconv_f162f32(gate,slot,V,1,1,8,4);
+                vconv_f162f32(up,slot+E,V,1,1,8,4);
+            }
+            set_vector_mask(0,Live);
+            vmuls(xs_buf,xs_buf,-gain,1,1,1,8,8);
+            pipe_barrier(PIPE_V);
+            vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(broadcast),
+                  reinterpret_cast<__ubuf__ uint32_t *>(xs_buf),1,8,R/8);
+            if(next){
+                set_flag(PIPE_V,PIPE_MTE2,EVENT_ID2);
+                wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID2);
+                prefetch(input+(row+Step)*2*W,xs+row+Step);
+            }
+            pipe_barrier(PIPE_V);
+            set_vector_mask(0,Full);
+#pragma unroll
+            for(int i=0;i<W;i+=Lanes){
+                vmul(gate+i,gate+i,broadcast,R,1,1,0,Stride,Stride,1);
+                vmul(up+i,up+i,broadcast,R,1,1,0,Stride,Stride,1);
+            }
+            pipe_barrier(PIPE_V);
+            vmul(up,gate,up,V,1,1,1,8,8,8);
+            pipe_barrier(PIPE_V);
+            vexp(gate,gate,V,1,1,8,8);
+            pipe_barrier(PIPE_V);
+            vadds(gate,gate,1.0f,V,1,1,8,8);
+            pipe_barrier(PIPE_V);
+            vdiv(gate,up,gate,V,1,1,1,8,8,8);
+            pipe_barrier(PIPE_V);
+            vconv_f322f16r(half,gate,V,1,1,4,8);
+            pipe_barrier(PIPE_V);
+            vconv_f162f32(gate,half,V,1,1,8,4);
+            if constexpr(Peak16){
+                // The value has just been rounded to half. Absolute value
+                // and max of these finite operands introduce no new rounding.
+                set_vector_mask(Full,Full);
+                vabs(scratch,half,E/128,1,1,8,8);
+                pipe_barrier(PIPE_V);
+                vmax(scratch,scratch,scratch+128,R,1,1,1,24,24,24);
+                pipe_barrier(PIPE_V);
+                vmax(scratch,scratch,scratch+256,R,1,1,1,24,24,24);
+                pipe_barrier(PIPE_V);
+                vcgmax(red16,scratch,R,1,1,24);
+                pipe_barrier(PIPE_V);
+                set_vector_mask(0,Full);
+                vconv_f162f32(reduce,red16,R/8,1,1,8,4);
+            }else{
+                pipe_barrier(PIPE_V);
+                vabs(up,gate,V,1,1,8,8);
+                pipe_barrier(PIPE_V);
+#pragma unroll
+                for(int i=0;i<3*Lanes;i+=Lanes)
+                    vmax(up+i,up+i,up+i+3*Lanes,R,1,1,1,Stride,Stride,Stride);
+                pipe_barrier(PIPE_V);
+                vmax(up,up,up+Lanes,R,1,1,1,Stride,Stride,Stride);
+                pipe_barrier(PIPE_V);
+                vmax(up,up,up+2*Lanes,R,1,1,1,Stride,Stride,Stride);
+                pipe_barrier(PIPE_V);
+                vcgmax(reduce,up,R,1,1,Stride);
+            }
+            pipe_barrier(PIPE_V);
+            vcgmax(peak,reduce,R/8,1,1,8);
+            pipe_barrier(PIPE_V);
+            set_vector_mask(0,Live);
+            if(written)wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID1);
+            vmuls(scale,peak,1.0f/127.0f,1,1,1,8,8);
+            vector_dup(minimum,0x1p-24f,1,1,1,8,0);
+            vector_dup(numerator,127.0f,1,1,1,8,0);
+            pipe_barrier(PIPE_V);
+            vmax(inverse,peak,minimum,1,1,1,1,8,8,8);
+            pipe_barrier(PIPE_V);
+            vdiv(inverse,numerator,inverse,1,1,1,1,8,8,8);
+            pipe_barrier(PIPE_V);
+            vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(broadcast),
+                  reinterpret_cast<__ubuf__ uint32_t *>(inverse),1,8,R/8);
+            pipe_barrier(PIPE_V);
+            set_vector_mask(0,Full);
+#pragma unroll
+            for(int i=0;i<W;i+=Lanes)
+                vmul(gate+i,gate+i,broadcast,R,1,1,0,Stride,Stride,1);
+            pipe_barrier(PIPE_V);
+            vconv_f322s16r(rounded,gate,V,1,1,4,8);
+            pipe_barrier(PIPE_V);
+            set_vector_mask(Full,Full);
+            if constexpr(Narrow>=0){
+                vconv_deqs162b8l(q,rounded,E/256,1,2,8,16);
+                pipe_barrier(PIPE_V);
+                vconv_deqs162b8h(q,rounded+16,E/256,1,2,8,16);
+            } else {
+                vconv_s162f16(scratch,rounded,E/128,1,1,8,8);
+                pipe_barrier(PIPE_V);
+                vconv_f162s8r(q,scratch,E/128,1,1,4,8);
+            }
+            set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+            wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+            copy_ubuf_to_gm(codes+row*W,q,0,1,E/32,0,0);
+            copy_ubuf_to_gm(scales+row,scale,0,1,R/8,0,0);
+            if(next)set_flag(PIPE_MTE3,PIPE_V,EVENT_ID1);
+            written=true;
+        }
+        pipe_barrier(PIPE_ALL);
+        if constexpr(Narrow>=0)set_deqscale(uint64_t(0));
+    }
+};
+}
+
+#define ACT(name,rows,dense,peak,skew,narrow) \
+extern "C" __global__ [aicore] void name( \
+    __gm__ __fp16 *input,__gm__ float *xs,__gm__ int8_t *codes,__gm__ float *scales, \
+    int tokens,float gain,__gm__ int64_t *ends,unsigned first,unsigned last){ \
+    Band<rows,dense,peak,skew,narrow>::run(input,xs,codes,scales,tokens,gain,ends,first,last); \
+}
+ACT(moe_swiglu_dense32,32,true,false,0,-1)
+ACT(moe_swiglu_split32,32,false,false,0,-1)
+ACT(moe_swiglu_dense16,16,true,false,0,-1)
+ACT(moe_swiglu_half32,32,true,true,0,-1)
+ACT(moe_swiglu_half16,16,true,true,0,-1)
+ACT(moe_swiglu_skew32,32,true,true,32,-1)
+ACT(moe_swiglu_skew128,32,true,true,128,-1)
+ACT(moe_swiglu_skew256,32,true,true,256,-1)
+ACT(moe_swiglu_skew512,32,true,true,512,-1)
+ACT(moe_swiglu_sep32,32,false,true,256,-1)
+ACT(moe_swiglu_deq0,32,false,true,256,0)
+ACT(moe_swiglu_deq1,32,false,true,256,1)
