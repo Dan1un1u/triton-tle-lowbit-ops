@@ -49,8 +49,42 @@ class Checks(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             q.distribution(range(7),[8],3)
 
+    def test_frozen_development_subset(self):
+        # Exactly the 16 IDs used by the existing screen, including the
+        # non-sequential third question. Exercise a cached 384 or a 16 run.
+        base=copy.deepcopy(self.original)
+        for row,name in zip(base["samples"],
+                            ["hotpot","squad","squad","squad","hotpot","squad","hotpot","hotpot",
+                             "lookup","lookup","squad","hotpot","lookup","lookup","hotpot","squad"]):
+            row["domain"]=name
+            row["score"]=dict(correct=True,response_tokens=40,**(
+                {"fields":1.} if name=="lookup" else {"token_f1":1.,"answer_sha":"f"*64}))
+        rows=list(q.development(base).values())
+        self.assertEqual(len(rows),16)
+        self.assertEqual([x["index"] for x in rows[:3]],[0,1,8])
+        parts=[]
+        for i in range(2):
+            chosen=rows[i::2]
+            self.assertEqual(q.Counter(r["domain"] for r in chosen),dict(hotpot=3,squad=3,lookup=2))
+            parts.append((dict(base,dispatch=dict(base["dispatch"],pci_bus_id=i),
+                               shards=[0],samples=chosen),[0]))
+        for baseline in (base,dict(base,samples=rows)):
+            report=q.merge(baseline,parts)
+            self.assertEqual(report["split"],"development16")
+            self.assertEqual(report["prompts"],16)
+            self.assertFalse(report["independent"] or report["timing_eligible"])
+            self.assertEqual(report["scores"]["lookup"]["pooled_hits"],4)
+        with self.assertRaises(AssertionError):
+            q.merge(base,self.parts,small=True)
+        with self.assertRaises(AssertionError):
+            q.merge(base,parts[::-1],small=True)
+        with self.assertRaises(AssertionError):
+            q.development(dict(base,samples=rows,independent=True))
+        with self.assertRaises(AssertionError):
+            q.development(dict(base,samples=rows[1:]+base["samples"][40:41]))
+
     def test_order_independent_and_no_inference_latency(self):
-        report=q.merge(self.original,self.parts[::-1])
+        report=q.merge(self.original,self.parts[::-1],small=False)
         self.assertFalse(report["timing_eligible"])
         self.assertEqual(report["prompts"],384)
         self.assertNotIn("wall_s",str(report))
@@ -58,10 +92,10 @@ class Checks(unittest.TestCase):
         self.parts[0][0]["samples"][0]["output_hash"]="3"*64
         row=self.parts[0][0]["samples"][0]
         row["score"]["correct"]=False
-        report=q.merge(self.original,self.parts)
+        report=q.merge(self.original,self.parts,small=False)
         v=report["scores"][row["domain"]]
         self.assertEqual(v["output_changed"],1)
-        self.assertEqual(v["pooled_hits"],v["full_hits"]-1)
+        self.assertEqual(v["pooled_hits"],v["reference_hits"]-1)
 
     def test_binding(self):
         for key,val in (("arm","p_duet+cross"),("case_set","new"),("independent",True),
@@ -69,22 +103,22 @@ class Checks(unittest.TestCase):
             parts=copy.deepcopy(self.parts)
             parts[0][0][key]=val
             with self.subTest(key=key),self.assertRaises(AssertionError):
-                q.merge(self.original,parts)
+                q.merge(self.original,parts,small=False)
         with self.assertRaises(AssertionError):
-            q.merge(self.original,self.parts[1:])
+            q.merge(self.original,self.parts[1:],small=False)
         self.parts[1][0]["dispatch"]["pci_bus_id"]=0
         with self.assertRaises(AssertionError):
-            q.merge(self.original,self.parts)
+            q.merge(self.original,self.parts,small=False)
 
     def test_wrong_subject_or_graph(self):
         row=self.parts[0][0]["samples"][0]
         row["audit"]["graph_replays"]=126
         with self.assertRaises(AssertionError):
-            q.merge(self.original,self.parts)
+            q.merge(self.original,self.parts,small=False)
         row["audit"]["graph_replays"]=127
         row["input_hash"]="1"*64
         with self.assertRaises(AssertionError):
-            q.merge(self.original,self.parts)
+            q.merge(self.original,self.parts,small=False)
 
     def test_lookup_and_qa_use_different_fields(self):
         r=self.parts[0][0]["samples"]
@@ -92,11 +126,11 @@ class Checks(unittest.TestCase):
         self.assertNotIn("answer_sha",r[0]["score"])
         r[0]["score"]["fields"]=2.0
         with self.assertRaises(AssertionError):
-            q.merge(self.original,self.parts)
+            q.merge(self.original,self.parts,small=False)
         r[0]["score"]["fields"]=1.
         del r[1]["score"]["answer_sha"]
         with self.assertRaises(AssertionError):
-            q.merge(self.original,self.parts)
+            q.merge(self.original,self.parts,small=False)
 
 
 if __name__=="__main__":

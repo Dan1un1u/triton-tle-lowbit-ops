@@ -1,4 +1,4 @@
-"""Score the existing development panel in parallel on idle BW1000s.
+"""Score 16 development cases on spare BW1000s, one model per board.
 
 Only frozen official controls are eligible. This produces neither a timing
 receipt nor an independent panel. Device-bound candidate proofs stay local
@@ -16,6 +16,8 @@ import subprocess
 import sys
 import time
 
+from quality_slice import select
+
 PV = Path(__file__).resolve().parents[1] / "bw1000_pv"
 sys.path.insert(0, str(PV))
 import checkout_receipt
@@ -24,6 +26,7 @@ from unseen import PRIMARY
 REFERENCE = "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d"
 DOMAINS = dict(hotpot=192, squad=96, lookup=96)
 SHARDS = list(range(6))
+SMALL = dict(hotpot=6, squad=6, lookup=4)
 
 
 def read(path):
@@ -64,7 +67,7 @@ def idle_devices():
             yield device
 
 
-def checked(raw, shards):
+def checked(raw, shards, expected=None):
     assert raw["complete"] and raw["natural"] and raw["shards"] == shards
     assert shards and len(set(shards)) == len(shards) and set(shards) <= set(SHARDS)
     assert raw["case_set"] == PRIMARY and not raw.get("independent")
@@ -102,39 +105,62 @@ def checked(raw, shards):
         for h in (row["output_hash"], row["input_hash"]):
             assert re.fullmatch(r"[0-9a-f]{64}", h)
         records[key] = row
-    assert set(records) == {(s,i) for s in shards for i in range(64)}
+    if expected is None:
+        expected = {(s,i) for s in shards for i in range(64)}
+    assert set(records) == set(expected)
     return records
 
 
-def merge(original, parts):
-    ref = checked(original, SHARDS)
-    assert len({v["input_hash"] for v in ref.values()}) == 384
-    assert 1 <= len(parts) <= 3
+def development(original):
+    """Join by question, never by row position. Only use the old 16 dev inputs."""
+    assert original["shards"] in ([0], SHARDS) and original["case_set"]==PRIMARY
+    assert len(original["samples"]) in (16,384)
+    rows=[r for r in original["samples"] if r["shard"]==0 and 0<=r["index"]<16]
+    ref=checked(dict(original,shards=[0],samples=rows),[0],{(0,i) for i in range(16)})
+    assert Counter(r["domain"] for r in rows)==SMALL
+    order=sorted(ref)
+    head=[next(i for i in order if ref[i]["domain"]==domain) for domain in SMALL]
+    return {i:ref[i] for i in head+[i for i in order if i not in head]}
+
+
+def merge(original, parts, *, small=True):
+    ref = development(original) if small else checked(original, SHARDS)
+    domains=SMALL if small else DOMAINS
+    assert len({v["input_hash"] for v in ref.values()}) == sum(domains.values())
+    assert 1 <= len(parts) <= (2 if small else 3)
     combined, seen = {}, set()
     boards = []
-    for raw, shards in parts:
+    for slot,(raw, shards) in enumerate(parts):
         for name in ("arm","case_set","sampling","pages","options"):
             assert raw[name] == original[name]
         assert raw["dispatch"] == dict(original["dispatch"],pci_bus_id=raw["dispatch"]["pci_bus_id"])
         bus = raw["dispatch"]["pci_bus_id"]
         assert bus not in seen
         seen.add(bus)
-        group = checked(raw, shards)
+        if small:
+            assert shards==[0]
+            cases=[(s,i,(row["domain"],)) for (s,i),row in ref.items()]
+            expected=[(s,i) for s,i,_ in select(cases,slot,len(parts))]
+            group=checked(raw,[0],expected)
+            assert list(group)==expected
+        else:
+            group = checked(raw, shards)
         assert not (group.keys() & combined.keys())
         combined.update(group)
-        boards.append(dict(shards=shards, count=len(group)))
+        boards.append(dict(slot=slot,shards=shards, count=len(group)))
     assert ref.keys() == combined.keys()
-    assert Counter(v["domain"] for v in combined.values()) == DOMAINS
+    assert Counter(v["domain"] for v in combined.values()) == domains
     scores = {}
-    for name in DOMAINS:
+    for name in domains:
         rows = [(ref[k],b) for k,b in combined.items() if b["domain"] == name]
         assert all((a["input_hash"],a["domain"]) == (b["input_hash"],b["domain"]) for a,b in rows)
         def hits(i):
             return sum(pair[i]["score"]["correct"] for pair in rows)
-        scores[name] = dict(n=len(rows), full_hits=hits(0), pooled_hits=hits(1),
+        scores[name] = dict(n=len(rows), reference_hits=hits(0), pooled_hits=hits(1),
                             output_changed=sum(a["output_hash"] != b["output_hash"] for a,b in rows),
                             score_changed=sum(a["score"] != b["score"] for a,b in rows))
     return dict(quality_only=True, timing_eligible=False, independent=False, case_set=PRIMARY,
+                split="development16" if small else "regression384",
                 arm=original["arm"], prompts=len(combined), graph_replays_per_prompt=127,
                 boards=boards, scores=scores)
 
@@ -151,8 +177,12 @@ def collect(folder):
 
 def run(a):
     assert __debug__ and a.cards in (1, 2, 3)
-    original, _, image, codes = collect(a.full)
-    checked(original, SHARDS)
+    original, _, image, codes = collect(a.reference)
+    small = not a.full_regression
+    if small:
+        development(original)
+    else:
+        checked(original, SHARDS)
     assert not a.out.exists()
     src = a.ref_src.resolve()
     checkout_receipt.check(src, REFERENCE)
@@ -160,30 +190,41 @@ def run(a):
     for name, digest in codes.items():
         assert Path(name).name == name and sha(runner.parent / name) == digest
     idle = set(idle_devices())
-    plan = distribution(idle, set(a.devices) if a.devices else idle, a.cards)
-    print({str(k): v for k,v in plan.items()}, flush=True)
+    plan = distribution(idle, set(a.devices) if a.devices else idle, min(a.cards,2) if small else a.cards)
+    tasks = [(d,[0] if small else shards,i) for i,(d,shards) in enumerate(plan.items())]
+    print({str(d): (16//len(tasks) if small else len(shards)*64) for d,shards,_ in tasks}, flush=True)
     if a.preview:
         return
-    assert not any(r.resolve() in a.out.resolve().parents for r in (src,PV.parents[1],a.cases,a.full))
+    assert not any(r.resolve() in a.out.resolve().parents for r in (src,PV.parents[1],a.cases,a.reference))
     a.out.mkdir(mode=0o700, parents=True)
     begin = time.monotonic()
 
     def child(pair):
-        d, shards = pair
-        dest = a.out / ("worker-" + str(shards[0]))
-        command = [sys.executable, "-B", runner, "--gpu", d, "--out", dest,
-                   "--inputs", a.cases, original["arm"], "--natural", "--shards", *map(str,shards)]
+        d, shards, slot = pair
+        dest = a.out / ("worker-" + str(slot))
+        if small:
+            command = [sys.executable, "-B", Path(__file__).with_name("quality_slice.py"),
+                       "--gpu",d,"--out",dest,"--cases",a.cases,"--arm",original["arm"],
+                       "--ref-src",src,"--slot", str(slot),"--count",str(len(tasks))]
+        else:
+            command = [sys.executable, "-B", runner, "--gpu", d, "--out", dest,
+                       "--inputs", a.cases, original["arm"], "--natural", "--shards", *map(str,shards)]
         with dest.with_suffix(".log").open("xb") as stream:
             subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
         part, device, worker_image, source = collect(dest)
         assert device == str(d) and worker_image == image and source == codes
-        assert (dest/"commit.txt").read_text().strip() == REFERENCE
+        if small:
+            assert sha(dest/"quality_slice.py")==sha(Path(__file__).with_name("quality_slice.py"))
+        else:
+            assert (dest/"commit.txt").read_text().strip() == REFERENCE
         return part, shards, sha(dest/"requests.json")
 
     with ThreadPoolExecutor(max_workers=len(plan)) as pool:
-        jobs = list(pool.map(child, plan.items()))
-    report = merge(original, [(data, group) for data, group, _ in jobs])
-    report.update(reference=REFERENCE, image=image, frozen_digest=sha(a.full/"requests.json"),
+        jobs = list(pool.map(child, tasks))
+    report = merge(original, [(data, group) for data, group, _ in jobs], small=small)
+    if small:
+        report["selector"]=sha(Path(__file__).with_name("quality_slice.py"))
+    report.update(reference=REFERENCE, image=image, frozen_digest=sha(a.reference/"requests.json"),
                   receipts=[digest for _, _, digest in jobs], idle_before=len(idle),
                   batch_elapsed_s=round(time.monotonic()-begin,2))
     with (a.out / "quality.json").open("x") as stream:
@@ -196,9 +237,13 @@ if __name__ == "__main__":
         raise RuntimeError("Enable assertions to audit the panel")
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    for key in ("cases", "out", "full", "ref-src"):
+    for key in ("cases", "out", "ref-src"):
         p.add_argument("--" + key, type=Path, required=True)
+    p.add_argument("--reference","--full",type=Path,required=True,
+                   help="Corresponding 16-prompt control or a completed historical control")
+    p.add_argument("--full-regression",action="store_true",
+                   help="Explicit original-panel regression only. This never unlocks a holdout.")
     p.add_argument("--devices", nargs="+", type=Path, help="Restrict to specific idle render nodes")
-    p.add_argument("--cards", type=int, choices=(1,2,3), default=3)
+    p.add_argument("--cards", type=int, choices=(1,2,3), default=2)
     p.add_argument("--preview", action="store_true")
     run(p.parse_args())
