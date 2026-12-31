@@ -1,0 +1,44 @@
+{
+ "identity": {
+  "s296": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "candidate": "p_duet+cross",
+  "source": "857035f842b27018fa41a98dc591e60a0f6a47df",
+  "checkout_tree": "1cf145cd3cba70176f12e1b7277c885316632cc1",
+  "raw_sha256": "0fb1666e615b529d82a0ad3293085ccf5761d62bfcfd5d4825150be9e1eebc7a",
+  "overlay": "f12c64ab9a78be8b783d66fbbd2deccd656a03fb0f89a17800cc57d9783f16af",
+  "launcher": "16caba856fbbdb5dc58f129e61de450e8a46507eb51b2d78851e6e9fbf69ed30",
+  "runner": "37f6a02619fed00e7b269d090ebe6a2140c65acecb3859460e87f883fa565b84",
+  "packed_decode": 164,
+  "decode_pair": "rgt",
+  "op": "221b719b61e5fdcce6fa37338223f9755b578f91abe51fe1b5c397e137ea8ce5",
+  "decode": "963a91b3839ea11514924cbcc6a817c1d71f640328244de5cd04e49e9faa91fb",
+  "shared": "21bd68aefb26788ae62f79aca6c61afb004a9da889b1e90095e2d707fb5263ef",
+  "code": "51a23bd5d887de53a9fc250e4da87c8ddb46caef49f5cddbc3051737b5e874dc",
+  "overrides": "c43c1e8127e74b8a5e610ea9f9bf410b6f89609b70670bb15f729e4e006be41b",
+  "packing": [
+   16,
+   64
+  ],
+  "hip": {
+   "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+   "ffn_top8": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+   "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+   "ffn_tail": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+   "ffn_product": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6"
+  },
+  "issue": "f8789f6fe706597fc5d711585c50854fb4f1669b4aba54abd0663669f4b93a58"
+ },
+ "precheck": {
+  "fixed": "88399ee597ebe78764b154ec348ea51c85c32a9f8cfdfb449e8e5854847b3c67",
+  "development": "84d8d5ab27b35062963e641df78469ecf151dce7b5a7194339779cc030593b30",
+  "passed_prompts": 16,
+  "bus": 213
+ },
+ "primary": "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+ "independent": "0da9d927ae2d6b1019e49a5fcf115c7c8afb00176af69382c5309ad5a43a324a",
+ "requests_per_set": 384,
+ "allowed_capture_pairs": 1,
+ "require_s296_output_match": true,
+ "target": 2.1,
+ "notes": "One locked arm. No subset selection. Report each panel separately."
+}

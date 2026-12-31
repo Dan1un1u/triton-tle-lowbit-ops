@@ -187,7 +187,7 @@ def draw(folder,dest,face,bold,replica,prefix="m140"):
     line(35,650,1045,650)
     text(35,673,f"S296 和 {ident} 在同进程逐题交替，另保留 9 GiB Down 对照权重。BF16 与原生 W8A8 各自独立启动。统计区间未计入进程间系统漂移。",11.5,muted,width=1010)
     text(35,696,"每组配对重采样 20,000 次。原题含 16 道开发题。留出组使用新问题和输入，其中 96 道 SQuAD 复用旧段落。整请求时间独立测量。",11.5,muted,width=1010)
-    text(35,719,"图中正值表示节省。Prefill 和 Decode 的水平线分别对应 125 和 0 ms。下游使用自然生成和固定评分规则，速度比较保持相同的输出长度。",11.5,muted,width=1010)
+    text(35,719,"图中正值表示节省。Prefill 灰线为两组节省时长的均值，Decode 灰线为零。各配置均自然生成，采用同一评分规则和输出长度。",11.5,muted,width=1010)
     p.showPage()
     p.save()
 

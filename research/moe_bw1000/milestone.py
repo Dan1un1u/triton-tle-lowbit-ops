@@ -15,6 +15,18 @@ from flow import R,D,H,MIB,tensor
 SELECTION=("p_u1","p_top8","p_issue","p_duet")
 
 
+def trace_sum(values):
+    """Reproduce the worker's left-to-right binary64 additions on any Python.
+
+    Python 3.12 changed built-in sum for floats. Match the pinned chart and
+    accounting records without rounding or relaxing any evidence checks.
+    """
+    total = 0.0
+    for value in values:
+        total += value
+    return total
+
+
 def timings(pair,trace):
     assert pair["commit"]==trace["study"] and pair["source"]==trace["requests"]
     assert not pair["natural"] and pair["graph_replays"]==127
@@ -31,12 +43,12 @@ def timings(pair,trace):
         for n in ("router_norm","gate","tail"):
             assert d["components"][n]["count"]==48*127
         assert d["components"]["hidden"]["count"]==47*127
-        dc["other_graph_nodes"]=d["intervals"]["union"]["sum_ms"]-sum(dc.values())
+        dc["other_graph_nodes"]=d["intervals"]["union"]["sum_ms"]-trace_sum(dc.values())
         # No addition across concurrent counters. Components below are disjoint
         # kernel launches on the same stream. Check overlap separately.
         span=d["intervals"]["span"]["sum_ms"]
         assert 0<=d["intervals"]["idle"]["sum_ms"]<.01*span and dc["other_graph_nodes"]>0
-        gates=sum(dc[n] for n in ("gate","tail","router_norm"))
+        gates=trace_sum(dc[n] for n in ("gate","tail","router_norm"))
         wall={k[:-2]:v*1000 for k,v in pair["summary"][key]["mean"].items()}
         result[key]=dict(
             fixed_mean_ms=wall,prefill_ms=pf,decode_ms=dc,decode_device_span_ms=span,

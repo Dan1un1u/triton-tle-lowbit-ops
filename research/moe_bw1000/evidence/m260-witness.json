@@ -1,0 +1,68 @@
+{
+ "prompts": 16,
+ "layers": 48,
+ "replays": 127,
+ "verified": true,
+ "comparisons": 97536,
+ "observer": "9e04052c3b94ea8011957c8861c50a502f6a8e3975c9f828437cdfee33d57d1c",
+ "bytes_per_record": 31044,
+ "matched_fields": [
+  "x",
+  "residual",
+  "updated",
+  "code",
+  "scale",
+  "logits",
+  "expert",
+  "weight",
+  "product",
+  "out"
+ ],
+ "timing_ineligible": true,
+ "development_only": true,
+ "observer_commit": "857035f842b27018fa41a98dc591e60a0f6a47df",
+ "timed_commit": "857035f842b27018fa41a98dc591e60a0f6a47df",
+ "changed_overlay": [],
+ "identical_projection_binaries": true,
+ "identical_overrides": true,
+ "libraries": {
+  "ffn_route": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+  "ffn_top8": "98fe2c9296f953473f320097743494553f07766c22df636cc219bc30206a2ce6",
+  "ffn_rank": "4701627baa39702394ee87ca7b642229fcabcb31dd2807e5434a32433bbb6d2f",
+  "ffn_tail": "d26944a304ccb8a2cd4ba92e2692fc826ea4cfff26e802d024f1c8082614c5f7",
+  "ffn_product": "c2ab6b3100970574eec3b24643549b22ae31227d6dcc09c230f60e6cb1efe2b6"
+ },
+ "words_per_record": {
+  "x": 1024,
+  "residual": 1024,
+  "updated": 1024,
+  "code": 512,
+  "scale": 1,
+  "logits": 64,
+  "expert": 8,
+  "weight": 8,
+  "product": 3072,
+  "out": 1024
+ },
+ "unequal_words": {
+  "x": 0,
+  "residual": 0,
+  "updated": 0,
+  "code": 0,
+  "scale": 0,
+  "logits": 0,
+  "expert": 0,
+  "weight": 0,
+  "product": 0,
+  "out": 0
+ },
+ "compared_bytes_per_arm": 3027907584,
+ "domains": {
+  "hotpot": 6,
+  "squad": 6,
+  "lookup": 4
+ },
+ "observed_receipt": "6ea4e4562208bb772c1056b7cf4b9c80e9917b7e62370689ac273d270aebcf2c",
+ "timed_receipt": "84d8d5ab27b35062963e641df78469ecf151dce7b5a7194339779cc030593b30",
+ "raw_records": "6f0d6b0f65c64c9d4efa2ff86a995f85043388dcb564116679a25e23ea594f04"
+}

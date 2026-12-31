@@ -1,0 +1,104 @@
+{
+ "development": true,
+ "reference": "4885f0e3010e4498c798731e20da5821317d33a3232e2f2c43944e4d67f88c44",
+ "arms": {
+  "bf16": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 5,
+    "lookup": 2
+   },
+   "mean_ms": {
+    "prefill_s": 4279.014476574957,
+    "decode_s": 1849.0796380210668,
+    "wall_s": 6132.064905017614
+   },
+   "median_ms": {
+    "prefill_s": 4280.057903379202,
+    "decode_s": 1849.7517239302397,
+    "wall_s": 6132.566288113594
+   },
+   "bus": 213,
+   "solution": {
+    "1": "10005+20000",
+    "8192": "13001+23001"
+   },
+   "aiter_prefill": 192,
+   "aiter_graph": {
+    "1:10005+20000": 48
+   }
+  },
+  "s296": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 4,
+    "lookup": 3
+   },
+   "mean_ms": {
+    "prefill_s": 2118.586831726134,
+    "decode_s": 899.438344873488,
+    "wall_s": 3021.7827572487295
+   },
+   "median_ms": {
+    "prefill_s": 2120.983922854066,
+    "decode_s": 898.6933156847954,
+    "wall_s": 3022.949021309614
+   },
+   "bus": 213,
+   "speed_over_bf16": {
+    "prefill_s": 2.0197493973322773,
+    "decode_s": 2.0558158861696656,
+    "wall_s": 2.029287145248235
+   },
+   "same_as_s296": 16,
+   "gap_to_2p10_ms": 101.75185009748475
+  },
+  "p_duet+cross": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 4,
+    "lookup": 3
+   },
+   "mean_ms": {
+    "prefill_s": 1960.6101517565548,
+    "decode_s": 891.4830822031945,
+    "wall_s": 2855.8588474988937
+   },
+   "median_ms": {
+    "prefill_s": 1962.4102748930454,
+    "decode_s": 890.3251010924578,
+    "wall_s": 2855.4343041032553
+   },
+   "bus": 213,
+   "speed_over_bf16": {
+    "prefill_s": 2.1824912376085024,
+    "decode_s": 2.0741612207057103,
+    "wall_s": 2.147187670142717
+   },
+   "same_as_s296": 16,
+   "gap_to_2p10_ms": -64.17205965235098
+  }
+ },
+ "replays": 127,
+ "source": "84d8d5ab27b35062963e641df78469ecf151dce7b5a7194339779cc030593b30",
+ "study": "857035f842b27018fa41a98dc591e60a0f6a47df",
+ "overrides": "rgt"
+}
