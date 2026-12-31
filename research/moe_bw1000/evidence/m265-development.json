@@ -1,0 +1,180 @@
+{
+ "split": "development16",
+ "timing_eligible": false,
+ "independent": false,
+ "candidate": "p_duet+cross",
+ "bf16_receipt": "4885f0e3010e4498c798731e20da5821317d33a3232e2f2c43944e4d67f88c44",
+ "reader": "a07b584a11b15a90f175e730cc5819bc9ce6909dc5612c079f26f209d305aa23",
+ "image": "sha256:7a9c7c53e77174512f31f38c9bce835fb5f94606d940e12733d0dafe0e68b9a3",
+ "source": "857035f842b27018fa41a98dc591e60a0f6a47df",
+ "pair_receipt": "84d8d5ab27b35062963e641df78469ecf151dce7b5a7194339779cc030593b30",
+ "control_receipt": "e0d8146d5a0b291b9472ea1cd9f564e56d1a8b1ddfdbb9d62f9393595aac2e32",
+ "denominator": 16,
+ "compared_to_native": {
+  "native": {
+   "n": 16,
+   "hits": 11,
+   "gained": 0,
+   "lost": 0,
+   "output_changed": 0,
+   "domains": {
+    "hotpot": {
+     "n": 6,
+     "hits": 3,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 0,
+     "token_f1": 0.6282051282051282
+    },
+    "squad": {
+     "n": 6,
+     "hits": 5,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 0,
+     "token_f1": 0.8555555555555556
+    },
+    "lookup": {
+     "n": 4,
+     "hits": 3,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 0,
+     "fields": 0.9375
+    }
+   }
+  },
+  "bf16": {
+   "n": 16,
+   "hits": 10,
+   "gained": 0,
+   "lost": 1,
+   "output_changed": 15,
+   "domains": {
+    "hotpot": {
+     "n": 6,
+     "hits": 3,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 6,
+     "token_f1": 0.5038759689922481
+    },
+    "squad": {
+     "n": 6,
+     "hits": 5,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 6,
+     "token_f1": 0.8555555555555556
+    },
+    "lookup": {
+     "n": 4,
+     "hits": 2,
+     "gained": 0,
+     "lost": 1,
+     "output_changed": 3,
+     "fields": 0.90625
+    }
+   }
+  },
+  "s296": {
+   "n": 16,
+   "hits": 10,
+   "gained": 1,
+   "lost": 2,
+   "output_changed": 13,
+   "domains": {
+    "hotpot": {
+     "n": 6,
+     "hits": 3,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 5,
+     "token_f1": 0.5038759689922481
+    },
+    "squad": {
+     "n": 6,
+     "hits": 4,
+     "gained": 0,
+     "lost": 1,
+     "output_changed": 4,
+     "token_f1": 0.7056277056277057
+    },
+    "lookup": {
+     "n": 4,
+     "hits": 3,
+     "gained": 1,
+     "lost": 1,
+     "output_changed": 4,
+     "fields": 0.9375
+    }
+   }
+  },
+  "p_duet+cross": {
+   "n": 16,
+   "hits": 10,
+   "gained": 1,
+   "lost": 2,
+   "output_changed": 13,
+   "domains": {
+    "hotpot": {
+     "n": 6,
+     "hits": 3,
+     "gained": 0,
+     "lost": 0,
+     "output_changed": 5,
+     "token_f1": 0.5038759689922481
+    },
+    "squad": {
+     "n": 6,
+     "hits": 4,
+     "gained": 0,
+     "lost": 1,
+     "output_changed": 4,
+     "token_f1": 0.7056277056277057
+    },
+    "lookup": {
+     "n": 4,
+     "hits": 3,
+     "gained": 1,
+     "lost": 1,
+     "output_changed": 4,
+     "fields": 0.9375
+    }
+   }
+  }
+ },
+ "compared_to_s296": {
+  "n": 16,
+  "hits": 10,
+  "gained": 0,
+  "lost": 0,
+  "output_changed": 0,
+  "domains": {
+   "hotpot": {
+    "n": 6,
+    "hits": 3,
+    "gained": 0,
+    "lost": 0,
+    "output_changed": 0,
+    "token_f1": 0.5038759689922481
+   },
+   "squad": {
+    "n": 6,
+    "hits": 4,
+    "gained": 0,
+    "lost": 0,
+    "output_changed": 0,
+    "token_f1": 0.7056277056277057
+   },
+   "lookup": {
+    "n": 4,
+    "hits": 3,
+    "gained": 0,
+    "lost": 0,
+    "output_changed": 0,
+    "fields": 0.9375
+   }
+  }
+ }
+}

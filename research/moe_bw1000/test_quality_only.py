@@ -28,6 +28,34 @@ def make_panel():
     return data
 
 
+class SavedDevelopmentAnswers(unittest.TestCase):
+    def test_paired_screen_only(self):
+        from pathlib import Path
+        folder=Path(__file__).with_name("evidence")
+        existing=q.read(folder/"m260dev.json")
+        lock=q.read(folder/"m260selection.json")
+        signed=q.read(folder/"m265-development.json")
+        self.assertTrue(existing["development"])
+        self.assertEqual(signed["source"],lock["identity"]["source"])
+        self.assertEqual(signed["pair_receipt"],existing["source"])
+        self.assertEqual(signed["pair_receipt"],lock["precheck"]["development"])
+        self.assertEqual(signed["bf16_receipt"],existing["reference"])
+        self.assertFalse(signed["timing_eligible"] or signed["independent"])
+        self.assertEqual(signed["denominator"],16)
+        names=signed["compared_to_native"]
+        self.assertEqual(set(names),{"native","s296","bf16",signed["candidate"]})
+        for name,stats in names.items():
+            self.assertEqual(stats["n"],16)
+            self.assertEqual(stats["hits"],names["native"]["hits"]+stats["gained"]-stats["lost"])
+            self.assertEqual({k:v["n"] for k,v in stats["domains"].items()},q.SMALL)
+            for counter in ("n","hits","gained","lost","output_changed"):
+                self.assertEqual(sum(v[counter] for v in stats["domains"].values()),stats[counter])
+            if name!="native":
+                self.assertEqual({k:v["hits"] for k,v in stats["domains"].items()},
+                                 existing["arms"][name]["correct"])
+        self.assertEqual(signed["compared_to_s296"]["output_changed"],0)
+
+
 class Checks(unittest.TestCase):
     def setUp(self):
         self.original=make_panel()
