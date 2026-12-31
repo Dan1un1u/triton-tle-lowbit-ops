@@ -86,6 +86,9 @@ def single_copy(paired,alone,registration=None):
             if k!="ffn_driver.py": assert solo["overlay"][k]==digest,k
         for k in ("binaries","norm","libraries"):
             assert plan["proof"][k]==solo["proof"][k],k
+        assert plan["proof"].get("wave_budget")==solo["proof"].get("wave_budget")
+        assert plan.get("encoding")==solo.get("encoding")
+        assert plan.get("issue_serving")==solo.get("issue_serving")
         assert solo["packed_decode"]==plan["packed_decode"]
         assert solo["decode_pair"]==plan["decode_pair"]
     else:

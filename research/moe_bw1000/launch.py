@@ -296,6 +296,9 @@ def replica_binding(pair,registration,plan):
     assert plan["decode_pair"]==original["decode_pair"]=="rgt"
     for key in ("binaries","libraries","norm"):
         assert plan["proof"][key]==original["proof"][key],key
+    assert plan["proof"].get("wave_budget")==original["proof"].get("wave_budget")
+    assert plan.get("encoding")==original.get("encoding")
+    assert plan.get("issue_serving")==original.get("issue_serving")
     # ffn_driver has extra checks on the number of samples. All kernels,
     # quantization policies and runtime patches must have identical sources.
     assert plan["overlay"]==original["overlay"]
@@ -397,7 +400,8 @@ class Study:
                 self.plan["proof"]["norm"]=r["norm"]
             if "wave_budget" in r:
                 assert "p_duet+cross" in base and "encoding" in r
-                self.plan["proof"]["wave_budget"]=r["wave_budget"]
+                from ffn_budget import lab_request
+                self.plan["proof"]["wave_budget"]=lab_request(r)
             if a.budget_grid:
                 from ffn_budget import allowed as check_budget
                 self.plan["budget_grid"]=True
