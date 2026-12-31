@@ -272,7 +272,9 @@ def export(root, chip, track, config, entry, dest, *, baseline=False, develop=Fa
         guide = run(root, "show", entry["commit"] + ":" + entry["guide"], binary=True)
         if member:
             (out / "ARCHIVE.md").write_bytes(guide)
-            guide = run(root, "show", rev + ":" + member, binary=True)
+            role = "A · 封存复跑" if baseline else "B · 候选开发"
+            guide = (f"> {role} · `{chip}/{track}` · `{staged[:12]}`\n\n".encode("utf8")
+                     + run(root, "show", rev + ":" + member, binary=True))
             (out / "run.py").write_bytes(run(root, "show", rev + ":benchmarks/member_run.py", binary=True))
         elif develop:
             dev_guide = run(root, "show", rev + ":" + options["develop_guide"], binary=True)
