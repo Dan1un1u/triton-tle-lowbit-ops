@@ -115,6 +115,12 @@ def summarize(root,diag):
     # Keep longer controls for the device check only, not for paired estimates.
     out=dict(panels=run(merged),native=run(native),
              bridge={**check_cross(primary,archive,"PVQ"),**check_cross(primary,groups["aw"],"AHKB")})
+    # Both of these were already complete before we cut the budget.
+    # Only this pair shares the same auxiliary card AND all 384 questions.
+    h={k:groups["aw"][k] for k in "hH"}
+    if len(h["h"])==len(h["H"])==384:
+        assert aligned(h,"hH")[0]==list(range(384))
+        out["prior_hH"]=run(h)["steps"]["hH"]
     return out,merged,native
 
 
@@ -153,6 +159,19 @@ def render(result,panels,native):
         table.append([tag.upper()+" 六序平均",*effects(fit["permutation_average"][tag])])
     lines.extend([frame(header,table),
                   "六序平均仅分摊 P 到 Q 的变化。原生 QKV 投影、稳定 Softmax 及 P127 另见主实验。"])
+    if "prior_hH" in result:
+        row=result["prior_hH"]
+        by=row["by_domain"]
+        lines.extend(["## 此前已完成的同卡 h → H 对照",
+            "收紧预算前，h、H 在同一块辅助卡上完成原 384 题。此处直接复用旧记录，包含上面 48 题，"
+            "不增加独立证据数量。保持 O 投影和路由专家为 BF16，QKV 从已按权重尺度恢复的 BF16 "
+            "切换到原生 W8A8。变化同时涉及输入激活定标、整数投影和结果写回。",
+            frame(["任务","题数","h 答对","H 答对","由对转错","由错转对","变化，百分点","95% 区间"],
+                  [[title,by[k]["n"],by[k]["left"],by[k]["right"],by[k]["lost"],by[k]["gained"],
+                    f'{by[k]["change"]*100:+.2f}',
+                    "～".join(f'{v*100:+.2f}' for v in by[k]["ci"])] for k,title in
+                    (("hotpot","HotpotQA"),("squad","SQuAD"),("lookup","检索"))]),
+            f'等权宏平均变化 {row["change"]*100:+.2f} 个百分点。检索只靠这一对不能区分激活编码和矩阵写回，也不能推广到已量化 O 与专家的条件。'])
     return "\n\n".join(lines)+"\n"
 
 

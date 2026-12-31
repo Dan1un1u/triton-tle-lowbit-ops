@@ -132,7 +132,7 @@ wait "$pid3"
 python3 -B "$u/auxiliary_cards.py" "$run/light" "$run/custom"
 ~~~
 
-a1 与 a2 各包含 24 题。任意一道题的八种输入表示组合都在同一张卡上测完。aw 的六组原生消融另用一张卡，使用相同的 48 题。历史数据里如有已经完整跑过的控制组，可在第四个参数传入其根目录。脚本先检查物理卡和数据摘要，再仅选择相同的 48 题。主表诊断集导出后执行下列命令。仅带出三个子目录下的 export 和根目录的 auxiliary_cards.json 即可在 CPU 上复核。
+a1 与 a2 各包含 24 题。任意一道题的八种输入表示组合都在同一张卡上测完。aw 的六组原生消融另用一张卡，使用相同的 48 题。历史数据里如有已经完整跑过的控制组，可在第四个参数传入其根目录。脚本先检查物理卡和数据摘要，再仅选择相同的 48 题。若 h 和 H 的旧 384 题结果均存在，另列这一对早前已完成的结果。两组有重叠，不能相加。主表诊断集导出后执行下列命令。仅带出三个子目录下的 export 和根目录的 auxiliary_cards.json 即可在 CPU 上复核。
 
 ~~~bash
 python3 -B "$u/auxiliary.py" "$run/light" "$export_dir/diagnosis" "$export_dir/auxiliary"
