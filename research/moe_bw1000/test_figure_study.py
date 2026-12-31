@@ -1,14 +1,32 @@
 """Never infer a new run's label or recipe from the old 384-question sets."""
 from pathlib import Path
+import json
 import unittest
 from unittest.mock import patch
 
 import figure_study as study
 import panel_figure
 import profile_figure
+from evidence_review import review_flags
 
 
 class StudyFigures(unittest.TestCase):
+    def test_quality_margin_is_not_a_confidence_interval(self):
+        folder = Path(__file__).with_name("evidence")
+        arms = json.loads((folder/"m183rx-aggregate.json").read_bytes())["summary"]
+        robust = json.loads((folder/"m183rxrobust.json").read_bytes())
+        c = "p_top8+cross"
+        quality = arms["pairs"][c+"_vs_native"]["tasks"]["all"]
+        checks = robust["controls"]["native"]["quality"]["all"]
+        quality["ci95"][0] = -.04
+        with self.assertRaises(AssertionError):
+            review_flags(arms,robust,c,2.10)
+        checks["lower_ci_clears_margin"] = False
+        self.assertTrue(review_flags(arms,robust,c,2.10)["native"])
+        quality["delta"] = checks["delta"] = -.03125
+        arms["engineering"]["native"] = False
+        self.assertFalse(review_flags(arms,robust,c,2.10)["native"])
+
     def test_archive(self):
         f=Path(__file__).with_name("evidence")
         for key in ("m140","m183r"):

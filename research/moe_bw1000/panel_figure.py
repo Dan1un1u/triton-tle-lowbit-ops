@@ -22,7 +22,8 @@ def data(folder, replica=False, prefix="m140"):
         candidate=bind(lock,agg,robust,n)
         z=agg["summary"]
         # A below-target ratio must remain visible. Never replace that panel.
-        assert all(z["engineering"][k] for k in ("native","s296","positive_paired","positive_shards"))
+        # bind checks each decision against the original rule. Never suppress
+        # a panel because of an unfavourable speed or native-quality result.
         assert z["same_sequences"]==384
         pairs={key:z["pairs"][candidate+"_vs_"+key] for key in ("bf16","native","s296")}
         v=pairs["bf16"]["speed"]["wall_s"]
@@ -34,7 +35,8 @@ def data(folder, replica=False, prefix="m140"):
         progress={k:q["blocks_of_16_ms"] for k,q in agg["timing"].items()}
         versions.append(dict(study=agg["study"],candidate=candidate,arms=z["arms"],
                              ratio=speed,ci=(lo,hi),quality=quality,delta=delta,
-                             bins=progress,paired=pairs["s296"]["identical_128"]))
+                             bins=progress,paired=pairs["s296"]["identical_128"],
+                             flags=z["engineering"]))
     a,b=versions
     assert a["study"]==b["study"] and a["candidate"]==b["candidate"]
     solo=None
@@ -151,7 +153,9 @@ def draw(folder,dest,face,bold,replica,prefix="m140"):
         right(523,y,f'{v["ratio"]:.4f}×',14,col,True)
         right(523,y+15,f'{v["ci"][0]:.4f} – {v["ci"][1]:.4f}',10,muted)
     line(35,297,1045,297)
-    text(35,323,"四套配置的自然生成成绩",15,ink,True)
+    complete=all(all(row["flags"].values()) for row in versions)
+    text(35,323,"四套配置的自然生成成绩"+("" if complete else "  ·  存在未通过的工程指标"),
+         15,ink if complete else rust,True)
     right(1045,323,"时延为逐题均值，单位 ms    ·    成绩为答对题数",11.5,muted)
     columns=(364,458,556,654,771,863,953,1041)
     text(35,350,"题组",11,muted)

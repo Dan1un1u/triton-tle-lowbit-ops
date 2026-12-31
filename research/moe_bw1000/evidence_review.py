@@ -30,6 +30,32 @@ def validate_quality(tasks):
     assert hits==fraction(tasks["all"],sum(COUNTS.values()))
 
 
+def review_flags(summary, blocks, candidate, target):
+    """Replay fixed selection rules and separately check the 95% lower limit.
+
+    Keep valid negative findings printable. An inconsistent decision or
+    threshold must fail even when both overall means look favourable.
+    """
+    def pair(control):
+        return summary["pairs"][candidate+"_vs_"+control]
+    flags = dict(
+        positive_paired=pair("s296")["speed"]["wall_s"]["saved_ci95_ms"][0] > 0,
+        positive_shards=min(summary["shards_ms"]) > 0,
+        target=pair("bf16")["speed"]["wall_s"]["ratio"] >= target)
+    for control, margin in (("native", -.03), ("s296", -.01)):
+        table = pair(control)["tasks"]["all"]
+        low, high = table["ci95"]
+        assert -1 <= low <= high <= 1
+        actual = blocks["controls"][control]["quality"]["all"]
+        near(actual["delta"], table["delta"])
+        assert actual["margin"] == margin
+        assert actual["lower_ci_clears_margin"] is (low >= margin)
+        flags[control] = table["delta"] >= margin and high >= 0
+    assert set(flags) == set(summary["engineering"])
+    assert all(summary["engineering"][k] is v for k, v in flags.items())
+    return flags
+
+
 def bind(lock,agg,blocks,panel):
     assert panel in ("primary","independent") and agg["name"]==panel
     assert lock["primary"]==PRIMARY and lock["independent"]==reserve(lock["identity"])!=PRIMARY
@@ -76,6 +102,7 @@ def bind(lock,agg,blocks,panel):
         assert other["quality"]["all"]["matched_outputs"]==pair["identical_128"]
         if ctrl=="s296":
             assert pair["identical_128"]==summary["same_sequences"]
+    review_flags(summary,blocks,candidate,lock["target"])
     return candidate
 
 
