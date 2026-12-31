@@ -1,0 +1,79 @@
+{
+  "base_commit": "54aa487248797be5b281862ea83fb8459fafc0c9",
+  "handoff": "qwen3-30b-p800-handoff-20261229",
+  "preheat_manifest": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+  "manifest": "f47fcfd725d381042c682ff89cb6c9da89cbda338cbc313f1f94bbd7723e84a2",
+  "preheat_inputs": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+  "runs": [
+    "EF",
+    "B",
+    "A"
+  ],
+  "timeline": {
+    "EF": [
+      "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+      "1c6d8cb04c0a485c4762e099aef8d32d8f82ddd34ff7c74552d91981593643eb"
+    ],
+    "B": [
+      "8e962cffa17a40977a3cac9f6ae718050ccd3ef8609400ac761d6d3b0af573ed",
+      "abdc9b4c9ee8bcd8baef62b9acf7fab485c0d81251ed4e4162f4ccacbb971e74"
+    ],
+    "A": [
+      "8e962cffa17a40977a3cac9f6ae718050ccd3ef8609400ac761d6d3b0af573ed",
+      "abdc9b4c9ee8bcd8baef62b9acf7fab485c0d81251ed4e4162f4ccacbb971e74"
+    ]
+  },
+  "binaries": {
+    "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+    "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+    "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+  },
+  "sampling": {
+    "hotpot": 240,
+    "squad": 84,
+    "lookup": 252,
+    "input": 32768,
+    "chunk": 8192,
+    "generated": 128,
+    "concurrency": 1,
+    "tp": 1,
+    "graph": "FULL_DECODE_ONLY",
+    "graph_replays": 127,
+    "unscored": 12
+  },
+  "decision": {
+    "primary": "F minus E, equal task EM",
+    "default": "F",
+    "alternate": "E",
+    "switch_to_E": "Reproducible quality improvement over F across evaluations and wall time overhead less than 1%. Do not use small or unstable differences to select a candidate.",
+    "timing": "Arithmetic mean of direct request wall times, speed relative to A. E and F paired per input, same device and page order.",
+    "reporting": "95% task-stratified paired bootstrap, two-sided paired swap test, 4-question blocks for E/F time differences.",
+    "speed_target": 1.6,
+    "operator_target": 1.2,
+    "other_models": [
+      "A",
+      "B"
+    ]
+  },
+  "instrumentation": {
+    "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+    "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d",
+    "unseen.py": "72675d143e8adf6f448e788c420e01ed980ab09d114a48eaeaf562c2308adde4",
+    "stage.py": "cdf3bded8794170d012e002af38f520b48f590817141c3dab57a98d82fc8f8fd",
+    "run.sh": "aacc79796f2922a20566f10e62e68edfd9853aa025b8038acf00b7d54259335a",
+    "export.py": "b92fdbf9510e192d1dc526ccca950f26992330dd67ccb60976a56fa4bfd9a3a8",
+    "analyse.py": "58c3fb8967495cd316c8f5b5bdaa7a1c68ba7adb9ff99d8e821edb0bcafe05e5",
+    "decision.py": "75ab46140ab1df452acc9e7fbeb8bafcce1c66dd82ed87e2ae49bfdb283771e5",
+    "stats.py": "31259bf003a6184323b8963e5f56d22ff35355af7559b917818cb37c55f1e29f",
+    "decompose.py": "963a931d19ae57caa10c2d849d729f2759f8cc6ea40711761405afbf25d813f7",
+    "confirm.py": "c1c78560c3098be0a83a3ffb70055c07d09318b32e2363289983b7cc95ed5098",
+    "aligned_norm.py": "8f2c958e8360562f2e76b204e685efb0352eee2b33a447d9359fac1e09f299e9",
+    "dev_panel.py": "bef4382ea78d790c6d7fee938c44f4e86df2182c32ba00eb0daddd319730c209",
+    "dev48.json": "5a6d7261a68843155d9b0e741d7e9542477de58ccc6656f3080f8fb73cb263bf",
+    "retrieval.py": "221c11492357e156dd931ad9633ec7d6784451c5a775eb369add091680bbc389",
+    "hotpot_positions.py": "5a9aff0f9fd43edc6d86be632b429e302a3757ecd363bfa898a2535b2b245a42",
+    "hotpot_effect.py": "a1cd8fc1541adcf02a7cd3f666281350ff626eb459815bee543c240349ac2cdf",
+    "resolution.py": "0e9b0c6642c4b94a045ad5e3a85c3abea2ea1e7dedc8b4ff06360a75e06a2c6b",
+    "lookup_effect.py": "b472e3f2190845ae4d8c0b44faae056216827a637df8b7c225e6c9253409954a"
+  }
+}
