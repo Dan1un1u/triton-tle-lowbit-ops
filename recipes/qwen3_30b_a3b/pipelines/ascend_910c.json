@@ -21,21 +21,20 @@
   },
   "moe": {
     "version": "MoE-240",
-    "status": "local",
-    "commit": "e84b068c2f011886e72fa27d1593ac1177474bce",
+    "status": "integrated",
     "dependencies": [
       {
         "commit": "feb8d435b6767079cb2ae6577342a59add662054",
         "tag": "archive/910c-orbit-feb8d43"
-      },
-      {
-        "commit": "ca9fab86052d3678763b6afd7b043172be4883e9"
       }
     ],
     "guide": "research/ascend_910c/moe/HANDOFF.md",
     "launcher": "research/ascend_910c/moe/analysis/owner_kit.py",
-    "evidence": "research/ascend_910c/moe/RESULTS.md",
+    "evidence": "research/ascend_910c/moe/evidence/clean240-sources.json",
     "edit": "research/ascend_910c/moe/nz_tiles.cce",
-    "note": "需要 Leader 提供 240 增量包及 Orbit 归档。经 owner.sh 核对两端 48 层，禁止拿 Orbit 的 develop 测 MoE。"
+    "note": "240 已集成，原始研究历史不参与复跑。按手册打包并核对两端 48 层，Orbit develop 只用于 Attention。",
+    "origin_commit": "e84b068c2f011886e72fa27d1593ac1177474bce",
+    "import_marker": "research/ascend_910c/moe/evidence/clean240-sources.json",
+    "ref": "heads/main"
   }
 }

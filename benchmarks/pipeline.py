@@ -8,6 +8,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "benchmarks"))
+import pipeline_workspace as workspace
 from lowbit_ops.pipelines import prefill_steps
 
 RECIPES = ROOT / "recipes/qwen3_30b_a3b"
@@ -35,11 +37,13 @@ def validate(profile):
     if profile == {"status": "in_progress"}:
         return
     status = profile["status"]
-    require(status in {"main", "handoff", "research", "local"}, "unknown release status")
+    require(status in {"main", "handoff", "research", "integrated"}, "unknown release status")
     require(profile["version"] and profile["note"], "missing version or guidance")
-    if status != "local":
-        ref = profile["ref"]
-        require(valid_ref(ref) and ref.startswith(("heads/", "tags/")), "invalid upstream ref")
+    ref = profile["ref"]
+    require(valid_ref(ref) and ref.startswith(("heads/", "tags/")), "invalid upstream ref")
+    if status == "integrated":
+        require(PIN.fullmatch(profile["origin_commit"]), "need an original release commit")
+
     for item in [profile, *profile.get("dependencies", [])]:
         require(PIN.fullmatch(item["commit"]), "need a full commit ID")
         if "tag" in item:
@@ -62,6 +66,12 @@ def profiles(config):
             require(track == "moe" and entry["use"] == "attention" and set(entry) == {"use", "edit"},
                     "only a joint release can reuse the attention checkout")
             entry = dict(config["attention"], edit=entry["edit"])
+        if entry.get("status") == "integrated":
+            marker = entry["import_marker"]
+            require(marker == entry["evidence"] and valid_ref(marker), "invalid import marker")
+            intro = git("log", "-1", "--format=%H", "--diff-filter=A", "HEAD", "--", marker)
+            require(intro, "missing import history for " + marker)
+            entry = dict(entry, commit=intro)
         validate(entry)
         yield track, entry
 
@@ -79,7 +89,10 @@ def catalog():
             target = ROOT / "src/lowbit_ops/ops" / op / (family + ".py")
             require(target.is_file(), f"missing {op}/{family} entry")
     for chip, c in configs.items():
-        list(profiles(c))
+        for _, entry in profiles(c):
+            if entry["status"] != "in_progress":
+                file = workspace.editable(chip, c, entry)
+                require((ROOT / file).is_file(), f"missing editable source {file}")
         for folder in ("backends", "integrations/vllm"):
             require((ROOT/"src/lowbit_ops"/folder/chip).is_dir(), f"missing {folder}/{chip}")
     return configs
@@ -104,8 +117,8 @@ def verify(entry):
                 require(git("rev-parse", "--verify", "refs/tags/"+tag+"^{commit}") == obj,
                         f"tag {tag} does not match {obj}")
         except subprocess.CalledProcessError:
-            hint = ("import the leader's 240 bundle" if entry["status"] == "local"
-                    else "fetch full history of refs/"+entry["ref"]+" from upstream")
+            hint = "fetch full history of refs/"+entry["ref"]+" from upstream"
+
             if tag:
                 hint = "fetch tag "+tag+" from upstream"
             raise ValueError(f"missing {obj}, {hint}") from None
@@ -150,11 +163,11 @@ def review_range(base, head, configs):
     seen = set()
     for chip, config in configs.items():
         for track, profile in profiles(config):
-            commit = profile.get("commit")
+            commit = profile.get("origin_commit", profile.get("commit"))
             if not commit or commit in seen or profile["status"] == "main":
                 continue
             seen.add(commit)
-            if profile["status"] == "local":
+            if profile["status"] == "integrated":
                 # A fork without the private experiment still checks all published releases.
                 if subprocess.run(["git", "cat-file", "-e", commit+"^{commit}"], cwd=ROOT,
                                   stderr=subprocess.DEVNULL).returncode:
@@ -176,13 +189,14 @@ def main():
     pr.add_argument("--head", default="HEAD", help="candidate branch or SHA")
     check = sub.add_parser("check")
     check.add_argument("--git", action="store_true", help="verify tracked releases in full history")
-    check.add_argument("--local", action="store_true", help="also verify leader-only experiments")
-    for action in ("show", "prepare"):
+    check.add_argument("--local", action="store_true", help=argparse.SUPPRESS)
+    for action in ("show", "prepare", "stage"):
         cmd = sub.add_parser(action)
         cmd.add_argument("chip")
         cmd.add_argument("track", choices=TRACKS)
-        if action == "prepare":
+        if action in {"prepare", "stage"}:
             cmd.add_argument("dest", type=Path)
+        if action == "prepare":
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()
     configs = catalog()
@@ -196,18 +210,30 @@ def main():
                 line = f"{chip:16} {config['family']} {track:10} {status:12}"
                 print(line, entry.get("version", "-"), entry.get("commit", "")[:12])
                 if args.action == "check" and (args.git or args.local) and status != "in_progress":
-                    if status != "local" or args.local:
-                        verify(entry)
+                    verify(entry)
+            if args.action == "check" and (args.git or args.local):
+                paths = workspace.mapping(chip, config)
+                changes = workspace.validate_pins(ROOT, config, paths)
+                if paths:
+                    print("  modified vs pinned runtime:", len(changes), *changes)
         return
     require(args.chip in configs, "unknown platform, see list")
     config = configs[args.chip]
     entry = dict(profiles(config))[args.track]
     require(entry["status"] != "in_progress", "no promoted MoE yet, keep your current branch")
+    if args.action == "stage":
+        verify(entry)
+        proof = workspace.export(ROOT, args.chip, args.track, config, entry, args.dest)
+        print("source", proof["source"], "staged", proof["staged"])
+        print(args.dest.resolve() / "receipt.json")
+        print(args.dest.resolve() / "src" / proof["launcher"])
+        return
     if args.action == "prepare":
         prepare(entry, args.dest, args.branch)
         return
     steps = prefill_steps(32768, config["layer_chunk"], 8192)
     print(json.dumps(dict(chip=args.chip, track=args.track, family=config["family"], tp=config["tp"],
+                          working_source=str(workspace.editable(args.chip, config, entry)),
                           layer_tokens=[s.layer_tokens for s in steps],
                           logical_routed_rows=[s.routed_rows(8) for s in steps],
                           attention_kv=[s.attention_kv_lengths for s in steps],
