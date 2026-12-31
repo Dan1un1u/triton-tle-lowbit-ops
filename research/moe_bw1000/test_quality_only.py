@@ -1,0 +1,90 @@
+"""A second board may shard a score check but must never supply speed data."""
+import copy
+import unittest
+
+import quality_only as q
+
+
+def make_panel():
+    data = dict(complete=True, natural=True, shards=list(range(6)), case_set=q.PRIMARY,
+                arm="native", graph_mode="FULL_DECODE_ONLY", input_tokens=32768,
+                output_tokens=128, chunk=8192, pages=520,
+                dispatch=dict(visible_devices=1, device="BW", rank=0, pci_bus_id=42,
+                              schemes={"CompressedTensorsW8A8Int8":96},
+                              quant_methods={"CompressedTensorsW8A8Int8MarlinMoEMethod":48}),
+                options=dict(max_num_seqs=1,tensor_parallel_size=1,enable_prefix_caching=False,
+                             enforce_eager=False,enable_chunked_prefill=True,max_num_batched_tokens=8192,
+                             max_model_len=32896,quantization="slimquant_marlin"),
+                sampling=dict(temperature=0.,min_tokens=0,max_tokens=128,ignore_eos=True))
+    data["samples"] = [
+        dict(shard=i//64,index=i%64,input_hash=f"{i:064x}",output_hash="0"*64,
+             domain=["hotpot","squad","hotpot","lookup"][i%4],wall_s=123,
+             audit=dict(rank=0,graph_replays=127,frozen_output_steps=0,
+                        scheduled_items=[8192]*4+[1]*127+[0]),
+             score=dict(correct=True,response_tokens=50,answer_sha="f"*64))
+        for i in range(384)]
+    return data
+
+
+class Checks(unittest.TestCase):
+    def setUp(self):
+        self.original=make_panel()
+        self.parts=[]
+        for i,shards in enumerate(q.distribution(range(7),range(7),3).values()):
+            take=[r for r in self.original["samples"] if r["shard"] in shards]
+            p=copy.deepcopy(dict(self.original,samples=take[::-1],shards=shards))
+            p["dispatch"]["pci_bus_id"]=i
+            self.parts.append((p,shards))
+
+    def test_leave_board_capacity(self):
+        for n in range(3,9):
+            use=q.distribution(range(n),range(n),3)
+            self.assertLessEqual(len(use),min(n-2,3))
+            self.assertEqual(sorted(sum(use.values(),[])),q.SHARDS)
+            self.assertTrue(all(len(v)*64==384//len(use) for v in use.values()))
+        self.assertEqual(list(q.distribution(range(7),[2,6],3)),[2,6])
+        with self.assertRaises(RuntimeError):
+            q.distribution([0,1,1],[0],1)
+        with self.assertRaises(RuntimeError):
+            q.distribution(range(7),[8],3)
+
+    def test_order_independent_and_no_inference_latency(self):
+        report=q.merge(self.original,self.parts[::-1])
+        self.assertFalse(report["timing_eligible"])
+        self.assertEqual(report["prompts"],384)
+        self.assertNotIn("wall_s",str(report))
+        self.assertEqual(report["scores"]["hotpot"]["pooled_hits"],192)
+        self.parts[0][0]["samples"][0]["output_hash"]="3"*64
+        row=self.parts[0][0]["samples"][0]
+        row["score"]["correct"]=False
+        report=q.merge(self.original,self.parts)
+        v=report["scores"][row["domain"]]
+        self.assertEqual(v["output_changed"],1)
+        self.assertEqual(v["pooled_hits"],v["full_hits"]-1)
+
+    def test_binding(self):
+        for key,val in (("arm","p_duet+cross"),("case_set","new"),("independent",True),
+                        ("graph_mode","EAGER"),("input_tokens",8192),("complete",False)):
+            parts=copy.deepcopy(self.parts)
+            parts[0][0][key]=val
+            with self.subTest(key=key),self.assertRaises(AssertionError):
+                q.merge(self.original,parts)
+        with self.assertRaises(AssertionError):
+            q.merge(self.original,self.parts[1:])
+        self.parts[1][0]["dispatch"]["pci_bus_id"]=0
+        with self.assertRaises(AssertionError):
+            q.merge(self.original,self.parts)
+
+    def test_wrong_subject_or_graph(self):
+        row=self.parts[0][0]["samples"][0]
+        row["audit"]["graph_replays"]=126
+        with self.assertRaises(AssertionError):
+            q.merge(self.original,self.parts)
+        row["audit"]["graph_replays"]=127
+        row["input_hash"]="1"*64
+        with self.assertRaises(AssertionError):
+            q.merge(self.original,self.parts)
+
+
+if __name__=="__main__":
+    unittest.main()
