@@ -6,7 +6,8 @@ import attention_boundary as boundary
 
 
 def save(ctx):
-    groups, audit, held, repaired, _, _ = boundary.prepare(ctx, 0)
+    groups, audit, held, _, _, meta = boundary.prepare(ctx, 0)
+    repaired = meta["repairs"]
     op = groups["custom"]
     op.with_host()
     audit()
