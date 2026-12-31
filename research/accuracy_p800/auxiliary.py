@@ -130,7 +130,7 @@ def render(result,panels,native):
            "所有效应均在同卡、同题、同物理页序内计算。同一批 48 题，每个任务 16 题。仅用于快速判断趋势，区间按题在任务内配对重采样。若两臂没有正误翻转，经验区间会退化为零，不能据此排除真实差异。"
            "保留逐请求原始计时供审计，并发阶段的时延不参与速度结论。",
            "## 跨卡复核",
-           "仅将主卡已运行过的配置作为复核。较早完成的控制组仅在这里使用全部记录。表中列出相同输入下的不一致数。"
+           "使用所有已完成且主卡也跑过的同题对照。每列是相同输入下的不一致数。多种配置会重复包含同一道题。"
            "128 个 token 的摘要包括首个 EOS 后的填充生成。不同设备上的差异不进入组内效应计算。",
            frame(["组","对照数","页表","128 token 摘要","EM","辅助分"],
                  [[a,e["matched"],*[len(e["differences"][k]) for k in ("page","tokens","grade","aux")]]
@@ -149,7 +149,7 @@ def render(result,panels,native):
     lines.extend([frame(header,table),"## Prefill 的 Q、K、V 输入表示",
                   "两个互斥子集各 24 题，分别固定在一张辅助卡，题内八组对照完整。"
                   "统一采用厂商 BF16 Attention 和自研 Decode。按组合分别将 Q、K、V 替换为量化后恢复的输入。"
-                  "矩阵乘仍为浮点，不能解读为实际整数 QK 的独立代价。",
+                  "矩阵乘仍为浮点，不能解读为实际整数 QK 的独立代价。P 保持三个原始输入，I、L、V 各只换 Q、K、V。G、S、W 分别换 QK、QV、KV。组号 Q 表示三者全换。",
                   per_score(panels,PANEL)])
     fit=result["panels"]["representations"]
     table=[]
@@ -158,7 +158,7 @@ def render(result,panels,native):
             table.append([f"{tag.upper()}  {a} → {b}",*effects(item)])
         table.append([tag.upper()+" 六序平均",*effects(fit["permutation_average"][tag])])
     lines.extend([frame(header,table),
-                  "六序平均仅分摊 P 到 Q 的变化。原生 QKV 投影、稳定 Softmax 及 P127 另见主实验。"])
+                  "六序平均仅分摊 P 到 Q 的变化。单项与联合替换的结果均应结合区间和正误翻转数判断。原生 QKV 投影、稳定 Softmax 及 P127 另见主实验。"])
     if "prior_hH" in result:
         row=result["prior_hH"]
         by=row["by_domain"]

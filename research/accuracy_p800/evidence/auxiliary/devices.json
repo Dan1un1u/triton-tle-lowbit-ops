@@ -1,0 +1,9 @@
+{
+  "distinct_cards": 4,
+  "all_tail_checks": true,
+  "sha256": {
+    "a1": "091443bef64294970b0dcd36b1d011fec937ce20ba77cb26a289a54b194c1136",
+    "a2": "091d52ab460ade30fa7b31bada758b38ab8f9222f63ba9b8d9d4d1e42f664525",
+    "aw": "932b6220f8695bcf9b20c3f123ef0e5f6df59eb1fc52f76e729f489aea5bb39c"
+  }
+}

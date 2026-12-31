@@ -1,0 +1,1430 @@
+{
+  "same_physical_device": true,
+  "runs": {
+    "a1P": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 192,
+      "config": {
+        "all_pages": false,
+        "arms": "P",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          268,
+          181,
+          330,
+          195,
+          232,
+          189,
+          154,
+          247,
+          112,
+          157,
+          86,
+          7,
+          364,
+          309,
+          142,
+          383,
+          60,
+          337,
+          338,
+          123,
+          240,
+          185,
+          342,
+          179,
+          212,
+          341,
+          270,
+          87,
+          4,
+          213,
+          78,
+          291,
+          356,
+          201,
+          302,
+          207,
+          12,
+          17,
+          314,
+          235,
+          284,
+          93,
+          350,
+          371,
+          184,
+          229,
+          378,
+          379,
+          72,
+          125,
+          18,
+          63,
+          52,
+          353,
+          366,
+          27,
+          336,
+          193,
+          374,
+          167,
+          252,
+          317,
+          346,
+          39,
+          120,
+          101,
+          14,
+          219,
+          24,
+          37,
+          358,
+          31,
+          244,
+          361,
+          42,
+          51,
+          8,
+          161,
+          234,
+          59,
+          380,
+          73,
+          322,
+          115,
+          200,
+          165,
+          26,
+          111,
+          372,
+          373,
+          158,
+          351,
+          180,
+          273,
+          134,
+          215,
+          92,
+          233,
+          362,
+          307,
+          208,
+          321,
+          206,
+          271,
+          264,
+          9,
+          182,
+          323,
+          164,
+          277,
+          202,
+          319,
+          76,
+          261,
+          370,
+          335,
+          224,
+          225,
+          214,
+          175,
+          360,
+          257,
+          306,
+          131,
+          80,
+          289,
+          238,
+          243,
+          104,
+          49,
+          178,
+          11,
+          260,
+          61,
+          106,
+          159,
+          20,
+          349,
+          226,
+          71,
+          216,
+          69,
+          250,
+          339,
+          228,
+          105,
+          210,
+          239,
+          88,
+          301,
+          318,
+          343,
+          192,
+          209,
+          130,
+          67,
+          288,
+          265,
+          310,
+          91,
+          36,
+          33,
+          278,
+          19,
+          28,
+          121,
+          150,
+          107,
+          64,
+          197,
+          194,
+          355,
+          160,
+          21,
+          10,
+          171,
+          100,
+          109,
+          74,
+          315,
+          308,
+          245,
+          382,
+          47,
+          144,
+          305,
+          34,
+          163,
+          136,
+          169,
+          174,
+          95
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "P",
+          19.020501098013483
+        ],
+        [
+          "P",
+          7.20367151699611
+        ],
+        [
+          "P",
+          7.1994965210033115
+        ],
+        [
+          "P",
+          7.204648319981061
+        ],
+        [
+          "P",
+          7.191192947997479
+        ],
+        [
+          "P",
+          7.194905221986119
+        ],
+        [
+          "P",
+          7.181653708015801
+        ],
+        [
+          "P",
+          7.181750555988401
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {},
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1V": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 192,
+      "config": {
+        "all_pages": false,
+        "arms": "V",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          268,
+          181,
+          330,
+          195,
+          232,
+          189,
+          154,
+          247,
+          112,
+          157,
+          86,
+          7,
+          364,
+          309,
+          142,
+          383,
+          60,
+          337,
+          338,
+          123,
+          240,
+          185,
+          342,
+          179,
+          212,
+          341,
+          270,
+          87,
+          4,
+          213,
+          78,
+          291,
+          356,
+          201,
+          302,
+          207,
+          12,
+          17,
+          314,
+          235,
+          284,
+          93,
+          350,
+          371,
+          184,
+          229,
+          378,
+          379,
+          72,
+          125,
+          18,
+          63,
+          52,
+          353,
+          366,
+          27,
+          336,
+          193,
+          374,
+          167,
+          252,
+          317,
+          346,
+          39,
+          120,
+          101,
+          14,
+          219,
+          24,
+          37,
+          358,
+          31,
+          244,
+          361,
+          42,
+          51,
+          8,
+          161,
+          234,
+          59,
+          380,
+          73,
+          322,
+          115,
+          200,
+          165,
+          26,
+          111,
+          372,
+          373,
+          158,
+          351,
+          180,
+          273,
+          134,
+          215,
+          92,
+          233,
+          362,
+          307,
+          208,
+          321,
+          206,
+          271,
+          264,
+          9,
+          182,
+          323,
+          164,
+          277,
+          202,
+          319,
+          76,
+          261,
+          370,
+          335,
+          224,
+          225,
+          214,
+          175,
+          360,
+          257,
+          306,
+          131,
+          80,
+          289,
+          238,
+          243,
+          104,
+          49,
+          178,
+          11,
+          260,
+          61,
+          106,
+          159,
+          20,
+          349,
+          226,
+          71,
+          216,
+          69,
+          250,
+          339,
+          228,
+          105,
+          210,
+          239,
+          88,
+          301,
+          318,
+          343,
+          192,
+          209,
+          130,
+          67,
+          288,
+          265,
+          310,
+          91,
+          36,
+          33,
+          278,
+          19,
+          28,
+          121,
+          150,
+          107,
+          64,
+          197,
+          194,
+          355,
+          160,
+          21,
+          10,
+          171,
+          100,
+          109,
+          74,
+          315,
+          308,
+          245,
+          382,
+          47,
+          144,
+          305,
+          34,
+          163,
+          136,
+          169,
+          174,
+          95
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "V",
+          18.59995032000006
+        ],
+        [
+          "V",
+          7.183496929996181
+        ],
+        [
+          "V",
+          7.178897551988484
+        ],
+        [
+          "V",
+          7.185678320005536
+        ],
+        [
+          "V",
+          7.170522532978794
+        ],
+        [
+          "V",
+          7.174908234010218
+        ],
+        [
+          "V",
+          7.162007384991739
+        ],
+        [
+          "V",
+          7.1618824070028495
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "v": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1Q": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 192,
+      "config": {
+        "all_pages": false,
+        "arms": "Q",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          268,
+          181,
+          330,
+          195,
+          232,
+          189,
+          154,
+          247,
+          112,
+          157,
+          86,
+          7,
+          364,
+          309,
+          142,
+          383,
+          60,
+          337,
+          338,
+          123,
+          240,
+          185,
+          342,
+          179,
+          212,
+          341,
+          270,
+          87,
+          4,
+          213,
+          78,
+          291,
+          356,
+          201,
+          302,
+          207,
+          12,
+          17,
+          314,
+          235,
+          284,
+          93,
+          350,
+          371,
+          184,
+          229,
+          378,
+          379,
+          72,
+          125,
+          18,
+          63,
+          52,
+          353,
+          366,
+          27,
+          336,
+          193,
+          374,
+          167,
+          252,
+          317,
+          346,
+          39,
+          120,
+          101,
+          14,
+          219,
+          24,
+          37,
+          358,
+          31,
+          244,
+          361,
+          42,
+          51,
+          8,
+          161,
+          234,
+          59,
+          380,
+          73,
+          322,
+          115,
+          200,
+          165,
+          26,
+          111,
+          372,
+          373,
+          158,
+          351,
+          180,
+          273,
+          134,
+          215,
+          92,
+          233,
+          362,
+          307,
+          208,
+          321,
+          206,
+          271,
+          264,
+          9,
+          182,
+          323,
+          164,
+          277,
+          202,
+          319,
+          76,
+          261,
+          370,
+          335,
+          224,
+          225,
+          214,
+          175,
+          360,
+          257,
+          306,
+          131,
+          80,
+          289,
+          238,
+          243,
+          104,
+          49,
+          178,
+          11,
+          260,
+          61,
+          106,
+          159,
+          20,
+          349,
+          226,
+          71,
+          216,
+          69,
+          250,
+          339,
+          228,
+          105,
+          210,
+          239,
+          88,
+          301,
+          318,
+          343,
+          192,
+          209,
+          130,
+          67,
+          288,
+          265,
+          310,
+          91,
+          36,
+          33,
+          278,
+          19,
+          28,
+          121,
+          150,
+          107,
+          64,
+          197,
+          194,
+          355,
+          160,
+          21,
+          10,
+          171,
+          100,
+          109,
+          74,
+          315,
+          308,
+          245,
+          382,
+          47,
+          144,
+          305,
+          34,
+          163,
+          136,
+          169,
+          174,
+          95
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "Q",
+          19.554362530994695
+        ],
+        [
+          "Q",
+          7.443426009995164
+        ],
+        [
+          "Q",
+          7.441511454002466
+        ],
+        [
+          "Q",
+          7.445740328985266
+        ],
+        [
+          "Q",
+          7.427290438005002
+        ],
+        [
+          "Q",
+          7.436327927018283
+        ],
+        [
+          "Q",
+          7.420942800992634
+        ],
+        [
+          "Q",
+          7.419583164999494
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "q": 192,
+            "k": 192,
+            "v": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1G": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 24,
+      "config": {
+        "all_pages": false,
+        "arms": "G",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          224,
+          185,
+          374,
+          27,
+          336,
+          105,
+          318,
+          235,
+          64,
+          361,
+          302,
+          379,
+          80,
+          229,
+          178,
+          19,
+          260,
+          317,
+          382,
+          335,
+          216,
+          353,
+          158,
+          91
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "G",
+          18.701293385995086
+        ],
+        [
+          "G",
+          7.934279736015014
+        ],
+        [
+          "G",
+          7.414644534001127
+        ],
+        [
+          "G",
+          7.415066356013995
+        ],
+        [
+          "G",
+          7.4027499000076205
+        ],
+        [
+          "G",
+          7.408206760999747
+        ],
+        [
+          "G",
+          7.394823604001431
+        ],
+        [
+          "G",
+          7.394544248993043
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "q": 192,
+            "k": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1I": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 24,
+      "config": {
+        "all_pages": false,
+        "arms": "I",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          224,
+          185,
+          374,
+          27,
+          336,
+          105,
+          318,
+          235,
+          64,
+          361,
+          302,
+          379,
+          80,
+          229,
+          178,
+          19,
+          260,
+          317,
+          382,
+          335,
+          216,
+          353,
+          158,
+          91
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "I",
+          18.379461745993467
+        ],
+        [
+          "I",
+          7.908899521018611
+        ],
+        [
+          "I",
+          7.399318599986145
+        ],
+        [
+          "I",
+          7.407410220010206
+        ],
+        [
+          "I",
+          7.390853974997299
+        ],
+        [
+          "I",
+          7.398351666983217
+        ],
+        [
+          "I",
+          7.38368271800573
+        ],
+        [
+          "I",
+          7.40434071602067
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "q": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1L": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 24,
+      "config": {
+        "all_pages": false,
+        "arms": "L",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          224,
+          185,
+          374,
+          27,
+          336,
+          105,
+          318,
+          235,
+          64,
+          361,
+          302,
+          379,
+          80,
+          229,
+          178,
+          19,
+          260,
+          317,
+          382,
+          335,
+          216,
+          353,
+          158,
+          91
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "L",
+          19.334725071006687
+        ],
+        [
+          "L",
+          7.359979883010965
+        ],
+        [
+          "L",
+          7.363312041008612
+        ],
+        [
+          "L",
+          7.365391763014486
+        ],
+        [
+          "L",
+          7.352592668990837
+        ],
+        [
+          "L",
+          7.35926312598167
+        ],
+        [
+          "L",
+          7.341375805001007
+        ],
+        [
+          "L",
+          7.33688736698241
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "k": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1S": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 24,
+      "config": {
+        "all_pages": false,
+        "arms": "S",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          224,
+          185,
+          374,
+          27,
+          336,
+          105,
+          318,
+          235,
+          64,
+          361,
+          302,
+          379,
+          80,
+          229,
+          178,
+          19,
+          260,
+          317,
+          382,
+          335,
+          216,
+          353,
+          158,
+          91
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "S",
+          18.886895277013537
+        ],
+        [
+          "S",
+          7.961908619996393
+        ],
+        [
+          "S",
+          7.439748687000247
+        ],
+        [
+          "S",
+          7.449277423002059
+        ],
+        [
+          "S",
+          7.425611365004443
+        ],
+        [
+          "S",
+          7.434535102016525
+        ],
+        [
+          "S",
+          7.423078310996061
+        ],
+        [
+          "S",
+          7.423840848001419
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "q": 192,
+            "v": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    },
+    "a1W": {
+      "graph": "FULL_DECODE_ONLY",
+      "vllm": "0.20.0",
+      "binaries": {
+        "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+        "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+        "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+      },
+      "signatures": {
+        "24": "f0299ab20a71e131b6371750f3db7e107a4a17f4f36597e177df7b2cea790b28",
+        "29": "425009bff884e6f18d38b6542635bad6425ecad537fd19ec00303dab0246b92b"
+      },
+      "n": 24,
+      "config": {
+        "all_pages": false,
+        "arms": "W",
+        "dataset": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+        "drivers": {
+          "study_attention.py": "fe5755f1eaf08038bfebb4ba8cf71f62d4cd7db297ac55d9a3c30e8fdea8927f",
+          "study_run.py": "f17157966a8aa085063d7d2542954384bfbc2a48978725d42acdd07a98bd62d3",
+          "study_worker.py": "c2caa9e3bce60dad969c7605f78256f100cd6794a82fa03be7e3e2f74697c34d"
+        },
+        "engine": "portable",
+        "indices": [
+          224,
+          185,
+          374,
+          27,
+          336,
+          105,
+          318,
+          235,
+          64,
+          361,
+          302,
+          379,
+          80,
+          229,
+          178,
+          19,
+          260,
+          317,
+          382,
+          335,
+          216,
+          353,
+          158,
+          91
+        ],
+        "pages": true,
+        "panel": "diagnostic",
+        "preheat": "3e3c1d198a5b7e531af85d1ec7d1b5cd09122fbfd0139da9e9e62f137e7ad649",
+        "repeat": 0,
+        "rotate": 0,
+        "timeline": [
+          "a35cd546e4112823db59e272e4dae2516874a39b0174a5232ad5e43792197249",
+          "419922be74b60d6c9543a5ba39a77ba19668a72b26285dc19c91d696928c2af1"
+        ]
+      },
+      "audited_layers": 48,
+      "preheat": [
+        [
+          "W",
+          18.859448082977906
+        ],
+        [
+          "W",
+          7.313551086001098
+        ],
+        [
+          "W",
+          7.315812694025226
+        ],
+        [
+          "W",
+          7.333499276981456
+        ],
+        [
+          "W",
+          7.316115329012973
+        ],
+        [
+          "W",
+          7.316266346984776
+        ],
+        [
+          "W",
+          7.310644887998933
+        ],
+        [
+          "W",
+          7.293747312010964
+        ]
+      ],
+      "overwrites": {
+        "layers": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "decode_layers": 0,
+        "stable": {},
+        "upstream": {
+          "replaced": {
+            "k": 192,
+            "v": 192
+          }
+        },
+        "o_consumer": []
+      },
+      "methods": {
+        "dense_probe": "CompressedTensorsLinearMethod",
+        "moe_probe": "KunlunCompressedTensorsW8A8Int8MoEMethod"
+      }
+    }
+  }
+}
