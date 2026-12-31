@@ -114,6 +114,10 @@ def main(argv=None):
     separator = args_list.index("--") if "--" in args_list else len(args_list)
     args = parser.parse_args(args_list[:separator])
     entry = index[args.chip]
+    if args.chip == "kunlun_p800":
+        receipt = ROOT.parent / "receipt.json"
+        if receipt.is_file() and json.loads(receipt.read_bytes()).get("mode") == "candidate":
+            parser.error("This command restores the frozen P800 tree. Use python3 ../run.py prepare RUN_DIR.")
     if args.chip != "kunlun_p800":
         print("Historical replay / 历史复跑入口。当前整模研究版本请查 "
               f"python benchmarks/pipeline.py show {args.chip} attention "

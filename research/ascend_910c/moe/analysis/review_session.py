@@ -176,7 +176,8 @@ def near(actual,ref,key):
     tol=1.01e-6
     if isinstance(ref,list):
         require(isinstance(actual,list) and len(actual)==len(ref),key)
-        for a,b in zip(actual,ref,strict=True):
+        # The length check above also works on the Python 3.9 device host.
+        for a,b in zip(actual,ref):
             near(a,b,key)
     elif isinstance(ref,int):
         require(actual==ref,key)

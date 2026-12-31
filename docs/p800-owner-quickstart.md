@@ -1,6 +1,6 @@
 # 昆仑芯 P800 接续开发手册
 
-**接手 Qwen3-30B-A3B-Instruct-2507 时从最新 `main` 的 P800 索引恢复。** 本次交接标签为 `qwen3-30b-p800-handoff-20261229`。先复跑原样版本，再在自己的分支改动一个变量。结果和复核条件见[验收记录](../baselines/kunlun_p800/qwen3-30b-20261229/README.md)。
+接手开发请先按[统一入口](integration-start.md)生成 A 和 B，随后读 [P800 工作区指南](workspaces/kunlun_p800.md)。已有导出目录时跳过下面的历史恢复步骤。`benchmarks/replay.py` 仅用于从零复跑封存代码，会重新取固定提交。 本次交接标签为 `qwen3-30b-p800-handoff-20261229`。先复跑原样版本，再在自己的分支改动一个变量。结果和复核条件见[验收记录](../baselines/kunlun_p800/qwen3-30b-20261229/README.md)。
 
 > **旧入口已停用。** `handoff/p800-kernels`、`qwen3-30b-p800-handoff-20261211`、旧版 Python 导出目录和旧自研 4.91402 s 记录仅供溯源。旧加载器可能把 MoE 两组量化步长连同厂商原参数放大 127 倍。固定轨迹仍可跑完，旧自研自然生成曾为 0/384。不要把旧目录中的 `portable_runtime.py` 或编译产物覆盖到新目录。20261211 目录中的镜像清单、FlagTree、两份尾块输入和固定请求继续使用。
 

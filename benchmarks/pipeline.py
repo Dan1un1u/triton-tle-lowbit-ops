@@ -57,6 +57,10 @@ def validate(profile):
 
 def profiles(config):
     require(config["family"] in ("gpu", "npu") and config["tp"] in (1, 2), "invalid chip")
+    if "member_guide" in config:
+        guide = config["member_guide"]
+        require(valid_ref(guide) and guide.startswith("docs/workspaces/") and
+                (ROOT / guide).is_file(), "missing member workflow guide")
     steps = prefill_steps(32768, config["layer_chunk"], 8192)
     require([kv for x in steps for kv in x.attention_kv_lengths] == [8192, 16384, 24576, 32768],
             "expected four 8K attention blocks")
@@ -203,7 +207,8 @@ def main():
         if action == "stage":
             group = cmd.add_mutually_exclusive_group()
             group.add_argument("--baseline", action="store_true", help="restore measured code without edits")
-            group.add_argument("--develop", action="store_true", help="include registered development adapters")
+            group.add_argument("--develop", action="store_true", help="stage the current development entry")
+            cmd.add_argument("--variant", help="S5000 --develop only: full FP8 history variant")
         if action == "prepare":
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()
@@ -235,10 +240,14 @@ def main():
     if args.action == "stage":
         verify(entry)
         proof = workspace.export(ROOT, args.chip, args.track, config, entry, args.dest,
-                                 baseline=args.baseline, develop=args.develop)
+                                 baseline=args.baseline, develop=args.develop, variant=args.variant)
         print(proof["mode"], "source", proof["source"], "staged", proof["staged"])
         print(args.dest.resolve() / "receipt.json")
-        print(args.dest.resolve() / "src" / proof["launcher"])
+        if "runner" in proof:
+            print(args.dest.resolve() / "GUIDE.md")
+            print("python3 -B", args.dest.resolve() / proof["runner"], "--check")
+        else:
+            print(args.dest.resolve() / "src" / proof["launcher"])
         return
     if args.action == "prepare":
         prepare(entry, args.dest, args.branch)
@@ -246,6 +255,7 @@ def main():
     steps = prefill_steps(32768, config["layer_chunk"], 8192)
     print(json.dumps(dict(chip=args.chip, track=args.track, family=config["family"], tp=config["tp"],
                           working_source=str(workspace.editable(args.chip, config, entry)),
+                          member_guide=config.get("member_guide", entry["guide"]),
                           layer_tokens=[s.layer_tokens for s in steps],
                           logical_routed_rows=[s.routed_rows(8) for s in steps],
                           attention_kv=[s.attention_kv_lengths for s in steps],

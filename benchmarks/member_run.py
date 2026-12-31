@@ -1,0 +1,133 @@
+"""Copied next to receipt.json by pipeline.py. No package install required."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+def verify(tree, job):
+    if job["mode"] not in ("baseline", "candidate"):
+        raise ValueError("Unknown mode")
+    if job["mode"] == "baseline" and job["staged"] != job["snapshot"]:
+        raise ValueError("Frozen checkout does not match its snapshot")
+    if "archive" in job:
+        # MUSA supports an archive transfer without .git. Reject stray imports.
+        present = {str(f.relative_to(tree).as_posix()) for f in tree.rglob("*")
+                   if ".git" not in f.relative_to(tree).parts and (f.is_file() or f.is_symlink())}
+        expected = job["archive"]
+        if present != set(expected):
+            raise ValueError("Incomplete or contaminated archive: " + str(sorted(present ^ set(expected))[:4]))
+        for name, sha in expected.items():
+            f = tree / name
+            if f.is_symlink() or hashlib.sha256(f.read_bytes()).hexdigest() != sha:
+                raise ValueError("Stale source: " + name)
+    else:
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=tree, text=True).strip()
+        if (not (tree / ".git").exists() or git("rev-parse", "HEAD") != job["staged"]
+                or git("status", "--porcelain", "--untracked-files=all")):
+            raise ValueError("Not the clean staged checkout. Edit and commit upstream, then stage again.")
+
+
+def card_uuid(bdf, table, listing):
+    """Join Linux device -> PCI bus address -> management index -> runtime UUID."""
+    indices = [row[1] for row in map(str.split, table.splitlines()) if len(row) >= 7
+               and row[2] == "P800" and row[6].lower().lstrip("0") == bdf.lower().lstrip("0")]
+    if len(indices) != 1 or not indices[0].isdigit():
+        raise ValueError("Cannot identify a single P800 at " + bdf)
+    values = re.findall(r"^XPU " + indices[0] + r": .*UUID: ([^)\s]+)\)", listing, re.M)
+    if len(values) != 1:
+        raise ValueError("Ambiguous xpu-smi -L result")
+    return values[0]
+
+
+def select_device(env):
+    device = Path(env["P800_DEVICE"]).resolve(strict=True)
+    if not device.is_char_device() or not re.fullmatch("xpu[0-9]+", device.name):
+        raise ValueError("Choose one idle /dev/xpuN")
+    pci = (Path("/sys/class/kunlun") / device.name / "device").resolve(strict=True).name
+    uuid = card_uuid(pci, subprocess.check_output(["xpu-smi"], text=True),
+                     subprocess.check_output(["xpu-smi", "-L"], text=True))
+    if env.get("P800_UUID", uuid) != uuid:
+        raise ValueError("P800_UUID disagrees with the PCI address of P800_DEVICE")
+    env["P800_UUID"] = uuid
+
+
+def check_history(tree, job, env, *, planning=False):
+    """Catch reusing a sealed R44 scratch tree after an edit to the generator."""
+    script = (tree / job["launcher"]).read_text(encoding="utf8")
+    variants = re.findall(r"^h=([a-z0-9-]+)$", script, re.M)
+    if not variants or variants[-1] != job.get("variant", variants[0]):
+        raise ValueError("R44 launcher and receipt disagree")
+    name = variants[-1]
+    built = Path(env["PV_SCRATCH"]) / "kernels" / name
+    if not built.is_absolute():
+        raise ValueError("Use an absolute PV_SCRATCH")
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp) / "check"
+        subprocess.run(["bash", "backends/mthreads_s5000/tools/history.sh", "prepare", str(work)],
+                       cwd=tree, env=env, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-B", "research/s5000_pv/generate.py", str(work), name],
+                       cwd=tree, env=env, check=True)
+        if planning:
+            return
+        manifest = json.loads((built / "build.json").read_bytes())
+        files = [work / "w8a8.mu", *work.glob("*.hpp")]
+        expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+        expected["candidate.so"] = hashlib.sha256((built / "candidate.so").read_bytes()).hexdigest()
+        if manifest != expected or any((built / p.name).read_bytes() != p.read_bytes() for p in files):
+            raise ValueError("Wrong R44 build. Use fresh PV_SCRATCH and start with build.")
+    print("R44 history", name, expected["candidate.so"], flush=True)
+
+
+def command(job, args):
+    candidate = job["mode"] == "candidate"
+    chip, launcher = job["chip"], job["launcher"]
+    if not args:
+        raise ValueError("See GUIDE.md for arguments or use --check")
+    if chip == "ascend_910c":
+        if args[0] != "pack" or any(a.startswith("--") and "--candidate".startswith(a) for a in args):
+            raise ValueError("Use pack OUTPUT. The receipt selects the mode.")
+        auto = ["--candidate"] if candidate and job["track"] == "moe" else []
+        return [sys.executable, "-B", launcher, *auto, *args[1:]]
+    if chip == "tiangai150":
+        if args[0] != "test":
+            raise ValueError("Use test [owner options]. The receipt selects the mode.")
+        return ["bash", launcher, "develop" if candidate else "reproduce", *args[1:]]
+    if chip == "kunlun_p800" and args[0] == "tail":
+        return ["bash", str(Path(launcher).with_name("tail.sh")), *args[1:]]
+    if chip in ("kunlun_p800", "mthreads_s5000"):
+        return ["bash", launcher, *args]
+    raise ValueError("Unsupported member workflow")
+
+
+def main(home, args):
+    job = json.loads((home / "receipt.json").read_bytes())
+    tree = home / "src"
+    verify(tree, job)
+    print(job["chip"], job["track"], job["mode"], job["staged"], job.get("variant", ""), flush=True)
+    if args == ["--check"]:
+        return 0
+    cmd = command(job, args)
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    for key in ("PYTHONPATH", "PYTHONOPTIMIZE", "PYTHONHOME"):
+        env.pop(key, None)
+    if job["chip"] == "mthreads_s5000":
+        # Reject a bad candidate before spending minutes compiling controls.
+        check_history(tree, job, env, planning=args[0] == "build")
+        if args == ["--check-build"]:
+            return 0
+    if job["chip"] == "kunlun_p800" and args[0] != "prepare":
+        select_device(env)
+    return subprocess.call(cmd, cwd=tree, env=env)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(Path(__file__).resolve().parent, sys.argv[1:]))
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

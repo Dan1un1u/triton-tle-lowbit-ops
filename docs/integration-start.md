@@ -27,26 +27,32 @@ python benchmarks/pipeline.py check --git
 python benchmarks/pipeline.py show tiangai150 moe
 python benchmarks/pipeline.py stage tiangai150 moe ../A --baseline
 # 编辑 show 列出的 working_source，在当前个人任务分支提交改动
-python benchmarks/pipeline.py stage tiangai150 moe ../B
+python benchmarks/pipeline.py stage tiangai150 moe ../B --develop
+python3 -B ../A/run.py --check
+python3 -B ../B/run.py --check
 ~~~
 
 1. `show` 的 `working_source` 是本仓库可编辑的示例，`edit` 是它在运行目录中的位置。先读对应芯片的 guide，查清入口和预期的图、派发、回退。一次只改一个可归因的因素。
 2. `stage` 只读本地提交。请在干净工作树操作。每次指定一个不存在的仓库外目录。A 取已测运行版本，B 合入当前提交的运行源码。不会自动启动容器、占卡、联网或推送。若修改了公共合同，作者还要保证真实消费者已适配；目录变更不等于模型已命中。
-3. 两个输出目录各含 `GUIDE.md`、`src/` 和 `receipt.json`。在各自的 src 根目录执行下表的入口，输出另放。记录 source（集成提交）、snapshot（交接提交）、runtime（底层快照）和 staged（本次运行树 HEAD）。部署收到的源码由 files 字段逐项记录。原生目录直接使用本仓库 Git 提交，files 为空。换机器时在目标机重新 stage，避免直接拷贝工作树元数据。
+3. 910C、天垓、S5000、P800 先读各自的 `GUIDE.md`，用导出根目录的 `run.py` 启动。参数中的相对路径以 `src/` 为准，推荐写绝对路径。`ARCHIVE.md` 仅供查询资产和历史口径。海光则沿用下表的 S296 和 M260 入口。四芯的 B 推荐显式传 `--develop`，已有普通 stage 的源码覆盖行为保留。
 4. 记录 `git -C ../B/src rev-parse HEAD`，核对 receipt、模型两端实际加载对象和计时日志。B 可在一次性副本里产生仅供运行的提交，不能在该副本里开发或将其作为 PR 基线。把下一次编辑做回本仓库，重新提交和导出。
 5. 选择空闲板，同一次 A/B 固定物理板。单板、并发 1、32K 输入、128 输出、图模式，首 token 归入 Prefill。MoE 每步逻辑行数为输入 token 数乘 8，另核对 padding 和切分。四个 Attention 终点相同，MoE 的实际输入可能相差四倍。
+
+`--check` 只检查交付目录，不能证明真机调用。跨机器可传完整导出目录（包含隐藏文件）或在服务器从相同提交重新 stage。910C 可只传打好的包，摩尔可省略 `src/.git`。海光保留 `.stage-git/`。切勿将个人仓库的 .git、凭据或密钥一起上传。
+
+`receipt.json` 的 source 是集成提交，snapshot 是交接提交，runtime 是装配底座，staged 是实际运行树提交。映射文件在 files 逐项登记，原生目录直接使用 Git 提交。A 的 staged 必须与 snapshot 一致。若 B 产物未变，先查是否落回旧入口。改调度可以复用核，但须另交实际派发变化。
 
 ### 从哪改、怎么跑
 
 | 方向 | 编辑位置与启动方法 |
 | --- | --- |
-| 910C Attention | [candidate](../research/ascend_910c/c8_orbit/candidate/) 里的 Cube 和 Vector 源码。在 A、B 各自的 src 根目录按 [Orbit](../research/ascend_910c/c8_orbit/README.md) 打包，A 跑 reproduce，B 跑 develop。对照对象以 6592cdc84f13 开头 |
-| 910C MoE | [240 源码](../research/ascend_910c/moe/)。A 用 owner_kit.py 默认模式，B 必须加 `--candidate`。默认模式始终复现 240。保留 142 项清单和两 rank 复核，详见[手册](../research/ascend_910c/moe/HANDOFF.md) |
-| 天垓两条流水 | [cols3x4](../src/lowbit_ops/backends/tiangai150/cols3x4/)。联合装配 attention、moe、qwen3_int8、portable 四个目录。A 运行 `bash research/mlp_t150/owner.sh reproduce --output ../repro.json`，B 使用 develop 及手册中的参数。首测可运行 `python -B research/mlp_t150/test_owner.py` |
-| S5000 Attention | [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)。从 `research/s5000_pv/replay44.sh` 的 build 开始。A 和 B 必须分开设置 PV_SCRATCH 和 PV_RUN，使用本轮新库。保留 FP16 对照。八个历史文件含混合换行，stage 逐份核对字节，只在临时副本设置属性 |
+| [910C Attention](workspaces/ascend_910c.md) | 改 [candidate](../research/ascend_910c/c8_orbit/candidate/)，用 run.py pack，分别跑 reproduce / develop。对照以 6592cdc84f13 开头 |
+| [910C MoE](workspaces/ascend_910c.md) | 改 [240](../research/ascend_910c/moe/)，run.py pack 自动区分 A 与 B。共用同板 A 的 Orbit 复跑，验证两端各 48 层 |
+| [天垓两条流水](workspaces/tiangai150.md) | 改 [cols3x4](../src/lowbit_ops/backends/tiangai150/cols3x4/)，用 run.py test 同时检查双端模块和编译对象。新增扩展须登记并导入 |
+| [S5000 Attention](workspaces/mthreads_s5000.md) | 改 [R44](../src/lowbit_ops/backends/mthreads_s5000/r44/)，B 可指定 --variant。独立目录执行 build、对拍、seal、整模 smoke，保留 FP16 对照 |
 | BW1000 Attention | [S296](../src/lowbit_ops/backends/hygon_bw1000/s296/)。交接 a0d5d0cb 内含后续实验，A、B 的运行底座均取 bb1be271。按 GUIDE.md 中的参数从已生成的 `src/research/bw1000_pv/next_run.py` 启动。可加 `--plan` 先看命令。不能再次检出 bb1be271 覆盖 B。promotion 和独立统计脚本在交接树中 |
 | BW1000 MoE | [M260](../src/lowbit_ops/backends/hygon_bw1000/m260/) 中的 Gate/Down 写回和 TopK。用 `moe` 导出后按 GUIDE.md 在各自的 src 中运行 `research/moe_bw1000/moe_runs.py`。完整整模对照保留 S296 的三项 Decode 融合 |
-| P800 Attention | [后端](../src/lowbit_ops/backends/kunlun_p800/)。在两个 src 中分别按[交接手册](p800-owner-quickstart.md)从 `bash benchmarks/kunlun_p800/replay.sh prepare` 开始，使用新目录，检查独立尺度和自然生成。不可复用 20261211 的旧加载器 |
+| [P800 Attention](workspaces/kunlun_p800.md) | 改[后端](../src/lowbit_ops/backends/kunlun_p800/)，用 run.py prepare、tail 和 custom。按 PCI 地址核卡，核对尾块和整模的实际二进制 |
 
 ### 海光 M260 复跑
 

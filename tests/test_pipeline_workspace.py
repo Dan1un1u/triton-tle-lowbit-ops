@@ -146,6 +146,29 @@ class StagingTest(unittest.TestCase):
             self.assertEqual((out / "src/old/policy.py").is_file(), dev)
             self.assertEqual("Policy proof" in (out / "GUIDE.md").read_text(), dev)
 
+    def test_new_registered_t150_extension_reaches_runtime_commit(self):
+        options = self.config["workspace"]
+        ext = self.op.parent / "extensions/helper.py"
+        ext.parent.mkdir()
+        ext.write_bytes(b"stages = 2\n")
+        options["maps"]["extensions"] = "old/extensions"
+        options["files"]["extensions"] = ["helper.py"]
+        self.commit("register an imported helper")
+        receipt = self.deploy()
+        self.assertIn("old/extensions/helper.py", receipt["files"])
+        self.assertEqual(ws.run(self.job / "src", "show", "HEAD:old/extensions/helper.py"), "stages = 2")
+
+    def test_no_links_or_parent_escape_for_new_modules(self):
+        with self.assertRaises(ValueError):
+            ws.install_target(self.repo, "../outside/probe.py", b"")
+        try:
+            (self.repo / "link").symlink_to(self.repo / "old", target_is_directory=True)
+        except OSError:
+            self.skipTest("symbolic links unavailable")
+        with self.assertRaises(ValueError):
+            ws.install_target(self.repo, "link/extra/probe.py", b"")
+        self.assertFalse((self.repo / "old/extra").exists())
+
     def test_inventory_rejects_unknown_files_and_targets(self):
         extra = self.op.with_name("unused.py")
         extra.touch()

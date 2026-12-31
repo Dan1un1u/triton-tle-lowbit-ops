@@ -7,7 +7,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 from prepare import HERE, PIN, prepare
-from zw_schedule import FILES
+from zw_schedule import candidate_files
 
 
 def bundle(output):
@@ -23,7 +23,7 @@ def bundle(output):
                 "check_torch.py",
                 "summary.py",
                 "zw_schedule.py",
-                *("candidate/" + k for k in FILES),
+                *("candidate/" + k for k in candidate_files(HERE / "candidate")),
             ):
                 src = HERE / item
                 if not src.is_file() or src.is_symlink():
