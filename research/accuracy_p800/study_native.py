@@ -1,7 +1,8 @@
 """Factor the vendor checkpoint into attention projections and routed experts.
 
-Each arm restores BF16 weights and methods together. The input RMS gain
-travels with QKV. No custom operators. The downstream graph is unchanged.
+The input RMS gain travels with QKV. In h and k only, QKV is dequantized
+from the compressed checkpoint before loading the original BF16 projection.
+All groups use the vendor graph and methods.
 """
 from contextlib import ExitStack
 import json
@@ -18,6 +19,8 @@ RESTORE = {
     "O": {"input", "expert"},
     "J": {"output"},
     "K": {"input"},
+    "h": {"input", "output", "expert"},
+    "k": {"input"},
 }
 
 
@@ -40,6 +43,22 @@ class CompositionWorker(XPUWorker):
         orig_method = KunlunCompressedTensorsConfig.get_quant_method
         orig_iterator = DefaultModelLoader.get_all_weights
         selected, loaded, ignored = set(), set(), set()
+        dequant = arm in ("h","k")
+        recovered, retained = {}, {}
+        if dequant:
+            import hashlib
+            import torch
+            compressed = root.with_name(root.name+"-RedHatAI-W8A8")
+            index = json.loads((compressed/"model.safetensors.index.json").read_bytes())["weight_map"]
+
+        def tensor_digest(t):
+            return hashlib.sha256(t.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
+
+        def retrieve(st, opened, folder, manifest, name):
+            path = folder / manifest[name]
+            if path not in opened:
+                opened[path] = st.enter_context(safe_open(path,framework="pt",device="cpu"))
+            return opened[path].get_tensor(name)
 
         def method(cfg, layer, prefix):
             if "expert" in restore_groups and isinstance(layer, FusedMoE):
@@ -71,11 +90,19 @@ class CompositionWorker(XPUWorker):
                     elif key.endswith(".weight_scale"):
                         ignored.add(key)
                     else:
-                        file = weights[key]
-                        if file not in files:
-                            files[file] = stack.enter_context(safe_open(
-                                root / file, framework="pt", device="cpu"))
-                        raw = files[file].get_tensor(key)
+                        if dequant and key.endswith(".input_layernorm.weight"):
+                            raw = retrieve(stack,files,compressed,index,key)
+                            assert raw.dtype == torch.bfloat16 and torch.equal(raw,value.cpu())
+                            retained[key] = tensor_digest(raw)
+                        elif dequant and key.endswith((".q_proj.weight",".k_proj.weight",".v_proj.weight")):
+                            code = retrieve(stack,files,compressed,index,key)
+                            step = retrieve(stack,files,compressed,index,key+"_scale")
+                            assert code.dtype==torch.int8 and torch.equal(code,value.cpu())
+                            assert step.shape==(code.size(0),1) and (step>0).all() and step.isfinite().all()
+                            raw = (code.float()*step.float()).bfloat16()
+                            recovered[key] = tensor_digest(raw)
+                        else:
+                            raw = retrieve(stack,files,root,weights,key)
                         assert value.shape == raw.shape and key not in loaded
                         loaded.add(key)
                         yield key, raw
@@ -92,6 +119,11 @@ class CompositionWorker(XPUWorker):
         assert len(selected)==48*len(restore_groups), (arm,len(selected))
         assert len(loaded)==sum({"expert":18432,"input":192,"output":48}[g] for g in restore_groups)
         evidence = dict(methods=len(selected), replacements=len(loaded), skipped_scales=len(ignored))
+        if dequant:
+            assert len(retained)==48 and len(recovered)==144
+            evidence.update(recovered=len(recovered),retained_gains=len(retained),
+                            materialized=hashlib.sha256(json.dumps(
+                                {**recovered,**retained},sort_keys=True).encode()).hexdigest())
         print("VENDOR_FACTOR", arm, evidence, flush=True)
         Path("/probe/results/vendor_factor.json").write_text(json.dumps(evidence) + "\n")
         return result

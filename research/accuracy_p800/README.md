@@ -14,6 +14,7 @@
 | H / O | 厂商仅保留 W8A8 的 QKV 与配套输入 Norm，或仅保留 W8A8 的 O 投影 | 厂商 BF16 |
 | J / K | 在 H / O 基础上把专家也换成厂商 W8A8 | 厂商 BF16 |
 | B | 厂商原生 W8A8 | 厂商 BF16 |
+| h / k | 在 A / K 上将 QKV 换为量化权重码乘逐通道尺度再舍入到 BF16，配套 W8A8 的输入增益。保持 BF16 投影，O 和专家分别用 A / K 原配置 | 厂商 BF16，用于拆开权重表示和运行期激活量化 |
 | N | 自研 Norm、RoPE、路由和运行框架，官方 W8A8 投影及专家 | 厂商 BF16，Prefill 和 Decode |
 | n（N′） | N 的基础上只启用 U 的带残差归一化 | 厂商 BF16，Prefill 和 Decode |
 | M | 相对 N 恢复自研 W8A8 投影 | 厂商 BF16，Prefill 和 Decode |
@@ -61,6 +62,8 @@ done
 for arm in N M C P V Q G I L S W; do
     trial "$arm" custom "$arm" --preheat "$run/diag"
 done
+trial deq0 w8a8 h --preheat "$run/diag"
+trial deq1 w8a8 k --preheat "$run/diag"
 trial normN custom n --preheat "$run/diag"
 trial swapM custom m --preheat "$run/diag"
 trial D1 custom D --ids "$u/subset1.json"
@@ -69,7 +72,7 @@ python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
-python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,normN,swapM,C,P,V,Q,G,I,L,S,W,D1,D2}
+python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,deq0,deq1,N,M,normN,swapM,C,P,V,Q,G,I,L,S,W,D1,D2}
 for script in analyse decompose decision resolution; do
     python3 -B "$u/$script.py" "$run/diagnostic"
 done
@@ -142,6 +145,7 @@ cpu() {
         --entrypoint /root/miniconda/envs/python310_torch29_cuda/bin/python "$P800_IMAGE" \
         -B "/study/$u/$1" "${@:2}"
 }
+cpu materialized.py /models /trial/materialized.json
 cpu trajectory.py /trial/traj /trial/{B,trB,trA,trF}
 cpu trajectory.py /trial/etraj /trial/{ef,trEe,trFe}
 cpu trajectory.py /trial/mtraj /trial/{B,trB,trEm,trFm}

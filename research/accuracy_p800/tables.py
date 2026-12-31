@@ -58,7 +58,7 @@ def render(root,fresh=False):
         assert stats["n"]==384
     out=["# P800 独立验收明细" if fresh else "# P800 诊断明细",
          "每题每组只算第一次正式记录。宏平均给三个任务各三分之一权重。两个问答任务另列词级 F1，检索另列字段命中率。样本量不同的方案请比较下一节的同题差值。",
-         per_score(data,"ABHOXYJKNnMmCPILGVSWQDEFRZU"),
+         per_score(data,"ABhHOXYJKkNnMmCPILGVSWQDEFRTZU"),
          "## 成对变化",
          "箭头右侧减左侧。先列答对转错、答错转对的题数，再列宏平均和各任务的 EM 差，单位为百分点。区间为逐题配对、分任务分层的 95% bootstrap 区间。探索性比较没有多重检验校正。"]
     table=[]

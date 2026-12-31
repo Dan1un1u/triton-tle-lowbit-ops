@@ -19,7 +19,7 @@ class TestStudy(unittest.TestCase):
     def test_conditional_projections(self):
         from decompose import run
         from casebook import ALPHABET
-        self.assertEqual(set(ALPHABET),set("ABCDEFGHIJKLMNOPQRSUVWXYZmn"))
+        self.assertEqual(set(ALPHABET),set("ABCDEFGHIJKLMNOPQRSTUVWXYZhkmn"))
         self.assertEqual(len(set(ALPHABET)),len(ALPHABET))
         domains=["lookup","hotpot","squad","hotpot"]
         def uniform(y):

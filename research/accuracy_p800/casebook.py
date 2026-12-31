@@ -9,7 +9,7 @@ from decompose import load,aligned
 from decision import forks
 from stats import DOMAINS
 
-ALPHABET = "AHOXYJKBNnMmCPILGVSWQDEFRZU"
+ALPHABET = "AhHOXYJKkBNnMmCPILGVSWQDEFRTZU"
 
 
 def per_case(data,div,idx,arms):
@@ -57,7 +57,7 @@ def generate(folder,path):
     csvfile(path/"by_case.csv",table)
     doc={}
     for sequence in ("ABF","BEF","BCF","BCPEF","BCPVQEF","BCPVQDEF","BNn","BNmC","BNMC","BNMCPVQDEF","EFR",
-                     "AHXB","AHJB","AOXB","AOKB","AYJB","AYKB","PGQ","PVQ",
+                     "AhH","KkB","EFT","AHXB","AHJB","AOXB","AOKB","AYJB","AYKB","PGQ","PVQ",
                      "PIGQ","PISQ","PLGQ","PLWQ","PVSQ","PVWQ","EFUZ"):
         if not set(sequence)<=set(all_arms):
             continue

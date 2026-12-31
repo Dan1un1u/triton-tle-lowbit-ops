@@ -58,7 +58,7 @@ def compare(x,y):
 def report(data):
     modes={arm:{x["case"]:x for x in rows} for arm,rows in data.items()}
     assert all(len(rows)==len(modes[arm]) for arm,rows in data.items())
-    order=("AB","AX","XB","AY","YB","AH","AO","HX","OX","YJ","YK","JB","KB","BC",
+    order=("AB","Ah","hH","Kk","kB","FT","AX","XB","AY","YB","AH","AO","HX","OX","YJ","YK","JB","KB","BC",
            "BN","NM","MC","CP","PV","VQ","QD","DE","QE","BE","BF","AF","EF","FR",
            "HJ","OK","PG","GQ","PI","PL","VS","VW","SQ","WQ","IG","LG","IS","LW",
            "FU","EZ","ZU","BU","BZ","AU","AZ","Nn","Bn","Nm","mC")

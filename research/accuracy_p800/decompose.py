@@ -20,7 +20,7 @@ VENDOR = {
     "projection_two_orders": {"X":.5,"A":-.5,"B":.5,"Y":-.5},
     "experts_two_orders": {"Y":.5,"A":-.5,"B":.5,"X":-.5},
 }
-ORDER = ["AB","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","EF","EQ",
+ORDER = ["AB","Ah","hH","Kk","kB","FT","BT","AT","ET","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","EF","EQ",
          "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER","FU","BU","AU","EU","EZ","BZ","AZ","ZU","PG","GQ","PI","PL","VS","VW","SQ","WQ","IG","LG","IS","LW","Nn","Bn","Nm","mC"]
 
 
@@ -152,6 +152,16 @@ def run(data):
         report["native_factor"]=factor(data)
     if set("AHOXYJKB")<=set(data):
         report["three_factors"]=full_factor(data)
+    if set("AhHKkB")<=set(data):
+        idx,t,y=aligned(data,"AhHKkB")
+        # Downstream paths see both conditioned quantization effects, with
+        # cancellation preserved rather than averaging marginal error rates.
+        weight=(y["h"]-y["A"]+y["k"]-y["K"])/2
+        activation=(y["H"]-y["h"]+y["B"]-y["k"])/2
+        joined=(y["H"]-y["A"]+y["B"]-y["K"])/2
+        assert np.array_equal(weight+activation,joined)
+        report["qkv_recovery"]=dict(n=len(idx),weights_gain_and_bf16_cast=weighted(t,weight),
+            activation_and_int8_implementation=weighted(t,activation),combined=weighted(t,joined))
     if set("PILGVSWQ")<=set(data):
         report["representations"]=full_factor(data,"PILGVSWQ",("q","k","v"))
     if set("NnFUCBEZ")<=set(data):
@@ -174,7 +184,7 @@ def run(data):
         h=weighted(t,y["C"]+y["N"]-y["M"]-y["m"])
         assert abs(f["change"]+g["change"]-weighted(t,y["C"]-y["N"])["change"])<1e-10
         report["upstream_orders"]=dict(projections=f,experts=g,interaction=h)
-    for path in ("BNmC","BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
+    for path in ("AhH","KkB","BNmC","BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
         if set(path)<=set(data):
             report[path]=paths(data,path)
     return report

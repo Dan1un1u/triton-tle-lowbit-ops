@@ -135,7 +135,12 @@ def export(out, paths, anchor, strict=True):
             factor = data["vendor_factor"]
             names=cfg["arms"]
             restored={"X":(48,18432,18432),"Y":(96,240,192),"H":(96,18480,18480),
-                      "O":(96,18624,18576),"J":(48,48,48),"K":(48,192,144)}
+                      "O":(96,18624,18576),"J":(48,48,48),"K":(48,192,144),
+                      "h":(144,18672,18624),"k":(48,192,144)}
+            if names in ("h","k"):
+                controls=load(Path(__file__).parent/"evidence/materialized.json")
+                assert factor["recovered"]==144 and factor["retained_gains"]==48
+                assert factor["materialized"]==controls["materialized"]
             assert (factor["methods"],factor["replacements"],factor["skipped_scales"])==restored[names]
             metadata[src.name]["vendor_factor"] = factor
         if cfg["arms"] in ("C","M","N","m","n","P","D","V","Q","G","I","L","S","W"):
@@ -149,7 +154,7 @@ def export(out, paths, anchor, strict=True):
             used=metadata[src.name]["methods"]
             assert used["dense_probe"]==("CompressedTensorsLinearMethod" if cfg["arms"] in "BXHJ"
                                         else "UnquantizedLinearMethod")
-            assert used["moe_probe"]==("KunlunCompressedTensorsW8A8Int8MoEMethod" if cfg["arms"] in "BYJK"
+            assert used["moe_probe"]==("KunlunCompressedTensorsW8A8Int8MoEMethod" if cfg["arms"] in "BYJKk"
                                       else "KunlunUnquantizedFusedMoEMethod")
         step = set()
         for seq, row in enumerate(data["samples"]):
