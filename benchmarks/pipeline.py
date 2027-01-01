@@ -208,7 +208,7 @@ def main():
             group = cmd.add_mutually_exclusive_group()
             group.add_argument("--baseline", action="store_true", help="restore measured code without edits")
             group.add_argument("--develop", action="store_true", help="stage the current development entry")
-            cmd.add_argument("--variant", help="S5000 --develop only: full FP8 history variant")
+            cmd.add_argument("--variant", help="S5000 --develop only: crestfront, front, crest or a full FP8 history name")
         if action == "prepare":
             cmd.add_argument("--branch", help="new development branch, otherwise detached")
     args = parser.parse_args()

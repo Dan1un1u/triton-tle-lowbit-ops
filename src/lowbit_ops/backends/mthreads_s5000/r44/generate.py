@@ -67,7 +67,11 @@ def generate(work, name):
     sm = replace(sm, '#include "fmha_common.hpp"', '#include "collective/fmha_common.hpp"')
     # Use an explicit copy of the header matching the frozen vendor manifest.
     s = replace(s, '#include "collective/fmha_collective_softmax.hpp"', '#include "fmha_collective_softmax.hpp"')
+    from pv_accuracy import policy, crest_softmax
+    precision = policy(name)
     kind, *flags = name.split("-")
+    if precision:
+        flags.remove(precision)
     if kind in ("u8", "magic", "cast", "rne", "nopack"):
         s, mu = int8(s, mu, kind)
     elif kind in ("e4", "e5"):
@@ -435,6 +439,8 @@ def generate(work, name):
         if flag.startswith("whole"):
             from whole33 import whole
             s,mu=whole(s,mu,flag)
+    if precision in ("crest", "crestfront"):
+        sm = crest_softmax(sm)
     for f, body in ((H, s), (U, mu), (S, sm)):
         f.write_text(body)
     (work / "recipe.json").write_text(json.dumps(dict(variant=name, diagnostic=True)))
